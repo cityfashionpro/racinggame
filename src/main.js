@@ -29,7 +29,13 @@ for (const id of ['quality', 'quality2']) {
 
 // ---------- renderer / scene ----------
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
+} catch (err) {
+  $('loadStatus').textContent = 'এই ব্রাউজারে 3D (WebGL) চলছে না। Chrome বা Firefox-এর নতুন ভার্সনে খুলে দেখো, আর ব্রাউজারের সেটিংসে hardware acceleration চালু আছে কিনা দেখো।';
+  throw err;
+}
 let pixelRatio = Math.min(window.devicePixelRatio || 1, Q.pr);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);

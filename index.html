@@ -104,6 +104,15 @@
     <div id="rotate">ভালো খেলতে ফোনটা আড়াআড়ি ধরো</div>
   </div>
 
+  <script>
+    // Show start-up problems on screen instead of hanging on "প্রস্তুত হচ্ছে…"
+    function rgShowError(msg) {
+      var el = document.getElementById('loadStatus');
+      if (el) { el.style.color = '#ff9b8a'; el.textContent = 'সমস্যা: ' + msg; }
+    }
+    window.addEventListener('error', function (e) { rgShowError((e.message || 'স্ক্রিপ্ট লোড হয়নি') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
+    window.addEventListener('unhandledrejection', function (e) { rgShowError(String(e.reason && e.reason.message || e.reason)); });
+  </script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
