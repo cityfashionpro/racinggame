@@ -307,14 +307,24 @@ function autopilot() {
   const ahead = route.sampleAt(car.s + 12);
   let d = Math.atan2(-ahead.dx, -ahead.dz) - car.yaw;
   d = Math.atan2(Math.sin(d), Math.cos(d));
-  // move out to pass a slower vehicle in our lane, as drivers here do
-  let want = p.w / 4;
-  for (const n of traffic.list) {
-    if (n.dir < 0) continue;
-    const gap = n.s - car.s;
-    if (gap > -3 && gap < 30 && Math.abs(n.laneFrac * p.w / 2 - car.off) < 2.2) { want = n.laneFrac > 0 ? -p.w / 6 : p.w * 0.35; break; }
+  // pick the lane nearest the left that is clear for the next stretch, and
+  // slow down behind anything we cannot pass
+  const hw = p.w / 2;
+  const lanes = [hw / 2, 0, -hw / 2, hw + 1.2];
+  let want = lanes[0], gapAhead = Infinity;
+  for (const off of lanes) {
+    let gap = Infinity;
+    for (const n of traffic.list) {
+      const d = (n.s - car.s);
+      const reach = n.dir > 0 ? 28 : 45;
+      if (d > -2 && d < reach && Math.abs(n.laneFrac * hw - off) < 2.3) gap = Math.min(gap, d);
+    }
+    if (gap === Infinity) { want = off; gapAhead = Infinity; break; }
+    if (off === lanes[0]) gapAhead = gap;
   }
   const steer = Math.max(-1, Math.min(1, (want - car.off) * 0.25 + d * 2.5));
+  const slow = gapAhead < 14 && want === lanes[0];
+  if (slow) return { steer, throttle: 0, brake: car.kmh > 5 ? 1 : 0, handbrake: false, touch: false };
   return { steer, throttle: car.kmh < 60 ? 1 : 0, brake: 0, handbrake: false, touch: false };
 }
 let diagAt = 0;
