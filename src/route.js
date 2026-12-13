@@ -55,6 +55,45 @@ function roughness(tags) {
 
 const SPACING = 2; // metres between fine route points
 
+// Where the drive heads: the Padma bridge at Mawa, reached via Keraniganj and
+// the Dhaka-Mawa road (N8). Only used as a direction for choosing roads.
+export const GOAL = { lat: 23.452, lon: 90.262, name: 'পদ্মা সেতু (মাওয়া)' };
+
+// Cost per metre for planning: big roads are cheap, lanes are expensive.
+const COST = {
+  motorway: 0.9, trunk: 1.0, primary: 1.1, secondary: 1.35, tertiary: 1.6,
+  motorway_link: 1.1, trunk_link: 1.15, primary_link: 1.2, secondary_link: 1.4, tertiary_link: 1.7,
+  unclassified: 2.4, residential: 3.0, living_street: 4.5, service: 6, road: 2.5, track: 8,
+};
+function wayCost(tags) {
+  let c = COST[tags.highway] ?? 5;
+  if (/\bN8\b/.test(tags.ref || '') || /mawa|মাওয়া/i.test(tags.name || '')) c *= 0.75;
+  return c;
+}
+
+class Heap {
+  constructor() { this.a = []; }
+  push(k, v) {
+    const a = this.a; a.push([k, v]);
+    let i = a.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
+  }
+  pop() {
+    const a = this.a; const top = a[0]; const last = a.pop();
+    if (a.length) {
+      a[0] = last; let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i;
+        if (l < a.length && a[l][0] < a[m][0]) m = l;
+        if (r < a.length && a[r][0] < a[m][0]) m = r;
+        if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m;
+      }
+    }
+    return top;
+  }
+  get size() { return this.a.length; }
+}
+
 export class Route {
   constructor(store) {
     this.store = store;
@@ -104,7 +143,10 @@ export class Route {
 
   // Returns the {lat,lon} of a tile that must be loaded before going on, or null.
   missingTileNear(x, z, dx = 0, dz = 0) {
-    const probes = [[0, 0], [dx * 250, dz * 250], [60, 0], [-60, 0], [0, 60], [0, -60]];
+    const goal = project(GOAL.lat, GOAL.lon);
+    const gl = Math.hypot(goal.x - x, goal.z - z) || 1;
+    const gx = (goal.x - x) / gl, gz = (goal.z - z) / gl;
+    const probes = [[0, 0], [dx * 250, dz * 250], [gx * 500, gz * 500], [60, 0], [-60, 0], [0, 60], [0, -60]];
     for (const [ox, oz] of probes) {
       const { lat, lon } = unproject(x + ox, z + oz);
       if (!this.store.loadedTiles.has(tileKey(lat, lon))) return { lat, lon };
@@ -187,6 +229,21 @@ export class Route {
       const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
       need = this.missingTileNear(cur.x, cur.z, dx, dz);
       if (need) break;
+      // Plan ahead over everything loaded and commit part of the plan.
+      const plan = this.plan(dx, dz);
+      if (plan && plan.length) {
+        const total = plan.reduce((t, e) => t + e.len, 0);
+        let committed = 0;
+        for (const e of plan) {
+          this.pushNode(e.to, e.way);
+          this.prevId = this.curId; this.curId = e.to; this.curWay = e.way;
+          committed += e.len; walked += e.len;
+          const p = this.pos.get(e.to);
+          if (committed > Math.max(150, total * 0.6) || walked >= maxMetres) break;
+          if (this.missingTileNear(p.x, p.z, 0, 0)) break;
+        }
+        continue;
+      }
       const edges = (this.adj.get(this.curId) || []).filter((e) => e.forward !== null);
       let best = null;
       for (const e of edges) {
@@ -216,6 +273,58 @@ export class Route {
     }
     if (this.raw.length !== oldRawLen) this.rebuildFine(Math.max(0, oldRawLen - 3));
     return { need, done: this.done, added: this.raw.length - oldRawLen };
+  }
+
+  // Dijkstra from the current node over loaded roads, then pick the reachable
+  // node that best trades travel cost against remaining distance to GOAL.
+  plan(dx, dz) {
+    const goal = project(GOAL.lat, GOAL.lon);
+    const cur = this.pos.get(this.curId);
+    const startGoal = Math.hypot(goal.x - cur.x, goal.z - cur.z);
+    const dist = new Map([[this.curId, 0]]);
+    const pred = new Map();
+    const dirAt = new Map([[this.curId, [dx, dz]]]);
+    const heap = new Heap();
+    heap.push(0, this.curId);
+    let best = null;
+    let settled = 0;
+    while (heap.size && settled < 40000) {
+      const [d, id] = heap.pop();
+      if (d > dist.get(id)) continue;
+      settled++;
+      const p = this.pos.get(id);
+      if (id !== this.curId && this.isLoaded(p.x, p.z)) {
+        const g = Math.hypot(goal.x - p.x, goal.z - p.z);
+        const f = d + 1.4 * g;
+        if (g < startGoal - 60 && (!best || f < best.f)) best = { f, id };
+      }
+      if (d > 6000) continue; // plan horizon
+      const [ix, iz] = dirAt.get(id);
+      for (const e of this.adj.get(id) || []) {
+        if (e.forward === null || this.visited.has(e.to) || e.to === this.prevId) continue;
+        const q = this.pos.get(e.to);
+        const len = Math.hypot(q.x - p.x, q.z - p.z);
+        if (len < 0.01) continue;
+        const ex = (q.x - p.x) / len, ez = (q.z - p.z) / len;
+        const turn = (Math.acos(Math.max(-1, Math.min(1, ix * ex + iz * ez))) * 180) / Math.PI;
+        if (turn > 115) continue;
+        const nd = d + len * wayCost(e.way.tags) + (turn > 50 ? 25 : turn > 25 ? 6 : 0);
+        if (nd < (dist.get(e.to) ?? Infinity)) {
+          dist.set(e.to, nd);
+          pred.set(e.to, { from: id, way: e.way, len });
+          dirAt.set(e.to, [ex, ez]);
+          heap.push(nd, e.to);
+        }
+      }
+    }
+    if (!best) return null;
+    const path = [];
+    for (let id = best.id; id !== this.curId;) {
+      const pr = pred.get(id);
+      path.push({ to: id, way: pr.way, len: pr.len });
+      id = pr.from;
+    }
+    return path.reverse();
   }
 
   lookAhead(edge, metres) {

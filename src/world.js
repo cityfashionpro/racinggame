@@ -84,6 +84,8 @@ export class World {
       trunk: new THREE.MeshLambertMaterial({ color: 0x5b4632 }),
       leaf: new THREE.MeshLambertMaterial({ color: 0x4f7a3a }),
       tank: new THREE.MeshLambertMaterial({ color: 0x1c1c1c }),
+      signal: new THREE.MeshLambertMaterial({ color: 0x2b2b2b }),
+      billboard: new THREE.MeshLambertMaterial({ color: 0xd9a441 }),
       wire: new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.8 }),
     };
     this.protos = this.makeProtos();
@@ -104,7 +106,20 @@ export class World {
     const trunk = new THREE.CylinderGeometry(0.15, 0.25, 3, 6).translate(0, 1.5, 0);
     const leaf = new THREE.IcosahedronGeometry(2.4, 0).translate(0, 4.2, 0);
     const tank = new THREE.CylinderGeometry(0.7, 0.7, 1.4, 8).translate(0, 0.7, 0);
-    return { pole, lamp, trunk, leaf, tank };
+    // traffic light on a pole with an arm reaching over the road (+x)
+    const signal = mergeGeometries([
+      new THREE.CylinderGeometry(0.1, 0.12, 5.5, 6).translate(0, 2.75, 0),
+      new THREE.BoxGeometry(3.2, 0.1, 0.1).translate(1.6, 5.4, 0),
+      new THREE.BoxGeometry(0.35, 1.0, 0.3).translate(3.0, 4.8, 0),
+      new THREE.BoxGeometry(0.35, 1.0, 0.3).translate(0, 3.2, 0.2),
+    ]);
+    // roadside billboard: two legs and a board facing the road
+    const billboard = mergeGeometries([
+      new THREE.BoxGeometry(0.2, 6, 0.2).translate(-2, 3, 0),
+      new THREE.BoxGeometry(0.2, 6, 0.2).translate(2, 3, 0),
+      new THREE.BoxGeometry(6, 3, 0.15).translate(0, 7, 0),
+    ]);
+    return { pole, lamp, trunk, leaf, tank, signal, billboard };
   }
 
   addData(fresh) {
@@ -121,7 +136,7 @@ export class World {
       if ((t.shop || t.amenity) && name && name.length <= 22) {
         const p = project(n.lat, n.lon);
         this.shopNames.push({ x: p.x, z: p.z, name });
-      } else if (t.highway === 'street_lamp' || t.power || t.natural === 'tree') {
+      } else if (t.highway === 'street_lamp' || t.highway === 'traffic_signals' || t.power || t.natural === 'tree' || t.mly) {
         this.pendingProps.push(n);
       }
     }
@@ -185,7 +200,24 @@ export class World {
     this.buildBuildings(group, route);
     this.buildAlong(group, route);
     this.buildProps(group);
+    group.userData.endS = route.length;
     this.scene.add(group);
+    (this.groups ||= []).push(group);
+  }
+
+  // Free memory for stretches far behind the car (phones have little to spare).
+  prune(carS, behind = 1500) {
+    if (!this.groups) return;
+    this.groups = this.groups.filter((g) => {
+      if (g.userData.endS > carS - behind) return true;
+      this.scene.remove(g);
+      g.traverse((o) => {
+        if (o.geometry && !Object.values(this.protos).includes(o.geometry)) o.geometry.dispose();
+        if (o.material && o.material.map && o.material.map.userData?.atlas) { o.material.map.dispose(); o.material.dispose(); }
+      });
+      this.pruned = true;
+      return false;
+    });
   }
 
   indexRoute(route) {
@@ -386,6 +418,7 @@ export class World {
     }
     // OSM names fill the first slots; generic signs fill the rest (48..63 always generic)
     const atlas = signAtlas(names, this.q.aniso);
+    atlas.tex.userData.atlas = true;
     const mat = new THREE.MeshLambertMaterial({ map: atlas.tex, side: THREE.DoubleSide });
     const b = new Batch();
     const white = new THREE.Color(1, 1, 1);
@@ -551,7 +584,7 @@ export class World {
 
   // OSM lamps, poles and trees near the route.
   buildProps(group) {
-    const keep = [], poles = [], lamps = [], trees = [];
+    const keep = [], poles = [], lamps = [], trees = [], signals = [], boards = [];
     for (const n of this.pendingProps) {
       const p = project(n.lat, n.lon);
       if (!this.coarse.has(Math.floor(p.x / 200) + ',' + Math.floor(p.z / 200))) { keep.push(n); continue; }
@@ -560,11 +593,24 @@ export class World {
       const fi = this.route.fine[d.i];
       if (d.d < fi.w / 2 + 0.5) continue; // map point on the carriageway: skip
       const t = n.tags;
-      if (t.natural === 'tree') { if (this.free(p.x, p.z, 1.5)) trees.push({ x: p.x, z: p.z, s: 0.9 }); }
-      else if (t.highway === 'street_lamp') lamps.push({ x: p.x, y: 0, z: p.z, yaw: Math.atan2(-(fi.z - p.z), fi.x - p.x) });
-      else poles.push({ x: p.x, y: 0, z: p.z, yaw: 0 });
+      const kind = t.mly || (t.natural === 'tree' ? 'tree' : t.highway === 'street_lamp' ? 'lamp' : t.highway === 'traffic_signals' ? 'signal' : 'pole');
+      // OSM points are often on the centreline: move signals to the kerb
+      let x = p.x, z = p.z;
+      if (kind === 'signal' && d.d < fi.w / 2 + 1) {
+        const side = ((p.x - fi.x) * fi.dz - (p.z - fi.z) * fi.dx) >= 0 ? 1 : -1;
+        x = fi.x + fi.dz * side * (fi.w / 2 + 0.8); z = fi.z - fi.dx * side * (fi.w / 2 + 0.8);
+      } else if (d.d < fi.w / 2 + 0.5) continue; // map point on the carriageway: skip
+      const yaw = Math.atan2(-(fi.z - z), fi.x - x); // +x of the model points at the road
+      const y = fi.y > 0.2 && d.d < fi.w / 2 + 1.5 ? fi.y : 0;
+      if (kind === 'tree') { if (this.free(x, z, 1.5)) trees.push({ x, z, s: 0.9 }); }
+      else if (kind === 'lamp') lamps.push({ x, y, z, yaw });
+      else if (kind === 'signal') signals.push({ x, y, z, yaw });
+      else if (kind === 'billboard') { if (this.free(x, z, 2)) boards.push({ x, y: 0, z, yaw: yaw + Math.PI / 2 }); }
+      else poles.push({ x, y, z, yaw });
     }
     this.pendingProps = keep;
+    this.instance(group, this.protos.signal, this.mats.signal, signals);
+    this.instance(group, this.protos.billboard, this.mats.billboard, boards);
     this.instance(group, this.protos.pole, this.mats.pole, poles);
     this.instance(group, this.protos.lamp, this.mats.lamp, lamps);
     this.trees(group, trees);

@@ -137,7 +137,18 @@ export class RoadBuilder {
     add(patch, this.mats.patch);
     add(hole, this.mats.hole);
     this.scene.add(group);
-    return { group, a, b };
+    return { group, a, b, endS: F[b].s };
+  }
+
+  // Drop meshes of chunks far behind the car to save memory.
+  prune(carS, behind = 1500) {
+    for (const ch of this.chunks) {
+      if (ch.pruned || ch.endS > carS - behind) continue;
+      this.scene.remove(ch.group);
+      ch.group.traverse((o) => o.geometry && o.geometry.dispose());
+      ch.pruned = true;
+      this.pruned = true;
+    }
   }
 
   pillar(g, p, lx, lz, hw, top) {

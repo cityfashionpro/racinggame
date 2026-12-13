@@ -67,3 +67,12 @@ body.touch #touch { display: block; }
   #stats { top: 124px; }
   #speed span { font-size: 26px; }
 }
+
+.mly input { font: inherit; padding: 6px 8px; border-radius: 8px; border: 0; width: 60%; }
+.tiny { font-size: 11px; opacity: 0.75; margin-top: 4px; line-height: 1.5; }
+.tiny a { color: #9ad1c2; }
+#photo { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; width: 220px; background: rgba(0,0,0,0.5);
+  border-radius: 10px; overflow: hidden; }
+#photo img { display: block; width: 100%; height: 140px; object-fit: cover; background: #222; }
+#photoCap { font-size: 10px; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 420px) { #photo { width: 160px; bottom: 26px; } #photo img { height: 96px; } }

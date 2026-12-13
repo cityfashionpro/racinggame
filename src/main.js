@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { START, OsmStore, clearCache, unproject } from './geo.js';
-import { Route, fallbackRaw } from './route.js';
+import { START, OsmStore, clearCache, unproject, project, tileKey, TILE } from './geo.js';
+import { Route, fallbackRaw, GOAL } from './route.js';
+import { Mapillary, getToken, setToken } from './mapillary.js';
 import { RoadBuilder } from './road.js';
 import { World } from './world.js';
 import { Car } from './car.js';
@@ -77,6 +78,19 @@ let usingFallback = false;
 
 function setStatus(msg) { $('loadStatus').textContent = msg; $('status').textContent = msg; }
 
+// Optional Mapillary layer: detected lamps, poles, signals, billboards + real photo.
+const mly = new Mapillary(setStatus);
+function addMapillary(lat, lon) {
+  if (!mly.enabled) return;
+  const key = tileKey(lat, lon);
+  const [ty, tx] = key.split('_').map(Number);
+  mly.featuresForTile(ty * TILE, tx * TILE, (ty + 1) * TILE, (tx + 1) * TILE, key).then((nodes) => {
+    if (!nodes.length) return;
+    world.addData({ ways: [], nodes });
+    if (route.fine.length > 1) world.update(route);
+  });
+}
+
 // Load map tiles and walk the road forward until it is `target` metres long.
 let growing = null;
 function grow(target) {
@@ -87,7 +101,7 @@ function grow(target) {
       const r = route.extend(target - route.length + 100);
       if (r.need) {
         const fresh = await store.ensure(r.need.lat, r.need.lon, setStatus);
-        if (fresh) world.addData(fresh);
+        if (fresh) { world.addData(fresh); addMapillary(r.need.lat, r.need.lon); }
       } else if (!r.added) break;
     }
     road.update(route);
@@ -107,6 +121,7 @@ async function boot() {
     setStatus('বাবুবাজারের ম্যাপ ডেটা আনছি…');
     const fresh = await store.ensure(START.lat, START.lon, setStatus);
     if (fresh) world.addData(fresh);
+    addMapillary(START.lat, START.lon);
     // also preload the tile in the driving direction
     const h = (START.heading * Math.PI) / 180;
     const ahead = unproject(Math.sin(h) * 500, -Math.cos(h) * 500);
@@ -153,8 +168,16 @@ $('pauseBtn').addEventListener('click', () => togglePause(true));
 $('resumeBtn').addEventListener('click', () => togglePause(false));
 $('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 3; });
 $('resetBtn').addEventListener('click', () => { resetToRoad(); togglePause(false); });
-$('restartBtn').addEventListener('click', () => { car.placeAt(route, 6, route.fine[3].w / 4); stats.t = 0; stats.holes = 0; stats.crash = 0; togglePause(false); });
+$('restartBtn').addEventListener('click', () => {
+  if (road.pruned || world.pruned) { location.reload(); return; } // start area was freed from memory
+  car.placeAt(route, 6, route.fine[3].w / 4); stats.t = 0; stats.holes = 0; stats.crash = 0; togglePause(false); });
 $('clearBtn').addEventListener('click', () => { clearCache(); location.reload(); });
+$('mlyToken').value = getToken();
+$('mlySave').addEventListener('click', () => { setToken($('mlyToken').value); location.reload(); });
+let showPhoto = !!getToken();
+$('photoBtn').classList.toggle('hidden', !getToken());
+$('photoBtn').addEventListener('click', () => { showPhoto = !showPhoto; $('photo').classList.toggle('hidden', !showPhoto); });
+if (getToken()) $('osm').textContent = '© OpenStreetMap contributors · Mapillary (CC BY-SA)';
 $('tiltBtn').addEventListener('click', async () => {
   if (input.useTilt) { input.useTilt = false; }
   else if (!(await input.enableTilt())) { $('tiltBtn').textContent = 'এই ফোনে কাত করে স্টিয়ারিং চলছে না'; return; }
@@ -270,7 +293,14 @@ function frame(now) {
     if (!usingFallback && !route.done && car.s > route.length - 900 && !growing && now > retryAt) grow(route.length + 1500);
     // HUD
     $('kmh').textContent = bn(car.kmh);
-    $('dist').textContent = `বাবুবাজার থেকে ${bn((Math.max(0, car.s) / 1000).toFixed(2))} কিমি`;
+    const g = project(GOAL.lat, GOAL.lon);
+    const toGoal = Math.hypot(g.x - car.x, g.z - car.z) / 1000;
+    $('dist').textContent = `বাবুবাজার থেকে ${bn((Math.max(0, car.s) / 1000).toFixed(2))} কিমি · পদ্মা সেতু আরও ${bn(toGoal.toFixed(1))} কিমি`;
+    if (showPhoto && mly.enabled) {
+      const ll = unproject(car.x, car.z);
+      mly.updatePhoto(ll.lat, ll.lon, $('photoImg'), $('photoCap'), now);
+    }
+    if (mmFrame % 120 === 0) { road.prune(car.s); world.prune(car.s); }
     const p = route.fine[car.idx];
     $('road').textContent = p ? p.name : '';
     $('stats').textContent = `সময় ${bn(Math.floor(stats.t / 60))}:${bn(String(Math.floor(stats.t % 60)).padStart(2, '0'))} · গর্ত ${bn(stats.holes)} · ধাক্কা ${bn(stats.crash)}${fpsShown ? ' · ' + fpsShown + 'fps' : ''}`;

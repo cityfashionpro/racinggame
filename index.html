@@ -62,6 +62,11 @@
         <button id="tiltBtn">ফোন কাত করে স্টিয়ারিং: বন্ধ</button>
         <button id="tiltInvBtn">কাতের দিক উল্টাও</button>
       </div>
+      <div class="row mly">
+        <input id="mlyToken" type="password" autocomplete="off" placeholder="Mapillary টোকেন (ঐচ্ছিক)" />
+        <button id="mlySave">রাখো</button>
+        <div class="tiny">টোকেন থাকলে Mapillary-র খোলা ছবি থেকে খুঁটি, বাতি, সিগন্যাল আর বিলবোর্ড আসল জায়গায় বসে, আর কোণে আসল রাস্তার ছবি দেখা যায়। টোকেন শুধু এই ব্রাউজারে থাকে। <a href="https://www.mapillary.com/dashboard/developers" target="_blank" rel="noopener">টোকেন কোথায় পাবে</a></div>
+      </div>
       <button id="clearBtn" class="small">ম্যাপ ক্যাশ মুছে নতুন করে আনো</button>
     </div>
   </div>
@@ -76,10 +81,12 @@
       </div>
       <div id="buttons">
         <button id="camBtn" title="ক্যামেরা (C)">ক্যামেরা</button>
+        <button id="photoBtn" class="hidden" title="Mapillary-র আসল ছবি">আসল ছবি</button>
         <button id="pauseBtn" title="বিরতি (P)">II</button>
       </div>
     </div>
     <canvas id="minimap" width="160" height="160"></canvas>
+    <div id="photo" class="hidden"><img id="photoImg" alt="" referrerpolicy="no-referrer" /><div id="photoCap"></div></div>
     <div id="flash"></div>
     <div id="status"></div>
     <div id="stats"></div>
