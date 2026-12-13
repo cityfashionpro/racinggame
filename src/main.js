@@ -8,6 +8,7 @@ import { Skyline } from './skyline.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
 import { loadRoadKit } from './roadkit.js';
+import { loadCoach } from './coach.js';
 import { Pedestrians } from './people.js';
 import { Input } from './input.js';
 import * as T from './textures.js';
@@ -123,6 +124,8 @@ const world = new World(scene, tex, Q);
 const skyline = new Skyline(scene, Q, world);
 const car = new Car(scene);
 const traffic = new Traffic(scene, Q.traffic);
+// the coach model loads in the background; buses stand in until it is ready
+loadCoach(renderer, Q.name);
 const people = new Pedestrians(scene, Q.traffic * 2);
 const input = new Input();
 let usingFallback = false;

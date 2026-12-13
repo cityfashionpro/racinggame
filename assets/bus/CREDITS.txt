@@ -1,0 +1,11 @@
+Scania Touring (2026)
+Author: geyges (https://sketchfab.com/geyges)
+Source: https://sketchfab.com/3d-models/scania-touring-2026-24153002d63147b08241d5fa0812478d
+License: Sketchfab Standard (https://sketchfab.com/licenses)
+
+The files here are optimised derivatives made for this game, not the original:
+- scania.glb: interior details removed, mesh simplified from 463,972 to about
+  50,000 triangles, textures resized to 512 px WebP, meshopt compressed.
+- scania_far.glb: a ~4,000 triangle copy used beyond 45 m.
+The original model files are not in this repository.
+Made with tools/optimize-coach.mjs (gltf-transform, meshoptimizer, sharp).

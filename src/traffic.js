@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 import { makeVehicle } from './vehicles.js';
+import { coachReady, makeCoach, COACH_LENGTH } from './coach.js';
 
 // size (L, W in metres) and speed range (m/s) drive the traffic logic; the
 // look comes from vehicles.js
@@ -10,6 +11,8 @@ const TYPES = {
   rickshaw: { L: 2.6, W: 1.1, v: [3.5, 5.5], weight: 3 },
   cng: { L: 2.8, W: 1.4, v: [8, 12], weight: 4 },
   bus: { L: 10.5, W: 2.5, v: [8, 13], weight: 2 },
+  // long-distance coach (an optimised Scania model); falls back to a bus
+  coach: { L: COACH_LENGTH, W: 2.55, v: [11, 16], weight: 2 },
   truck: { L: 8.5, W: 2.4, v: [7, 11], weight: 2 },
   car: { L: 4.3, W: 1.75, v: [10, 16], weight: 3 },
   bike: { L: 2.0, W: 0.7, v: [10, 15], weight: 3 },
@@ -32,6 +35,8 @@ export class Traffic {
     const dense = car.s < 1200;
     let typeName = TYPE_LIST[Math.floor(this.rnd() * TYPE_LIST.length)];
     if (dense && this.rnd() < 0.35) typeName = this.rnd() < 0.55 ? 'rickshaw' : 'cng';
+    // coaches run the highway, not the packed old-town streets, two at a time
+    if (typeName === 'coach' && (!coachReady() || dense || this.list.filter((n) => n.type === 'coach').length >= 2)) typeName = 'bus';
     const T = TYPES[typeName];
     let s;
     for (let tries = 0; tries < 6; tries++) {
@@ -53,7 +58,7 @@ export class Traffic {
     else lane = oneway ? (this.rnd() < 0.5 ? hw * 0.5 : -hw * 0.3) : hw * 0.5;
     if (dir < 0) lane = -lane; // oncoming traffic keeps to its own left
     const laneFrac = lane / hw;
-    const g = makeVehicle(typeName, this.rnd());
+    const g = typeName === 'coach' ? makeCoach() : makeVehicle(typeName, this.rnd());
     this.scene.add(g);
     const v = T.v[0] + this.rnd() * (T.v[1] - T.v[0]);
     this.list.push({ type: typeName, T, s, laneFrac, dir, v, cruise: v, mesh: g, stopped: 0 });
