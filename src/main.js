@@ -33,8 +33,10 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
 } catch (err) {
-  $('loadStatus').textContent = 'এই ব্রাউজারে 3D (WebGL) চলছে না। Chrome বা Firefox-এর নতুন ভার্সনে খুলে দেখো, আর ব্রাউজারের সেটিংসে hardware acceleration চালু আছে কিনা দেখো।';
-  throw err;
+  // No 3D here: keep the game logic running (useful for checks) but say so plainly.
+  console.error(err);
+  $('webglWarn').textContent = 'এই ব্রাউজারে 3D (WebGL) চলছে না, তাই ছবি দেখা যাবে না। Chrome বা Firefox-এর নতুন ভার্সনে খুলে দেখো, আর ব্রাউজারের সেটিংসে hardware acceleration চালু আছে কিনা দেখো।';
+  renderer = { shadowMap: {}, setPixelRatio() {}, setSize() {}, render() {}, outputColorSpace: '' };
 }
 let pixelRatio = Math.min(window.devicePixelRatio || 1, Q.pr);
 renderer.setPixelRatio(pixelRatio);
@@ -151,7 +153,26 @@ async function boot() {
     ? 'OpenStreetMap থেকে ডেটা আনা যায়নি, তাই আনুমানিক রাস্তা দেখাচ্ছি। ইন্টারনেট ঠিক থাকলে পরে আবার খোলো।'
     : `রাস্তা তৈরি: ${(route.length / 1000).toFixed(1)} কিমি, চালালে সামনে আরও তৈরি হবে`);
   $('startBtn').disabled = false;
+  if (new URLSearchParams(location.search).has('diag')) showDiag();
 }
+
+// ?diag in the address shows which real roads the route follows (for checking).
+function showDiag() {
+  const parts = [];
+  let s = 0, prev = null, last = null;
+  for (let i = 0; i < route.raw.length; i++) {
+    const r = route.raw[i];
+    if (last) s += Math.hypot(r.x - last.x, r.z - last.z);
+    last = r;
+    const t = r.attr || {};
+    const label = [t.ref, t.name, t.highway, t.bridge && t.bridge !== 'no' ? 'bridge' : ''].filter(Boolean).join(' / ');
+    if (label !== prev) { parts.push(`${(s / 1000).toFixed(2)} km: ${label}`); prev = label; }
+  }
+  const end = route.raw[route.raw.length - 1];
+  parts.push(`end ${(route.length / 1000).toFixed(2)} km at ${end.lat.toFixed(5)}, ${end.lon.toFixed(5)} done=${route.done} fallback=${usingFallback}`);
+  $('diag').textContent = parts.join('\n');
+}
+window.rgDebug = { route, car, store, showDiag };
 
 // ---------- UI ----------
 let running = false, paused = false, camMode = 0;
