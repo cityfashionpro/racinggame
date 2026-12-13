@@ -7,9 +7,24 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>ঢাকা রোড রেসার: বাবুবাজার থেকে</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
   <script type="importmap">
-    { "imports": { "three": "./vendor/three.module.min.js" } }
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js?v=4",
+        "./src/car.js": "./src/car.js?v=4",
+        "./src/geo.js": "./src/geo.js?v=4",
+        "./src/input.js": "./src/input.js?v=4",
+        "./src/main.js": "./src/main.js?v=4",
+        "./src/mapillary.js": "./src/mapillary.js?v=4",
+        "./src/road.js": "./src/road.js?v=4",
+        "./src/route.js": "./src/route.js?v=4",
+        "./src/textures.js": "./src/textures.js?v=4",
+        "./src/traffic.js": "./src/traffic.js?v=4",
+        "./src/world.js": "./src/world.js?v=4",
+        "./vendor/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js?v=4"
+      }
+    }
   </script>
 </head>
 <body>
@@ -109,12 +124,13 @@
   <script>
     // Show start-up problems on screen instead of hanging on "প্রস্তুত হচ্ছে…"
     function rgShowError(msg) {
+      if (/WebGL/.test(msg)) return; // handled with its own message
       var el = document.getElementById('loadStatus');
       if (el) { el.style.color = '#ff9b8a'; el.textContent = 'সমস্যা: ' + msg; }
     }
     window.addEventListener('error', function (e) { rgShowError((e.message || 'স্ক্রিপ্ট লোড হয়নি') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
     window.addEventListener('unhandledrejection', function (e) { rgShowError(String(e.reason && e.reason.message || e.reason)); });
   </script>
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/main.js?v=4"></script>
 </body>
 </html>
