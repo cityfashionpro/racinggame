@@ -353,9 +353,11 @@ function autopilot() {
     for (const n of traffic.list) {
       const d = (n.s - car.s);
       const reach = n.dir > 0 ? 28 : 45;
-      if (d > -2 && d < reach && Math.abs(n.laneFrac * hw - off) < 2.3) gap = Math.min(gap, d);
+      if (d > -2 && d < reach && Math.abs(n.laneFrac * hw - off) < 2.3) gap = Math.min(gap, d > 3 ? d : 1e9);
     }
     if (gap === Infinity) { want = off; gapAhead = Infinity; break; }
+    // only something in front makes us slow down; a vehicle alongside or just
+    // behind (which itself waits for us) only stops us changing into its lane
     if (off === lanes[0]) gapAhead = gap;
   }
   const steer = Math.max(-1, Math.min(1, (want - car.off) * 0.25 + d * 2.5));
