@@ -164,9 +164,17 @@ export class Traffic {
     if (pa <= 0 || pb <= 0) return;
     if (pa < pb) { car.x += fx * Math.sign(a) * pa; car.z += fz * Math.sign(a) * pa; }
     else { car.x += lx * Math.sign(b) * pb; car.z += lz * Math.sign(b) * pb; }
-    if (Math.abs(car.speed) > 2) car.event('crash');
-    car.speed *= 0.35;
-    car.shake = Math.max(car.shake, 0.6);
-    n.v = 0; n.stopped = 2.5;
+    // a real hit stops the other vehicle for a moment; a gentle nudge must not
+    // freeze it, or a car resting against its bumper would hold it forever
+    const rvx = -Math.sin(car.yaw) * car.speed - fx * n.v, rvz = -Math.cos(car.yaw) * car.speed - fz * n.v;
+    const rel = Math.hypot(rvx, rvz);
+    if (rel > 2) {
+      if (Math.abs(car.speed) > 2) car.event('crash');
+      car.speed *= 0.35;
+      car.shake = Math.max(car.shake, 0.6);
+      n.v = 0; n.stopped = 2.5;
+    } else {
+      car.speed *= 0.9;
+    }
   }
 }

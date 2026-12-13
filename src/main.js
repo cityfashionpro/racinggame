@@ -307,7 +307,14 @@ function autopilot() {
   const ahead = route.sampleAt(car.s + 12);
   let d = Math.atan2(-ahead.dx, -ahead.dz) - car.yaw;
   d = Math.atan2(Math.sin(d), Math.cos(d));
-  const steer = Math.max(-1, Math.min(1, (p.w / 4 - car.off) * 0.25 + d * 2.5));
+  // move out to pass a slower vehicle in our lane, as drivers here do
+  let want = p.w / 4;
+  for (const n of traffic.list) {
+    if (n.dir < 0) continue;
+    const gap = n.s - car.s;
+    if (gap > -3 && gap < 30 && Math.abs(n.laneFrac * p.w / 2 - car.off) < 2.2) { want = n.laneFrac > 0 ? -p.w / 6 : p.w * 0.35; break; }
+  }
+  const steer = Math.max(-1, Math.min(1, (want - car.off) * 0.25 + d * 2.5));
   return { steer, throttle: car.kmh < 60 ? 1 : 0, brake: 0, handbrake: false, touch: false };
 }
 let diagAt = 0;
