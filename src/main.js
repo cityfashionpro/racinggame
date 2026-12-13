@@ -1,0 +1,290 @@
+import * as THREE from 'three';
+import { START, OsmStore, clearCache, unproject } from './geo.js';
+import { Route, fallbackRaw } from './route.js';
+import { RoadBuilder } from './road.js';
+import { World } from './world.js';
+import { Car } from './car.js';
+import { Traffic } from './traffic.js';
+import { Input } from './input.js';
+import * as T from './textures.js';
+
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+
+// ---------- quality presets ----------
+const PRESETS = {
+  low: { pr: 1.0, shadows: false, shadowSize: 0, fogFar: 380, buildingRadius: 90, traffic: 8, aniso: 1, aa: false, fillers: true },
+  medium: { pr: 1.5, shadows: true, shadowSize: 1024, fogFar: 650, buildingRadius: 140, traffic: 14, aniso: 4, aa: true, fillers: true },
+  high: { pr: 2.0, shadows: true, shadowSize: 2048, fogFar: 950, buildingRadius: 200, traffic: 20, aniso: 8, aa: true, fillers: true },
+};
+const savedQ = localStorage.getItem('rg-quality') || 'auto';
+const qName = savedQ === 'auto' ? (isTouch || Math.min(screen.width, screen.height) < 700 ? 'low' : 'medium') : savedQ;
+const Q = PRESETS[qName] || PRESETS.medium;
+for (const id of ['quality', 'quality2']) {
+  $(id).value = savedQ;
+  $(id).addEventListener('change', (e) => { localStorage.setItem('rg-quality', e.target.value); location.reload(); });
+}
+
+// ---------- renderer / scene ----------
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
+let pixelRatio = Math.min(window.devicePixelRatio || 1, Q.pr);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = Q.shadows;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+const HAZE = 0xc9cdc6; // Dhaka's dusty, hazy daylight
+scene.background = new THREE.Color(HAZE);
+scene.fog = new THREE.Fog(HAZE, 60, Q.fogFar);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, Q.fogFar + 50);
+
+scene.add(new THREE.HemisphereLight(0xf2f0e6, 0x6b5f4a, 1.6));
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.0);
+sun.position.set(-60, 120, 40);
+scene.add(sun, sun.target);
+if (Q.shadows) {
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
+  const c = sun.shadow.camera;
+  c.left = -60; c.right = 60; c.top = 60; c.bottom = -60; c.near = 10; c.far = 300;
+  sun.shadow.bias = -0.0005;
+}
+
+const tex = {
+  asphalt: T.asphaltTexture(Q.aniso), plainRoad: T.plainRoadTexture(Q.aniso), sidewalk: T.sidewalkTexture(Q.aniso),
+  facade: T.facadeTexture(Q.aniso), shutter: T.shutterTexture(Q.aniso), water: T.waterTexture(Q.aniso),
+  pothole: T.potholeTexture(), patch: T.patchTexture(), ground: T.groundTexture(Q.aniso),
+};
+tex.ground.repeat.set(2500, 2500);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshLambertMaterial({ map: tex.ground }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------- game objects ----------
+const store = new OsmStore();
+const route = new Route(store);
+const road = new RoadBuilder(scene, tex);
+const world = new World(scene, tex, Q);
+const car = new Car(scene);
+const traffic = new Traffic(scene, Q.traffic);
+const input = new Input();
+let usingFallback = false;
+
+function setStatus(msg) { $('loadStatus').textContent = msg; $('status').textContent = msg; }
+
+// Load map tiles and walk the road forward until it is `target` metres long.
+let growing = null;
+function grow(target) {
+  if (growing || route.done) return growing;
+  growing = (async () => {
+    let guard = 0;
+    while (route.length < target && !route.done && guard++ < 12) {
+      const r = route.extend(target - route.length + 100);
+      if (r.need) {
+        const fresh = await store.ensure(r.need.lat, r.need.lon, setStatus);
+        if (fresh) world.addData(fresh);
+      } else if (!r.added) break;
+    }
+    road.update(route);
+    world.update(route);
+    setStatus(route.done ? 'রাস্তার ম্যাপ ডেটা এখানে শেষ' : '');
+  })().catch((err) => {
+    console.error(err);
+    setStatus('সামনের রাস্তার ডেটা আনা যায়নি, একটু পরে আবার চেষ্টা করব');
+    retryAt = performance.now() + 8000;
+  }).finally(() => { growing = null; });
+  return growing;
+}
+let retryAt = 0;
+
+async function boot() {
+  try {
+    setStatus('বাবুবাজারের ম্যাপ ডেটা আনছি…');
+    const fresh = await store.ensure(START.lat, START.lon, setStatus);
+    if (fresh) world.addData(fresh);
+    // also preload the tile in the driving direction
+    const h = (START.heading * Math.PI) / 180;
+    const ahead = unproject(Math.sin(h) * 500, -Math.cos(h) * 500);
+    const f2 = await store.ensure(ahead.lat, ahead.lon, setStatus);
+    if (f2) world.addData(f2);
+    if (!route.start()) throw new Error('No road near the start point');
+    await grow(1500);
+    if (route.length < 50) throw new Error('Route too short');
+  } catch (err) {
+    console.warn('Using fallback road', err);
+    usingFallback = true;
+    route.raw = fallbackRaw();
+    route.done = true;
+    route.fine = [];
+    route.rebuildFine(0);
+    road.update(route);
+    world.update(route);
+  }
+  car.placeAt(route, 6, route.fine[3].w / 4);
+  setStatus(usingFallback
+    ? 'OpenStreetMap থেকে ডেটা আনা যায়নি, তাই আনুমানিক রাস্তা দেখাচ্ছি। ইন্টারনেট ঠিক থাকলে পরে আবার খোলো।'
+    : `রাস্তা তৈরি: ${(route.length / 1000).toFixed(1)} কিমি, চালালে সামনে আরও তৈরি হবে`);
+  $('startBtn').disabled = false;
+}
+
+// ---------- UI ----------
+let running = false, paused = false, camMode = 0;
+$('startBtn').addEventListener('click', async () => {
+  $('menu').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  running = true;
+  $('status').textContent = usingFallback ? 'আনুমানিক রাস্তা (ম্যাপ ডেটা আসেনি)' : '';
+  if (isTouch) {
+    try { await document.documentElement.requestFullscreen?.(); } catch {}
+    try { await screen.orientation?.lock?.('landscape'); } catch {}
+  }
+});
+input.bindButton($('tLeft'), 'left');
+input.bindButton($('tRight'), 'right');
+input.bindButton($('tGas'), 'gas');
+input.bindButton($('tBrake'), 'brake');
+const togglePause = (v = !paused) => { paused = v; $('pause').classList.toggle('hidden', !paused); };
+$('pauseBtn').addEventListener('click', () => togglePause(true));
+$('resumeBtn').addEventListener('click', () => togglePause(false));
+$('camBtn').addEventListener('click', () => { camMode = (camMode + 1) % 3; });
+$('resetBtn').addEventListener('click', () => { resetToRoad(); togglePause(false); });
+$('restartBtn').addEventListener('click', () => { car.placeAt(route, 6, route.fine[3].w / 4); stats.t = 0; stats.holes = 0; stats.crash = 0; togglePause(false); });
+$('clearBtn').addEventListener('click', () => { clearCache(); location.reload(); });
+$('tiltBtn').addEventListener('click', async () => {
+  if (input.useTilt) { input.useTilt = false; }
+  else if (!(await input.enableTilt())) { $('tiltBtn').textContent = 'এই ফোনে কাত করে স্টিয়ারিং চলছে না'; return; }
+  $('tiltBtn').textContent = 'ফোন কাত করে স্টিয়ারিং: ' + (input.useTilt ? 'চালু' : 'বন্ধ');
+});
+$('tiltInvBtn').addEventListener('click', () => {
+  input.tiltInvert = !input.tiltInvert;
+  localStorage.setItem('rg-tilt-invert', input.tiltInvert ? '1' : '0');
+});
+input.onAction = (a) => {
+  if (!running) return;
+  if (a === 'camera') camMode = (camMode + 1) % 3;
+  if (a === 'reset') resetToRoad();
+  if (a === 'pause') togglePause();
+};
+function resetToRoad() {
+  const p = route.sampleAt(Math.max(6, car.s));
+  car.placeAt(route, Math.max(6, Math.min(route.length - 10, car.s)), p.w / 4);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) togglePause(true); });
+
+// ---------- HUD ----------
+const bn = (n) => String(n).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
+const stats = { t: 0, holes: 0, crash: 0 };
+let flashTimer = 0;
+function flash(msg) { $('flash').textContent = msg; $('flash').style.opacity = 1; flashTimer = 0.9; }
+const mm = $('minimap').getContext('2d');
+function drawMinimap() {
+  const W = 160, c = W / 2, scale = 0.32; // px per metre
+  mm.clearRect(0, 0, W, W);
+  mm.save();
+  mm.beginPath(); mm.arc(c, c, c - 1, 0, Math.PI * 2); mm.clip();
+  mm.translate(c, c);
+  mm.rotate(car.yaw);
+  mm.lineCap = 'round';
+  const F = route.fine;
+  const i0 = Math.max(0, car.idx - 260), i1 = Math.min(F.length - 1, car.idx + 260);
+  mm.strokeStyle = 'rgba(255,255,255,0.85)'; mm.lineWidth = 5;
+  mm.beginPath();
+  for (let i = i0; i <= i1; i += 2) {
+    const x = (F[i].x - car.x) * scale, y = (F[i].z - car.z) * scale;
+    i === i0 ? mm.moveTo(x, y) : mm.lineTo(x, y);
+  }
+  mm.stroke();
+  mm.restore();
+  mm.fillStyle = '#ffd166';
+  mm.beginPath(); mm.moveTo(c, c - 8); mm.lineTo(c - 5, c + 6); mm.lineTo(c + 5, c + 6); mm.closePath(); mm.fill();
+}
+
+// ---------- camera ----------
+const camPos = new THREE.Vector3(0, 5, 10);
+const look = new THREE.Vector3();
+function updateCamera(dt) {
+  const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
+  const sh = car.shake;
+  const jitter = () => (Math.random() - 0.5) * sh * 0.25;
+  if (camMode === 1) {
+    camera.position.set(car.x + fx * 0.3, car.y + 1.25 + car.susp, car.z + fz * 0.3);
+    look.set(car.x + fx * 20, car.y + 1.0, car.z + fz * 20);
+    camera.position.y += jitter();
+    camera.lookAt(look);
+    return;
+  }
+  const dist = camMode === 2 ? 14 : 7.5, h = camMode === 2 ? 6.5 : 3.0;
+  const target = new THREE.Vector3(car.x - fx * dist, car.y + h, car.z - fz * dist);
+  camPos.lerp(target, 1 - Math.exp(-dt * 5));
+  camera.position.copy(camPos);
+  camera.position.x += jitter(); camera.position.y += jitter();
+  look.set(car.x + fx * 4, car.y + 1.2, car.z + fz * 4);
+  camera.lookAt(look);
+}
+
+// ---------- adaptive resolution ----------
+let fpsAcc = 0, fpsFrames = 0, fpsShown = 0;
+function adapt(dt) {
+  fpsAcc += dt; fpsFrames++;
+  if (fpsAcc < 2) return;
+  const fps = fpsFrames / fpsAcc;
+  fpsShown = Math.round(fps);
+  fpsAcc = 0; fpsFrames = 0;
+  const maxPR = Math.min(window.devicePixelRatio || 1, Q.pr);
+  if (fps < 40 && pixelRatio > 0.6) pixelRatio = Math.max(0.6, pixelRatio - 0.15);
+  else if (fps > 57 && pixelRatio < maxPR) pixelRatio = Math.min(maxPR, pixelRatio + 0.1);
+  else return;
+  renderer.setPixelRatio(pixelRatio);
+}
+
+// ---------- main loop ----------
+let last = performance.now();
+let mmFrame = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (running && !paused && route.fine.length > 1) {
+    const inp = input.read();
+    const steps = 2;
+    for (let i = 0; i < steps; i++) car.update(dt / steps, inp, route, road.potholes);
+    traffic.update(dt, route, car);
+    stats.t += dt;
+    for (const e of car.events.splice(0)) {
+      if (e === 'pothole') { stats.holes++; flash('গর্ত!'); }
+      if (e === 'crash') { stats.crash++; flash('ধাক্কা!'); }
+      if (e === 'end' && flashTimer <= 0) flash(route.done ? 'রাস্তা শেষ' : 'সামনের রাস্তা আসছে…');
+    }
+    // stream the road ahead
+    if (!usingFallback && !route.done && car.s > route.length - 900 && !growing && now > retryAt) grow(route.length + 1500);
+    // HUD
+    $('kmh').textContent = bn(car.kmh);
+    $('dist').textContent = `বাবুবাজার থেকে ${bn((Math.max(0, car.s) / 1000).toFixed(2))} কিমি`;
+    const p = route.fine[car.idx];
+    $('road').textContent = p ? p.name : '';
+    $('stats').textContent = `সময় ${bn(Math.floor(stats.t / 60))}:${bn(String(Math.floor(stats.t % 60)).padStart(2, '0'))} · গর্ত ${bn(stats.holes)} · ধাক্কা ${bn(stats.crash)}${fpsShown ? ' · ' + fpsShown + 'fps' : ''}`;
+    if (++mmFrame % 4 === 0) drawMinimap();
+    if (flashTimer > 0) { flashTimer -= dt; if (flashTimer <= 0) $('flash').style.opacity = 0; }
+    adapt(dt);
+  }
+  if (route.fine.length > 1) updateCamera(dt);
+  if (Q.shadows) {
+    sun.position.set(car.x - 60, car.y + 120, car.z + 40);
+    sun.target.position.set(car.x, car.y, car.z);
+  }
+  tex.water.offset.x += dt * 0.01;
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+boot();

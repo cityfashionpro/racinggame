@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1d2a2a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>ঢাকা রোড রেসার: বাবুবাজার থেকে</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Start / loading screen -->
+  <div id="menu" class="overlay">
+    <div class="card">
+      <h1>ঢাকা রোড রেসার</h1>
+      <p class="sub">বাবুবাজার থেকে আসল রাস্তা ধরে সামনে চালাও</p>
+      <p id="loadStatus" class="status">প্রস্তুত হচ্ছে…</p>
+      <button id="startBtn" class="big" disabled>শুরু করো</button>
+      <div class="row">
+        <label>গ্রাফিক্স
+          <select id="quality">
+            <option value="auto">অটো</option>
+            <option value="low">লো (মোবাইল)</option>
+            <option value="medium">মিডিয়াম</option>
+            <option value="high">হাই</option>
+          </select>
+        </label>
+      </div>
+      <div class="help">
+        <div class="pc"><b>পিসি:</b> W/↑ গ্যাস · S/↓ ব্রেক/রিভার্স · A/D বা ←/→ স্টিয়ারিং · Space হ্যান্ডব্রেক · C ক্যামেরা · R রাস্তায় ফেরো · P থামাও</div>
+        <div class="mob"><b>মোবাইল:</b> বাঁ দিকের বোতামে স্টিয়ারিং, ডান দিকে গ্যাস আর ব্রেক। ফোন আড়াআড়ি ধরো।</div>
+        <div>বাংলাদেশে গাড়ি চলে রাস্তার <b>বাঁ দিক</b> দিয়ে।</div>
+      </div>
+      <p class="attrib">রাস্তা ও বাড়ির ডেটা © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)। বাকি সব হাতে বানানো, ছবির হুবহু কপি নয়।</p>
+    </div>
+  </div>
+
+  <!-- Pause / settings -->
+  <div id="pause" class="overlay hidden">
+    <div class="card">
+      <h2>বিরতি</h2>
+      <button id="resumeBtn" class="big">চালিয়ে যাও</button>
+      <button id="resetBtn">রাস্তায় ফেরো</button>
+      <button id="restartBtn">বাবুবাজার থেকে আবার শুরু</button>
+      <div class="row">
+        <label>গ্রাফিক্স
+          <select id="quality2">
+            <option value="auto">অটো</option>
+            <option value="low">লো (মোবাইল)</option>
+            <option value="medium">মিডিয়াম</option>
+            <option value="high">হাই</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="tiltBtn">ফোন কাত করে স্টিয়ারিং: বন্ধ</button>
+        <button id="tiltInvBtn">কাতের দিক উল্টাও</button>
+      </div>
+      <button id="clearBtn" class="small">ম্যাপ ক্যাশ মুছে নতুন করে আনো</button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div id="speed"><span id="kmh">0</span><small>কিমি/ঘণ্টা</small></div>
+      <div id="info">
+        <div id="dist">বাবুবাজার থেকে ০.০ কিমি</div>
+        <div id="road"></div>
+      </div>
+      <div id="buttons">
+        <button id="camBtn" title="ক্যামেরা (C)">ক্যামেরা</button>
+        <button id="pauseBtn" title="বিরতি (P)">II</button>
+      </div>
+    </div>
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <div id="flash"></div>
+    <div id="status"></div>
+    <div id="stats"></div>
+    <div id="osm">© OpenStreetMap contributors</div>
+    <div id="touch">
+      <div class="steer">
+        <div id="tLeft" class="tbtn">◀</div>
+        <div id="tRight" class="tbtn">▶</div>
+      </div>
+      <div class="pedals">
+        <div id="tBrake" class="tbtn brake">ব্রেক</div>
+        <div id="tGas" class="tbtn gas">গ্যাস</div>
+      </div>
+    </div>
+    <div id="rotate">ভালো খেলতে ফোনটা আড়াআড়ি ধরো</div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
