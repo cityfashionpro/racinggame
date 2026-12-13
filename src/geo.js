@@ -68,7 +68,10 @@ export async function loadTile(key, onStatus = () => {}) {
   const w = (tx * TILE).toFixed(5), e = ((tx + 1) * TILE).toFixed(5);
   const body = 'data=' + encodeURIComponent(tileQuery(s, w, n, e));
   let lastErr;
-  for (const url of MIRRORS) {
+  // try the mirror that worked last time first
+  const good = localStorage.getItem('rg-overpass');
+  const order = good && MIRRORS.includes(good) ? [good, ...MIRRORS.filter((m) => m !== good)] : MIRRORS;
+  for (const url of order) {
     try {
       onStatus(`ম্যাপ ডেটা আনছি… (${new URL(url).host})`);
       const res = await fetchWithTimeout(url, {
@@ -83,6 +86,7 @@ export async function loadTile(key, onStatus = () => {}) {
       const slim = slimOsm(json);
       loadLog.push(`${key} ${new URL(url).host}: ${(json.elements || []).length} items, ${Math.round(performance.now() - t0)} ms parse`);
       writeCache(key, slim);
+      try { localStorage.setItem('rg-overpass', url); } catch {}
       return slim;
     } catch (err) {
       lastErr = err;

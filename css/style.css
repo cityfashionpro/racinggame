@@ -79,4 +79,4 @@ body.touch #touch { display: block; }
 
 .warn { color: #ff9b8a; }
 .warn:empty, #diag:empty { display: none; }
-#diag { text-align: left; font-size: 11px; max-height: 40vh; overflow: auto; background: rgba(0,0,0,0.3); padding: 6px; border-radius: 6px; white-space: pre-wrap; }
+#diag { position: fixed; left: 6px; bottom: 6px; z-index: 40; max-width: 60vw; color: #fff; text-align: left; font-size: 11px; max-height: 40vh; overflow: auto; background: rgba(0,0,0,0.3); padding: 6px; border-radius: 6px; white-space: pre-wrap; }

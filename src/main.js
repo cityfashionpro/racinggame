@@ -170,6 +170,7 @@ function showDiag() {
   }
   const end = route.raw[route.raw.length - 1];
   parts.push(`end ${(route.length / 1000).toFixed(2)} km at ${end.lat.toFixed(5)}, ${end.lon.toFixed(5)} done=${route.done} fallback=${usingFallback}`);
+  parts.push(`car ${(car.s / 1000).toFixed(2)} km, ${car.kmh} km/h, tiles ${store.loadedTiles.size}, chunks ${road.chunks.filter((c) => !c.pruned).length}`);
   $('diag').textContent = parts.concat(loadLog, loadErrors.map((e) => 'ERR ' + e)).join('\n');
 }
 window.rgDebug = { route, car, store, showDiag };
@@ -298,6 +299,19 @@ function adapt(dt) {
   renderer.setPixelRatio(pixelRatio);
 }
 
+// ?auto drives by itself along the left lane (for checking long stretches).
+const PARAMS = new URLSearchParams(location.search);
+const AUTO = PARAMS.has('auto');
+function autopilot() {
+  const p = route.fine[car.idx];
+  const ahead = route.sampleAt(car.s + 12);
+  let d = Math.atan2(-ahead.dx, -ahead.dz) - car.yaw;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  const steer = Math.max(-1, Math.min(1, (p.w / 4 - car.off) * 0.25 + d * 2.5));
+  return { steer, throttle: car.kmh < 60 ? 1 : 0, brake: 0, handbrake: false, touch: false };
+}
+let diagAt = 0;
+
 // ---------- main loop ----------
 let last = performance.now();
 let mmFrame = 0;
@@ -306,7 +320,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (running && !paused && route.fine.length > 1) {
-    const inp = input.read();
+    const inp = AUTO ? autopilot() : input.read();
     const steps = 2;
     for (let i = 0; i < steps; i++) car.update(dt / steps, inp, route, road.potholes);
     traffic.update(dt, route, car);
@@ -328,6 +342,7 @@ function frame(now) {
       mly.updatePhoto(ll.lat, ll.lon, $('photoImg'), $('photoCap'), now);
     }
     if (mmFrame % 120 === 0) { road.prune(car.s); world.prune(car.s); }
+    if (PARAMS.has('diag') && now - diagAt > 3000) { diagAt = now; showDiag(); }
     const p = route.fine[car.idx];
     $('road').textContent = p ? p.name : '';
     $('stats').textContent = `সময় ${bn(Math.floor(stats.t / 60))}:${bn(String(Math.floor(stats.t % 60)).padStart(2, '0'))} · গর্ত ${bn(stats.holes)} · ধাক্কা ${bn(stats.crash)}${fpsShown ? ' · ' + fpsShown + 'fps' : ''}`;

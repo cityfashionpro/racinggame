@@ -7,28 +7,29 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>ঢাকা রোড রেসার: বাবুবাজার থেকে</title>
-  <link rel="stylesheet" href="css/style.css?v=6" />
+  <link rel="stylesheet" href="css/style.css?v=7" />
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three.module.min.js?v=6",
-        "./src/car.js": "./src/car.js?v=6",
-        "./src/geo.js": "./src/geo.js?v=6",
-        "./src/input.js": "./src/input.js?v=6",
-        "./src/main.js": "./src/main.js?v=6",
-        "./src/mapillary.js": "./src/mapillary.js?v=6",
-        "./src/road.js": "./src/road.js?v=6",
-        "./src/route.js": "./src/route.js?v=6",
-        "./src/textures.js": "./src/textures.js?v=6",
-        "./src/traffic.js": "./src/traffic.js?v=6",
-        "./src/world.js": "./src/world.js?v=6",
-        "./vendor/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js?v=6"
+        "three": "./vendor/three.module.min.js?v=7",
+        "./src/car.js": "./src/car.js?v=7",
+        "./src/geo.js": "./src/geo.js?v=7",
+        "./src/input.js": "./src/input.js?v=7",
+        "./src/main.js": "./src/main.js?v=7",
+        "./src/mapillary.js": "./src/mapillary.js?v=7",
+        "./src/road.js": "./src/road.js?v=7",
+        "./src/route.js": "./src/route.js?v=7",
+        "./src/textures.js": "./src/textures.js?v=7",
+        "./src/traffic.js": "./src/traffic.js?v=7",
+        "./src/world.js": "./src/world.js?v=7",
+        "./vendor/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js?v=7"
       }
     }
   </script>
 </head>
 <body>
   <canvas id="game"></canvas>
+  <pre id="diag"></pre>
 
   <!-- Start / loading screen -->
   <div id="menu" class="overlay">
@@ -37,7 +38,6 @@
       <p class="sub">বাবুবাজার থেকে আসল রাস্তা ধরে সামনে চালাও</p>
       <p id="loadStatus" class="status">প্রস্তুত হচ্ছে…</p>
       <p id="webglWarn" class="status warn"></p>
-      <pre id="diag"></pre>
       <button id="startBtn" class="big" disabled>শুরু করো</button>
       <div class="row">
         <label>গ্রাফিক্স
@@ -131,6 +131,6 @@
     window.addEventListener('error', function (e) { rgShowError((e.message || 'স্ক্রিপ্ট লোড হয়নি') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
     window.addEventListener('unhandledrejection', function (e) { rgShowError(String(e.reason && e.reason.message || e.reason)); });
   </script>
-  <script type="module" src="src/main.js?v=6"></script>
+  <script type="module" src="src/main.js?v=7"></script>
 </body>
 </html>
