@@ -7,6 +7,7 @@ import { World } from './world.js';
 import { Skyline } from './skyline.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
+import { loadRoadKit } from './roadkit.js';
 import { Pedestrians } from './people.js';
 import { Input } from './input.js';
 import * as T from './textures.js';
@@ -26,7 +27,7 @@ const PRESETS = {
 };
 const savedQ = localStorage.getItem('rg-quality') || 'auto';
 const qName = savedQ === 'auto' ? (isTouch || Math.min(screen.width, screen.height) < 700 ? 'low' : 'medium') : savedQ;
-const Q = PRESETS[qName] || PRESETS.medium;
+const Q = { ...(PRESETS[qName] || PRESETS.medium), name: PRESETS[qName] ? qName : 'medium' };
 for (const id of ['quality', 'quality2']) {
   $(id).value = savedQ;
   $(id).addEventListener('change', (e) => { localStorage.setItem('rg-quality', e.target.value); location.reload(); });
@@ -78,6 +79,7 @@ const tex = {
   pothole: T.potholeTexture(), patch: T.patchTexture(), ground: T.groundTexture(Q.aniso),
 };
 tex.facade = tex.facades[0];
+tex.roadKit = await loadRoadKit(Q);
 tex.ground.repeat.set(2500, 2500);
 
 // Sky dome that follows the camera: washed-out blue overhead, dusty beige at
@@ -108,8 +110,8 @@ const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.Canva
 sunGlow.scale.setScalar(Q.fogFar * 0.35);
 sky.add(sunGlow);
 sunGlow.position.set(-60, 120, 40).normalize().multiplyScalar(Q.fogFar * 0.9);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshLambertMaterial({ map: tex.ground }));
-ground.rotation.x = -Math.PI / 2;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshLambertMaterial({ map: tex.ground, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.04; // pushed back so it never covers the road far from the camera
 ground.receiveShadow = true;
 scene.add(ground);
 
@@ -214,7 +216,7 @@ function showDiag() {
   parts.push(`car ${(car.s / 1000).toFixed(2)} km, ${car.kmh} km/h, tiles ${store.loadedTiles.size}, chunks ${road.chunks.filter((c) => !c.pruned).length}`);
   $('diag').textContent = parts.concat(loadLog, loadErrors.map((e) => 'ERR ' + e)).join('\n');
 }
-window.rgDebug = { route, car, store, showDiag, world, traffic, people, scene };
+window.rgDebug = { route, car, store, showDiag, world, traffic, people, scene, road };
 
 // ---------- UI ----------
 let running = false, paused = false, camMode = 0;

@@ -16,6 +16,7 @@ for (const [k, n] of [['all', 'সব'], ...Object.entries(NAMES)]) {
   if (k === type) a.className = 'on';
   bar.appendChild(a);
 }
+const ultra = document.createElement('a'); ultra.href = 'ultra.html'; ultra.textContent = 'আল্ট্রা সিএনজি'; bar.appendChild(ultra);
 const back = document.createElement('a'); back.href = './'; back.textContent = 'খেলায় ফেরো'; bar.appendChild(back);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

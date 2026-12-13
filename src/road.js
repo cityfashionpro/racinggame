@@ -1,6 +1,7 @@
 // Builds the drivable road along the route: asphalt, footpaths and curbs,
 // bridge deck with parapets and pillars, potholes and patched repairs.
 import * as THREE from 'three';
+import { ATLAS, TILE, kitMaterial } from './roadkit.js';
 
 const CHUNK = 100; // fine points per mesh chunk (~200 m)
 
@@ -42,6 +43,12 @@ export class RoadBuilder {
       hole: new THREE.MeshLambertMaterial({ map: tex.pothole, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
       patch: new THREE.MeshLambertMaterial({ map: tex.patch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
     };
+    this.kit = tex.roadKit;
+    if (this.kit) { // the road texture set: road, footpath and kerb share one atlas
+      this.mats.road = kitMaterial(this.kit);
+      this.mats.walk = kitMaterial(this.kit, { color: 0xe8e2d6 });
+      this.mats.curb = kitMaterial(this.kit);
+    }
     for (const k of ['walk', 'curb', 'concrete', 'parapet']) this.mats[k].side = THREE.DoubleSide;
   }
 
@@ -74,25 +81,29 @@ export class RoadBuilder {
       const lx = p.dz, lz = -p.dx; // left-hand normal
       const hw = p.w / 2;
       const y = p.y + 0.05;
-      const v = p.s / 8;
+      const K = this.kit ? ATLAS : null;
+      const v = K ? p.s / TILE : p.s / 8;
       const L = { x: p.x + lx * hw, z: p.z + lz * hw };
       const R = { x: p.x - lx * hw, z: p.z - lz * hw };
       const cur = {
-        rl: road.v(L.x, y, L.z, 0, v),
-        rr: road.v(R.x, y, R.z, 1, v),
+        rl: road.v(L.x, y, L.z, K ? K.road[0] : 0, v),
+        rr: road.v(R.x, y, R.z, K ? K.road[1] : 1, v),
         bridge: p.bridge || p.y > 0.2,
       };
       if (!cur.bridge) {
         // footpaths 2.2 m wide, 18 cm above the road, with a curb face
         const ww = 2.2, cy = y + 0.18;
         const L2 = { x: L.x + lx * ww, z: L.z + lz * ww }, R2 = { x: R.x - lx * ww, z: R.z - lz * ww };
-        cur.cl0 = curb.v(L.x, y, L.z, 0, 0); cur.cl1 = curb.v(L.x, cy, L.z, 0, 0);
-        cur.cr0 = curb.v(R.x, y, R.z, 0, 0); cur.cr1 = curb.v(R.x, cy, R.z, 0, 0);
-        cur.wl0 = walk.v(L.x, cy, L.z, 0, p.s / 3); cur.wl1 = walk.v(L2.x, cy, L2.z, ww / 3, p.s / 3);
-        cur.wr0 = walk.v(R.x, cy, R.z, 0, p.s / 3); cur.wr1 = walk.v(R2.x, cy, R2.z, ww / 3, p.s / 3);
+        // atlas: kerb bands along the face, footpath keeps the texture's proportions
+        const k0 = K ? K.kerb[0] : 0, k1 = K ? K.kerb[1] : 0, kv = K ? p.s / TILE : 0;
+        const w0 = K ? K.walk[0] : 0, w1 = K ? K.walk[1] : ww / 3, wv = K ? p.s / (TILE * ww) : p.s / 3;
+        cur.cl0 = curb.v(L.x, y, L.z, k0, kv); cur.cl1 = curb.v(L.x, cy, L.z, k1, kv);
+        cur.cr0 = curb.v(R.x, y, R.z, k0, kv); cur.cr1 = curb.v(R.x, cy, R.z, k1, kv);
+        cur.wl0 = walk.v(L.x, cy, L.z, w0, wv); cur.wl1 = walk.v(L2.x, cy, L2.z, w1, wv);
+        cur.wr0 = walk.v(R.x, cy, R.z, w0, wv); cur.wr1 = walk.v(R2.x, cy, R2.z, w1, wv);
         // outer curb down to ground
-        cur.ol0 = curb.v(L2.x, cy, L2.z, 0, 0); cur.ol1 = curb.v(L2.x, 0, L2.z, 0, 0);
-        cur.or0 = curb.v(R2.x, cy, R2.z, 0, 0); cur.or1 = curb.v(R2.x, 0, R2.z, 0, 0);
+        cur.ol0 = curb.v(L2.x, cy, L2.z, k1, kv); cur.ol1 = curb.v(L2.x, 0, L2.z, k0, kv);
+        cur.or0 = curb.v(R2.x, cy, R2.z, k1, kv); cur.or1 = curb.v(R2.x, 0, R2.z, k0, kv);
       } else {
         // bridge: a low concrete kerb with a metal railing on top, and the
         // girder side painted with a white slogan band (as on Babubazar bridge)

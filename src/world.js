@@ -2,6 +2,7 @@
 // filler shop-houses where the map has none), side streets, river, poles with
 // tangled wires, street lamps, trees, shop signboards and rooftop water tanks.
 import * as THREE from 'three';
+import { ATLAS, TILE, kitMaterial } from './roadkit.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { project } from './geo.js';
 import { isDrivable, defaultWidth } from './route.js';
@@ -74,6 +75,7 @@ export class World {
     this.alongDone = 0;             // fine index up to which filler/props exist
     this.colliders = [];            // reserved for future use
     const side = THREE.DoubleSide;
+    this.roadKit = tex.roadKit;
     this.mats = {
       upper: new THREE.MeshLambertMaterial({ map: tex.facade, vertexColors: true, side }),
       uppers: (tex.facades || [tex.facade]).map((map) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side })),
@@ -81,7 +83,8 @@ export class World {
       bamboo: new THREE.MeshLambertMaterial({ color: 0x9a7b4f }),
       lower: new THREE.MeshLambertMaterial({ map: tex.shutter, vertexColors: true, side }),
       roof: new THREE.MeshLambertMaterial({ vertexColors: true, side }),
-      road: new THREE.MeshLambertMaterial({ map: tex.plainRoad, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, side }),
+      road: tex.roadKit ? kitMaterial(tex.roadKit, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, side })
+        : new THREE.MeshLambertMaterial({ map: tex.plainRoad, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, side }),
       water: new THREE.MeshPhongMaterial({ map: tex.water, color: 0xd6d2bf, specular: 0x6a6650, shininess: 28, side }),
       pole: new THREE.MeshLambertMaterial({ color: 0x9c978d }),
       lamp: new THREE.MeshLambertMaterial({ color: 0x5f6266 }),
@@ -357,8 +360,9 @@ export class World {
         const lx = dz, lz = -dx, p = pts[i];
         let y = 0.02;
         if (bridge) { const t = Math.min(1, Math.min(s[i], total - s[i]) / ramp); y = H * t * t * (3 - 2 * t) + 0.02; }
-        const L = b.v(p.x + lx * hw, y, p.z + lz * hw, 0, s[i] / 6, white);
-        const R = b.v(p.x - lx * hw, y, p.z - lz * hw, 1, s[i] / 6, white);
+        const K = this.roadKit;
+        const L = b.v(p.x + lx * hw, y, p.z + lz * hw, K ? ATLAS.road[0] : 0, K ? s[i] / TILE : s[i] / 6, white);
+        const R = b.v(p.x - lx * hw, y, p.z - lz * hw, K ? ATLAS.road[1] : 1, K ? s[i] / TILE : s[i] / 6, white);
         if (prev) b.quad(prev.L, prev.R, R, L);
         prev = { L, R };
         if (i % 2 === 0) this.occupied.add(p.x, p.z, { road: true, x: p.x, z: p.z });

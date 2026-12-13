@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>আল্ট্রা সিএনজি: ঢাকা রোড রেসার</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #b9b6ad; touch-action: none;
+      font-family: 'Noto Sans Bengali', 'Nirmala UI', 'Vrinda', system-ui, sans-serif; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #bar { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2; }
+    #bar a { color: #fff; background: rgba(30,40,40,0.82); border-radius: 9px; padding: 6px 11px; text-decoration: none; font-size: 15px; }
+    #bar a.on { background: #e07a1f; }
+    #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #222; font-size: 18px; }
+    #hint { position: fixed; bottom: 8px; left: 8px; right: 8px; color: #222; font-size: 13px; }
+    #hint span { background: rgba(255,255,255,0.65); padding: 3px 8px; border-radius: 7px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js?v=15",
+        "./src/car.js": "./src/car.js?v=15",
+        "./src/geo.js": "./src/geo.js?v=15",
+        "./src/input.js": "./src/input.js?v=15",
+        "./src/main.js": "./src/main.js?v=15",
+        "./src/mapillary.js": "./src/mapillary.js?v=15",
+        "./src/people.js": "./src/people.js?v=15",
+        "./src/road.js": "./src/road.js?v=15",
+        "./src/roadkit.js": "./src/roadkit.js?v=15",
+        "./src/route.js": "./src/route.js?v=15",
+        "./src/showroom.js": "./src/showroom.js?v=15",
+        "./src/skyline.js": "./src/skyline.js?v=15",
+        "./src/textures.js": "./src/textures.js?v=15",
+        "./src/traffic.js": "./src/traffic.js?v=15",
+        "./src/ultra-cng.js": "./src/ultra-cng.js?v=15",
+        "./src/ultra.js": "./src/ultra.js?v=15",
+        "./src/vehicles.js": "./src/vehicles.js?v=15",
+        "./src/world.js": "./src/world.js?v=15",
+        "./vendor/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js?v=15",
+        "./vendor/RGBELoader.js": "./vendor/RGBELoader.js?v=15",
+        "./vendor/RoundedBoxGeometry.js": "./vendor/RoundedBoxGeometry.js?v=15"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="msg">লোড হচ্ছে…</div>
+  <div id="bar"></div>
+  <div id="hint"><span>টেনে ঘোরাও, চাকা বা দুই আঙুলে কাছে-দূরে। আকাশের আলো: Poly Haven-এর "Pedestrian Overpass", Greg Zaal, CC0</span></div>
+  <script type="module" src="src/ultra.js?v=15"></script>
+</body>
+</html>
