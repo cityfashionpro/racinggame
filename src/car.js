@@ -1,40 +1,26 @@
 // The player's car: a simple arcade model that drives on the route,
 // climbs onto bridges, scrapes parapets and bounces through potholes.
 import * as THREE from 'three';
+import { playerCarBody } from './vehicles.js';
 
 export class Car {
   constructor(scene, color = 0xc62828) {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
-    const paint = new THREE.MeshLambertMaterial({ color });
-    const dark = new THREE.MeshLambertMaterial({ color: 0x1b1f24 });
-    const glass = new THREE.MeshLambertMaterial({ color: 0x2c3e50, emissive: 0x0a1018 });
-    const light = new THREE.MeshLambertMaterial({ color: 0xfff6d5, emissive: 0x887755 });
-    const tail = new THREE.MeshLambertMaterial({ color: 0xaa1111, emissive: 0x330000 });
-    const box = (w, h, l, mat, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat);
-      m.position.set(x, y, z); m.castShadow = true; this.body.add(m); return m;
-    };
-    box(1.76, 0.55, 4.1, paint, 0, 0.62, 0);
-    box(1.6, 0.5, 2.0, glass, 0, 1.12, 0.25);
-    box(1.5, 0.06, 1.9, paint, 0, 1.4, 0.25);
-    box(1.8, 0.18, 0.2, dark, 0, 0.42, -2.08);
-    box(1.8, 0.18, 0.2, dark, 0, 0.42, 2.08);
-    box(0.35, 0.14, 0.05, light, 0.6, 0.72, -2.06);
-    box(0.35, 0.14, 0.05, light, -0.6, 0.72, -2.06);
-    box(0.35, 0.12, 0.05, tail, 0.62, 0.74, 2.06);
-    box(0.35, 0.12, 0.05, tail, -0.62, 0.74, 2.06);
-    // registration plate (Dhaka Metro style, plain)
-    box(0.5, 0.14, 0.03, new THREE.MeshLambertMaterial({ color: 0xffffff }), 0, 0.5, 2.19);
+    // same sedan shape as the white cars in traffic, in the player's colour
+    this.body.add(playerCarBody(color));
     this.wheels = [];
     const wg = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14).rotateZ(Math.PI / 2);
     const wm = new THREE.MeshLambertMaterial({ color: 0x151515 });
+    const hg = new THREE.CylinderGeometry(0.2, 0.2, 0.26, 12).rotateZ(Math.PI / 2);
+    const hm = new THREE.MeshLambertMaterial({ color: 0xc3c7cb });
     for (const [x, z] of [[0.82, -1.35], [-0.82, -1.35], [0.82, 1.35], [-0.82, 1.35]]) {
       const pivot = new THREE.Group();
       pivot.position.set(x, 0.33, z);
       const w = new THREE.Mesh(wg, wm);
       w.castShadow = true;
+      w.add(new THREE.Mesh(hg, hm)); // alloy hub
       pivot.add(w);
       this.root.add(pivot);
       this.wheels.push({ pivot, w, front: z < 0 });

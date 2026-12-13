@@ -355,7 +355,7 @@ export function waterTexture(aniso) {
   const c = canvas(256, 256);
   const g = c.getContext('2d');
   const r = rng(13);
-  g.fillStyle = '#4b4a3f'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#5f6156'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 600; i++) {
     g.strokeStyle = `rgba(${150 + r() * 60},${160 + r() * 60},${150 + r() * 40},${0.08 + r() * 0.15})`;
     g.lineWidth = 1 + r();

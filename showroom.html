@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>গাড়ির শোরুম: ঢাকা রোড রেসার</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #cfc9b8; touch-action: none;
+      font-family: 'Noto Sans Bengali', 'Nirmala UI', 'Vrinda', system-ui, sans-serif; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #bar { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2; }
+    #bar a { color: #fff; background: rgba(30,40,40,0.82); border-radius: 9px; padding: 6px 11px; text-decoration: none; font-size: 15px; }
+    #bar a.on { background: #e07a1f; }
+    .lbl { position: fixed; transform: translate(-50%, -100%); color: #fff; background: rgba(20,28,28,0.75);
+      padding: 2px 8px; border-radius: 7px; font-size: 14px; pointer-events: none; white-space: nowrap; z-index: 1; }
+    #hint { position: fixed; bottom: 8px; left: 8px; color: #222; font-size: 13px; background: rgba(255,255,255,0.6); padding: 3px 8px; border-radius: 7px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js?v=14",
+        "./src/showroom.js": "./src/showroom.js?v=14",
+        "./src/textures.js": "./src/textures.js?v=14",
+        "./src/vehicles.js": "./src/vehicles.js?v=14",
+        "./vendor/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js?v=14"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="bar"></div>
+  <div id="hint">টেনে ঘোরাও, চাকা বা দুই আঙুলে কাছে-দূরে</div>
+  <script type="module" src="src/showroom.js?v=14"></script>
+</body>
+</html>

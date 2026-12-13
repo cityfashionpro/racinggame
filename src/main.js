@@ -7,8 +7,12 @@ import { World } from './world.js';
 import { Skyline } from './skyline.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
+import { Pedestrians } from './people.js';
 import { Input } from './input.js';
 import * as T from './textures.js';
+import { loadBanglaFont } from './vehicles.js';
+
+await loadBanglaFont();
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -117,6 +121,7 @@ const world = new World(scene, tex, Q);
 const skyline = new Skyline(scene, Q, world);
 const car = new Car(scene);
 const traffic = new Traffic(scene, Q.traffic);
+const people = new Pedestrians(scene, Q.traffic * 2);
 const input = new Input();
 let usingFallback = false;
 
@@ -209,7 +214,7 @@ function showDiag() {
   parts.push(`car ${(car.s / 1000).toFixed(2)} km, ${car.kmh} km/h, tiles ${store.loadedTiles.size}, chunks ${road.chunks.filter((c) => !c.pruned).length}`);
   $('diag').textContent = parts.concat(loadLog, loadErrors.map((e) => 'ERR ' + e)).join('\n');
 }
-window.rgDebug = { route, car, store, showDiag };
+window.rgDebug = { route, car, store, showDiag, world, traffic, people, scene };
 
 // ---------- UI ----------
 let running = false, paused = false, camMode = 0;
@@ -379,6 +384,7 @@ function frame(now) {
     const steps = 2;
     for (let i = 0; i < steps; i++) car.update(dt / steps, inp, route, road.potholes);
     traffic.update(dt, route, car);
+    people.update(dt, route, car);
     stats.t += dt;
     for (const e of car.events.splice(0)) {
       if (e === 'pothole') { stats.holes++; flash('গর্ত!'); }

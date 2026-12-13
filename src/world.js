@@ -6,6 +6,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { project } from './geo.js';
 import { isDrivable, defaultWidth } from './route.js';
 import { signAtlas, bannerAtlas } from './textures.js';
+import { vehicleGeometry, vehicleMaterials, VARIANTS } from './vehicles.js';
 
 const FACADE_COLORS = [
   0xf1ead8, 0xe9d8a6, 0xf2c4b4, 0xc9dde6, 0xcfe3c8, 0xd9cbb5, 0xbdbab3,
@@ -81,7 +82,7 @@ export class World {
       lower: new THREE.MeshLambertMaterial({ map: tex.shutter, vertexColors: true, side }),
       roof: new THREE.MeshLambertMaterial({ vertexColors: true, side }),
       road: new THREE.MeshLambertMaterial({ map: tex.plainRoad, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, side }),
-      water: new THREE.MeshLambertMaterial({ map: tex.water, color: 0xb0ab94, side }),
+      water: new THREE.MeshPhongMaterial({ map: tex.water, color: 0xd6d2bf, specular: 0x6a6650, shininess: 28, side }),
       pole: new THREE.MeshLambertMaterial({ color: 0x9c978d }),
       lamp: new THREE.MeshLambertMaterial({ color: 0x5f6266 }),
       trunk: new THREE.MeshLambertMaterial({ color: 0x5b4632 }),
@@ -641,8 +642,20 @@ export class World {
     this.alongDone = end;
     this.flushBuildings(group, upper, lower, roof, signs, tanks);
     for (const k of Object.keys(clutter)) {
+      if (k === 'rickshaw') continue;
       const im = clutter[k].length ? this.instanceMesh(this.protos[k], this.mats.clutter, clutter[k]) : null;
       if (im) { im.castShadow = false; group.add(im); }
+    }
+    // parked rickshaws: the same detailed models as the ones in traffic
+    const VM = vehicleMaterials();
+    for (let v = 0; v < VARIANTS.parked; v++) {
+      const list = clutter.rickshaw.filter((_, i) => i % VARIANTS.parked === v).map((r) => ({ ...r, y: 0.23 }));
+      if (!list.length) continue;
+      const geo = vehicleGeometry('parked', v);
+      for (const [g, m] of [[geo.solid, VM.solid], [geo.deco, VM.deco]]) {
+        const im = this.instanceMesh(g, m, list);
+        if (im) { im.castShadow = false; group.add(im); }
+      }
     }
     if (banners.length) this.bannerMeshes(group, banners);
     this.instance(group, this.protos.pole, this.mats.pole, poles);
