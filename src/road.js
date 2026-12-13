@@ -36,6 +36,9 @@ export class RoadBuilder {
       curb: new THREE.MeshLambertMaterial({ color: 0xb8b2a4 }),
       concrete: new THREE.MeshLambertMaterial({ color: 0xa39d92 }),
       parapet: new THREE.MeshLambertMaterial({ color: 0xc9c2b4 }),
+      fascia: new THREE.MeshLambertMaterial({ map: tex.fascia, side: THREE.DoubleSide }),
+      pier: new THREE.MeshLambertMaterial({ map: tex.pier }),
+      rail: new THREE.MeshLambertMaterial({ color: 0x5c6b66, side: THREE.DoubleSide }),
       hole: new THREE.MeshLambertMaterial({ map: tex.pothole, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
       patch: new THREE.MeshLambertMaterial({ map: tex.patch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
     };
@@ -63,6 +66,7 @@ export class RoadBuilder {
 
   buildChunk(F, a, b) {
     const road = new Geo(), walk = new Geo(), curb = new Geo(), conc = new Geo(), para = new Geo();
+    const fascia = new Geo(), pier = new Geo(), rail = new Geo();
     const hole = new Geo(), patch = new Geo();
     let prev = null;
     for (let i = a; i <= b; i++) {
@@ -90,15 +94,33 @@ export class RoadBuilder {
         cur.ol0 = curb.v(L2.x, cy, L2.z, 0, 0); cur.ol1 = curb.v(L2.x, 0, L2.z, 0, 0);
         cur.or0 = curb.v(R2.x, cy, R2.z, 0, 0); cur.or1 = curb.v(R2.x, 0, R2.z, 0, 0);
       } else {
-        // bridge: parapet walls and deck sides
-        const th = 0.35, ph = 1.0;
+        // bridge: a low concrete kerb with a metal railing on top, and the
+        // girder side painted with a white slogan band (as on Babubazar bridge)
+        const th = 0.35, ph = 0.55;
         const Lo = { x: L.x + lx * th, z: L.z + lz * th }, Ro = { x: R.x - lx * th, z: R.z - lz * th };
-        const bot = Math.max(0, p.y - 1.3);
-        cur.pl = [para.v(L.x, y, L.z, 0, 0), para.v(L.x, y + ph, L.z, 0, 0), para.v(Lo.x, y + ph, Lo.z, 0, 0), para.v(Lo.x, bot, Lo.z, 0, 0)];
-        cur.pr = [para.v(R.x, y, R.z, 0, 0), para.v(R.x, y + ph, R.z, 0, 0), para.v(Ro.x, y + ph, Ro.z, 0, 0), para.v(Ro.x, bot, Ro.z, 0, 0)];
+        const bot = Math.max(0, p.y - 1.6);
+        cur.pl = [para.v(L.x, y, L.z, 0, 0), para.v(L.x, y + ph, L.z, 0, 0), para.v(Lo.x, y + ph, Lo.z, 0, 0)];
+        cur.pr = [para.v(R.x, y, R.z, 0, 0), para.v(R.x, y + ph, R.z, 0, 0), para.v(Ro.x, y + ph, Ro.z, 0, 0)];
+        const fv = p.s / 24;
+        cur.fl = [fascia.v(Lo.x, y + ph, Lo.z, -fv, 1), fascia.v(Lo.x, bot, Lo.z, -fv, 0)]; // mirrored so text reads from outside
+        cur.fr = [fascia.v(Ro.x, y + ph, Ro.z, fv, 1), fascia.v(Ro.x, bot, Ro.z, fv, 0)];
+        // two rails along the kerb top, posts every 2.4 m
+        const Lm = { x: L.x + lx * th / 2, z: L.z + lz * th / 2 }, Rm = { x: R.x - lx * th / 2, z: R.z - lz * th / 2 };
+        cur.rails = [];
+        for (const [hy, t] of [[1.12, 0.07], [0.85, 0.05]]) {
+          cur.rails.push([rail.v(Lm.x, y + hy - t, Lm.z, 0, 0), rail.v(Lm.x, y + hy, Lm.z, 0, 0)]);
+          cur.rails.push([rail.v(Rm.x, y + hy - t, Rm.z, 0, 0), rail.v(Rm.x, y + hy, Rm.z, 0, 0)]);
+        }
+        if (Math.floor(p.s / 2.4) !== Math.floor((p.s - 2) / 2.4)) {
+          for (const M of [Lm, Rm]) {
+            const q0 = rail.v(M.x - p.dx * 0.04, y + ph, M.z - p.dz * 0.04, 0, 0), q1 = rail.v(M.x + p.dx * 0.04, y + ph, M.z + p.dz * 0.04, 0, 0);
+            const q2 = rail.v(M.x + p.dx * 0.04, y + 1.12, M.z + p.dz * 0.04, 0, 0), q3 = rail.v(M.x - p.dx * 0.04, y + 1.12, M.z - p.dz * 0.04, 0, 0);
+            rail.quad(q0, q1, q2, q3);
+          }
+        }
         cur.ul = conc.v(Lo.x, bot, Lo.z, 0, 0); cur.ur = conc.v(Ro.x, bot, Ro.z, 0, 0);
-        // pillars every ~36 m on tall sections
-        if (p.y > 3 && i % 18 === 0) this.pillar(conc, p, lx, lz, hw, bot);
+        // hammerhead piers every ~36 m on tall sections
+        if (p.y > 3 && i % 18 === 0) this.pillar(conc, p, lx, lz, hw, bot, pier);
       }
       if (prev) {
         road.quad(prev.rl, prev.rr, cur.rr, cur.rl);
@@ -111,9 +133,12 @@ export class RoadBuilder {
           curb.quad(prev.or0, cur.or0, cur.or1, prev.or1);
         } else if (cur.bridge && prev.bridge) {
           const A = prev.pl, B = cur.pl;
-          para.quad(A[0], B[0], B[1], A[1]); para.quad(A[1], B[1], B[2], A[2]); para.quad(A[2], B[2], B[3], A[3]);
+          para.quad(A[0], B[0], B[1], A[1]); para.quad(A[1], B[1], B[2], A[2]);
           const C = prev.pr, D = cur.pr;
-          para.quad(C[0], C[1], D[1], D[0]); para.quad(C[1], C[2], D[2], D[1]); para.quad(C[2], C[3], D[3], D[2]);
+          para.quad(C[0], C[1], D[1], D[0]); para.quad(C[1], C[2], D[2], D[1]);
+          fascia.quad(prev.fl[0], cur.fl[0], cur.fl[1], prev.fl[1]);
+          fascia.quad(prev.fr[0], prev.fr[1], cur.fr[1], cur.fr[0]);
+          for (let k = 0; k < cur.rails.length; k++) rail.quad(prev.rails[k][0], cur.rails[k][0], cur.rails[k][1], prev.rails[k][1]);
           conc.quad(prev.ul, prev.ur, cur.ur, cur.ul);
         }
       }
@@ -134,6 +159,9 @@ export class RoadBuilder {
     add(curb, this.mats.curb);
     add(conc, this.mats.concrete);
     add(para, this.mats.parapet);
+    add(fascia, this.mats.fascia);
+    add(pier, this.mats.pier);
+    add(rail, this.mats.rail);
     add(patch, this.mats.patch);
     add(hole, this.mats.hole);
     this.scene.add(group);
@@ -151,22 +179,30 @@ export class RoadBuilder {
     }
   }
 
-  pillar(g, p, lx, lz, hw, top) {
+  // One wide pier with a cap beam under the deck (hammerhead), painted at the
+  // bottom; the cap uses the plain concrete batch.
+  pillar(g, p, lx, lz, hw, top, paint) {
     const fx = p.dx, fz = p.dz;
-    for (const side of [-0.45, 0.45]) {
-      const cx = p.x + lx * hw * side * 2 * 0.6, cz = p.z + lz * hw * side * 2 * 0.6;
-      const s = 0.8;
+    const box = (geo, cx, cz, hx, hz, y0, y1, painted) => {
       const c = [
-        [cx + (fx + lx) * s, cz + (fz + lz) * s], [cx + (fx - lx) * s, cz + (fz - lz) * s],
-        [cx + (-fx - lx) * s, cz + (-fz - lz) * s], [cx + (-fx + lx) * s, cz + (-fz + lz) * s],
+        [cx + fx * hz + lx * hx, cz + fz * hz + lz * hx], [cx + fx * hz - lx * hx, cz + fz * hz - lz * hx],
+        [cx - fx * hz - lx * hx, cz - fz * hz - lz * hx], [cx - fx * hz + lx * hx, cz - fz * hz + lz * hx],
       ];
+      let u = 0;
       for (let k = 0; k < 4; k++) {
         const [x0, z0] = c[k], [x1, z1] = c[(k + 1) % 4];
-        const a0 = g.v(x0, -3, z0, 0, 0), a1 = g.v(x1, -3, z1, 0, 0), b1 = g.v(x1, top, z1, 0, 0), b0 = g.v(x0, top, z0, 0, 0);
-        g.quad(a0, b0, b1, a1);
+        const len = Math.hypot(x1 - x0, z1 - z0) / 4;
+        const vt = painted ? (y1 - y0) / 8 : 0;
+        const a0 = geo.v(x0, y0, z0, u, 0), a1 = geo.v(x1, y0, z1, u + len, 0), b1 = geo.v(x1, y1, z1, u + len, vt), b0 = geo.v(x0, y1, z0, u, vt);
+        geo.quad(a0, b0, b1, a1);
+        u += len;
       }
-    }
+    };
+    const capH = 1.4;
+    box(paint, p.x, p.z, Math.min(2.2, hw * 0.35), 1.0, 0, top - capH, true);
+    box(g, p.x, p.z, hw * 0.9, 1.1, top - capH, top, false);
   }
+
 
   decorate(F, i, p, lx, lz, hw, y, hole, patch) {
     const rough = p.bridge ? p.rough * 0.4 : p.rough;

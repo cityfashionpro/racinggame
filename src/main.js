@@ -68,7 +68,7 @@ if (Q.shadows) {
 }
 
 const tex = {
-  facades: T.facadeTextures(Q.aniso),
+  facades: T.facadeTextures(Q.aniso), fascia: T.fasciaTexture(Q.aniso), pier: T.pierTexture(Q.aniso),
   asphalt: T.asphaltTexture(Q.aniso), plainRoad: T.plainRoadTexture(Q.aniso), sidewalk: T.sidewalkTexture(Q.aniso),
   shutter: T.shutterTexture(Q.aniso), water: T.waterTexture(Q.aniso),
   pothole: T.potholeTexture(), patch: T.patchTexture(), ground: T.groundTexture(Q.aniso),

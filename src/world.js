@@ -81,7 +81,7 @@ export class World {
       lower: new THREE.MeshLambertMaterial({ map: tex.shutter, vertexColors: true, side }),
       roof: new THREE.MeshLambertMaterial({ vertexColors: true, side }),
       road: new THREE.MeshLambertMaterial({ map: tex.plainRoad, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, side }),
-      water: new THREE.MeshLambertMaterial({ map: tex.water, color: 0x9fb4ad, side }),
+      water: new THREE.MeshLambertMaterial({ map: tex.water, color: 0xb0ab94, side }),
       pole: new THREE.MeshLambertMaterial({ color: 0x9c978d }),
       lamp: new THREE.MeshLambertMaterial({ color: 0x5f6266 }),
       trunk: new THREE.MeshLambertMaterial({ color: 0x5b4632 }),
@@ -173,7 +173,14 @@ export class World {
       C(new THREE.BoxGeometry(1.2, 0.04, 0.9).translate(0.1, 0.02, 0.1), 0x5a4a35),
     ]);
     const bamboo = new THREE.CylinderGeometry(0.05, 0.06, 6.6, 5).translate(0, 3.3, 0);
-    return { pole, lamp, trunk, leaf, tank, signal, billboard, rickshaw, cart, stall, pile, rubbish, bamboo };
+    // wooden country boat (nouka) with a curved canopy
+    const boat = mergeGeometries([
+      C(new THREE.BoxGeometry(1.5, 0.55, 4.6).translate(0, 0.15, 0), 0x5a3d24),
+      C(new THREE.ConeGeometry(0.75, 1.8, 4).rotateY(Math.PI / 4).rotateX(-Math.PI / 2).scale(1, 0.37, 1).translate(0, 0.15, -3.2), 0x4e3420),
+      C(new THREE.ConeGeometry(0.75, 1.8, 4).rotateY(Math.PI / 4).rotateX(Math.PI / 2).scale(1, 0.37, 1).translate(0, 0.15, 3.2), 0x4e3420),
+      C(new THREE.CylinderGeometry(0.72, 0.72, 2.2, 8, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, 0.45, 0.3), 0x6b5a3a),
+    ]);
+    return { boat, pole, lamp, trunk, leaf, tank, signal, billboard, rickshaw, cart, stall, pile, rubbish, bamboo };
   }
 
   addData(fresh) {
@@ -232,6 +239,30 @@ export class World {
     const m = b.mesh(this.mats.water);
     if (m) { m.material = this.mats.water; this.scene.add(m); }
     this.water.push({ type: 'river', pts, w: width });
+    // boats moored and moving on wide rivers near the start (Buriganga)
+    if (width >= 80) {
+      const boats = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], c = pts[i + 1];
+        const len = Math.hypot(c.x - a.x, c.z - a.z);
+        for (let d = 0; d < len; d += 25) {
+          const t = d / len, x0 = a.x + (c.x - a.x) * t, z0 = a.z + (c.z - a.z) * t;
+          if (Math.hypot(x0, z0) > 3000) continue;
+          const h = hash(Math.floor(x0 * 7 + z0 * 13), 31);
+          if (h > 0.55) continue;
+          const lx = -(c.z - a.z) / len, lz = (c.x - a.x) / len;
+          // most boats crowd the banks, a few cross mid-river
+          const across = (h < 0.4 ? (h < 0.2 ? 1 : -1) * (0.38 + h * 0.2) : (h - 0.47) * 2) * width;
+          const yaw = Math.atan2(c.x - a.x, c.z - a.z) + (h < 0.4 ? (h - 0.2) * 1.5 : Math.PI / 2 + h);
+          boats.push({ x: x0 + lx * across, y: 0.05, z: z0 + lz * across, yaw });
+        }
+      }
+      if (boats.length) {
+        const g = new THREE.Group();
+        this.instance(g, this.protos.boat, this.mats.clutter, boats.slice(0, 400));
+        this.scene.add(g);
+      }
+    }
   }
 
   inWater(x, z) {

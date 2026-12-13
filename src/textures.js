@@ -355,7 +355,7 @@ export function waterTexture(aniso) {
   const c = canvas(256, 256);
   const g = c.getContext('2d');
   const r = rng(13);
-  g.fillStyle = '#3d4a45'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#4b4a3f'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 600; i++) {
     g.strokeStyle = `rgba(${150 + r() * 60},${160 + r() * 60},${150 + r() * 40},${0.08 + r() * 0.15})`;
     g.lineWidth = 1 + r();
@@ -429,4 +429,43 @@ export function skyTexture() {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+// Bridge girder side: weathered grey concrete with a white painted band and
+// red slogans, as painted along the Buriganga bridges. One tile = 24 m.
+export function fasciaTexture(aniso) {
+  const c = canvas(1024, 64);
+  const g = c.getContext('2d');
+  const r = rng(61);
+  g.fillStyle = '#8f8b83'; g.fillRect(0, 0, 1024, 64);
+  for (let i = 0; i < 4000; i++) { const v = 100 + r() * 60; g.fillStyle = `rgba(${v},${v - 3},${v - 8},0.35)`; g.fillRect(r() * 1024, r() * 64, 2, 2); }
+  g.fillStyle = '#ebe7dc'; g.fillRect(0, 6, 1024, 30);
+  g.fillStyle = '#b3261e';
+  g.font = `bold 24px 'Noto Sans Bengali','Nirmala UI','Vrinda','Shonar Bangla',sans-serif`;
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.fillText('নদী বাঁচাও, দেশ বাঁচাও', 256, 22);
+  g.fillText('বুড়িগঙ্গা পরিষ্কার রাখি', 768, 22);
+  // streaks of rain and grime running down from the deck
+  for (let i = 0; i < 80; i++) {
+    const x = r() * 1024, w = 1 + r() * 4, h = 10 + r() * 54;
+    g.fillStyle = `rgba(50,48,42,${0.08 + r() * 0.18})`; g.fillRect(x, 0, w, h);
+  }
+  return toTex(c, true, aniso);
+}
+
+// Paint on a bridge pier: a hand-painted advert block at the waterline.
+export function pierTexture(aniso) {
+  const c = canvas(256, 256);
+  const g = c.getContext('2d');
+  const r = rng(67);
+  g.fillStyle = '#9a958b'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3000; i++) { const v = 110 + r() * 50; g.fillStyle = `rgba(${v},${v - 2},${v - 8},0.35)`; g.fillRect(r() * 256, r() * 256, 2, 3); }
+  g.fillStyle = '#e9c33b'; g.fillRect(0, 176, 256, 64);
+  g.fillStyle = '#b3261e';
+  g.font = `bold 30px 'Noto Sans Bengali','Nirmala UI','Vrinda','Shonar Bangla',sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('সেরা সিমেন্ট', 128, 208);
+  g.fillStyle = 'rgba(60,70,50,0.6)'; g.fillRect(0, 240, 256, 16); // waterline moss
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(55,52,45,${0.1 + r() * 0.2})`; g.fillRect(r() * 256, 0, 2 + r() * 4, 40 + r() * 140); }
+  return toTex(c, true, aniso);
 }
