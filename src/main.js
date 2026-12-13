@@ -4,6 +4,7 @@ import { Route, fallbackRaw, GOAL } from './route.js';
 import { Mapillary, getToken, setToken } from './mapillary.js';
 import { RoadBuilder } from './road.js';
 import { World } from './world.js';
+import { Skyline } from './skyline.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
 import { Input } from './input.js';
@@ -42,17 +43,20 @@ let pixelRatio = Math.min(window.devicePixelRatio || 1, Q.pr);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// filmic response keeps the bright hazy sky from clipping and softens colours
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = Q.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-const HAZE = 0xc9cdc6; // Dhaka's dusty, hazy daylight
+const HAZE = 0xcfc9b8; // Dhaka's dusty, hazy daylight: warm beige near the ground
 scene.background = new THREE.Color(HAZE);
-scene.fog = new THREE.Fog(HAZE, 60, Q.fogFar);
+scene.fog = new THREE.Fog(HAZE, 40, Q.fogFar);
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, Q.fogFar + 50);
 
-scene.add(new THREE.HemisphereLight(0xf2f0e6, 0x6b5f4a, 1.6));
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.0);
+scene.add(new THREE.HemisphereLight(0xe9ecee, 0x7a6a52, 1.5));
+const sun = new THREE.DirectionalLight(0xffe7c2, 2.3);
 sun.position.set(-60, 120, 40);
 scene.add(sun, sun.target);
 if (Q.shadows) {
@@ -64,11 +68,42 @@ if (Q.shadows) {
 }
 
 const tex = {
+  facades: T.facadeTextures(Q.aniso),
   asphalt: T.asphaltTexture(Q.aniso), plainRoad: T.plainRoadTexture(Q.aniso), sidewalk: T.sidewalkTexture(Q.aniso),
-  facade: T.facadeTexture(Q.aniso), shutter: T.shutterTexture(Q.aniso), water: T.waterTexture(Q.aniso),
+  shutter: T.shutterTexture(Q.aniso), water: T.waterTexture(Q.aniso),
   pothole: T.potholeTexture(), patch: T.patchTexture(), ground: T.groundTexture(Q.aniso),
 };
+tex.facade = tex.facades[0];
 tex.ground.repeat.set(2500, 2500);
+
+// Sky dome that follows the camera: washed-out blue overhead, dusty beige at
+// the horizon, matching the fog so far buildings melt into the haze.
+const skyTex = T.skyTexture();
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(Q.fogFar * 0.98, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+  new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }),
+);
+{
+  // v from the horizon (0) to the zenith (1)
+  const uv = sky.geometry.attributes.uv, pos = sky.geometry.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, Math.min(1, Math.max(0, pos.getY(i) / (Q.fogFar * 0.98)) * 1.6));
+}
+sky.renderOrder = -1;
+scene.add(sky);
+// a soft sun glow sprite
+const glowC = document.createElement('canvas'); glowC.width = glowC.height = 128;
+{
+  const g = glowC.getContext('2d');
+  if (g) {
+    const grd = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,250,235,1)'); grd.addColorStop(0.15, 'rgba(255,240,210,0.6)'); grd.addColorStop(1, 'rgba(255,230,200,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 128, 128);
+  }
+}
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowC), fog: false, depthWrite: false, transparent: true }));
+sunGlow.scale.setScalar(Q.fogFar * 0.35);
+sky.add(sunGlow);
+sunGlow.position.set(-60, 120, 40).normalize().multiplyScalar(Q.fogFar * 0.9);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshLambertMaterial({ map: tex.ground }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -79,6 +114,7 @@ const store = new OsmStore();
 const route = new Route(store);
 const road = new RoadBuilder(scene, tex);
 const world = new World(scene, tex, Q);
+const skyline = new Skyline(scene, Q, world);
 const car = new Car(scene);
 const traffic = new Traffic(scene, Q.traffic);
 const input = new Input();
@@ -368,6 +404,8 @@ function frame(now) {
     adapt(dt);
   }
   if (route.fine.length > 1) updateCamera(dt);
+  sky.position.set(camera.position.x, 0, camera.position.z);
+  if (route.fine.length > 1) skyline.update(car.x, car.z);
   if (Q.shadows) {
     sun.position.set(car.x - 60, car.y + 120, car.z + 40);
     sun.target.position.set(car.x, car.y, car.z);

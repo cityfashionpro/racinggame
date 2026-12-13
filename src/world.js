@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { project } from './geo.js';
 import { isDrivable, defaultWidth } from './route.js';
-import { signAtlas } from './textures.js';
+import { signAtlas, bannerAtlas } from './textures.js';
 
 const FACADE_COLORS = [
   0xf1ead8, 0xe9d8a6, 0xf2c4b4, 0xc9dde6, 0xcfe3c8, 0xd9cbb5, 0xbdbab3,
@@ -75,6 +75,9 @@ export class World {
     const side = THREE.DoubleSide;
     this.mats = {
       upper: new THREE.MeshLambertMaterial({ map: tex.facade, vertexColors: true, side }),
+      uppers: (tex.facades || [tex.facade]).map((map) => new THREE.MeshLambertMaterial({ map, vertexColors: true, side })),
+      clutter: new THREE.MeshLambertMaterial({ vertexColors: true, side }),
+      bamboo: new THREE.MeshLambertMaterial({ color: 0x9a7b4f }),
       lower: new THREE.MeshLambertMaterial({ map: tex.shutter, vertexColors: true, side }),
       roof: new THREE.MeshLambertMaterial({ vertexColors: true, side }),
       road: new THREE.MeshLambertMaterial({ map: tex.plainRoad, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2, side }),
@@ -89,6 +92,8 @@ export class World {
       wire: new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.8 }),
     };
     this.protos = this.makeProtos();
+    this.banner = bannerAtlas(quality.aniso);
+    this.mats.banner = new THREE.MeshLambertMaterial({ map: this.banner.tex, side });
   }
 
   makeProtos() {
@@ -119,7 +124,56 @@ export class World {
       new THREE.BoxGeometry(0.2, 6, 0.2).translate(2, 3, 0),
       new THREE.BoxGeometry(6, 3, 0.15).translate(0, 7, 0),
     ]);
-    return { pole, lamp, trunk, leaf, tank, signal, billboard };
+    // street clutter, coloured per vertex so each kind is one draw call
+    const C = (geo, hex) => {
+      geo = geo.index ? geo.toNonIndexed() : geo;
+      const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      geo.deleteAttribute('uv');
+      return geo;
+    };
+    const wheel = (x, z, r) => C(new THREE.CylinderGeometry(r, r, 0.06, 10).rotateZ(Math.PI / 2).translate(x, r, z), 0x222222);
+    // parked cycle-rickshaw: seat, folded hood, footboard, three wheels (front along -z)
+    const rickshaw = mergeGeometries([
+      C(new THREE.BoxGeometry(1.1, 0.25, 0.7).translate(0, 0.95, 0.35), 0xb03a2e),
+      C(new THREE.BoxGeometry(1.1, 0.6, 0.12).translate(0, 1.35, 0.7), 0x1f618d),
+      C(new THREE.CylinderGeometry(0.62, 0.62, 1.1, 8, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2).translate(0, 1.5, 0.55), 0x1e8449),
+      C(new THREE.BoxGeometry(0.9, 0.06, 0.6).translate(0, 0.55, -0.15), 0x7f8c8d),
+      C(new THREE.BoxGeometry(0.06, 0.06, 1.5).translate(0, 0.75, -0.9), 0x555555),
+      wheel(-0.55, 0.45, 0.33), wheel(0.55, 0.45, 0.33), wheel(0, -1.6, 0.33),
+    ]);
+    // fruit/vegetable hand cart with a big umbrella
+    const cart = mergeGeometries([
+      C(new THREE.BoxGeometry(1.0, 0.12, 1.8).translate(0, 0.85, 0), 0x8b5a2b),
+      C(new THREE.ConeGeometry(0.55, 0.35, 7).scale(1, 1, 1.5).translate(0, 1.08, 0), 0xe67e22),
+      wheel(-0.55, 0, 0.42), wheel(0.55, 0, 0.42),
+      C(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 5).translate(0, 1.9, 0), 0x666666),
+      C(new THREE.ConeGeometry(1.3, 0.5, 8, 1, true).translate(0, 3.0, 0), 0xc0392b),
+    ]);
+    // tea stall: small box with a blue tarpaulin awning and a bench
+    const stall = mergeGeometries([
+      C(new THREE.BoxGeometry(1.6, 1.0, 1.0).translate(0, 0.5, 0.3), 0x6e4b2a),
+      C(new THREE.BoxGeometry(1.7, 0.05, 1.1).translate(0, 1.02, 0.3), 0xd5d8dc),
+      C(new THREE.CylinderGeometry(0.14, 0.12, 0.25, 8).translate(-0.4, 1.17, 0.3), 0xb7950b),
+      C(new THREE.BoxGeometry(2.4, 0.04, 2.0).rotateX(0.18).translate(0, 2.25, 0.1), 0x2471a3),
+      C(new THREE.BoxGeometry(0.06, 2.3, 0.06).translate(-1.1, 1.15, -0.8), 0x7b5b3a),
+      C(new THREE.BoxGeometry(0.06, 2.3, 0.06).translate(1.1, 1.15, -0.8), 0x7b5b3a),
+      C(new THREE.BoxGeometry(1.8, 0.08, 0.35).translate(0, 0.45, -0.75), 0x8b5a2b),
+    ]);
+    // pile of sand or bricks left by the kerb, and bags of rubbish
+    const pile = mergeGeometries([
+      C(new THREE.ConeGeometry(1.2, 0.8, 7).translate(0, 0.4, 0), 0xc2a36b),
+      C(new THREE.BoxGeometry(0.9, 0.45, 0.6).translate(1.4, 0.22, 0.2), 0x9c4a2f),
+    ]);
+    const rubbish = mergeGeometries([
+      C(new THREE.IcosahedronGeometry(0.35, 0).translate(0, 0.28, 0), 0x2c2c2c),
+      C(new THREE.IcosahedronGeometry(0.3, 0).translate(0.5, 0.22, 0.2), 0x3d5a80),
+      C(new THREE.IcosahedronGeometry(0.28, 0).translate(-0.3, 0.2, 0.45), 0xdcdcdc),
+      C(new THREE.BoxGeometry(1.2, 0.04, 0.9).translate(0.1, 0.02, 0.1), 0x5a4a35),
+    ]);
+    const bamboo = new THREE.CylinderGeometry(0.05, 0.06, 6.6, 5).translate(0, 3.3, 0);
+    return { pole, lamp, trunk, leaf, tank, signal, billboard, rickshaw, cart, stall, pile, rubbish, bamboo };
   }
 
   addData(fresh) {
@@ -285,7 +339,7 @@ export class World {
 
   buildBuildings(group, route) {
     const maxD = this.q.buildingRadius;
-    const upper = new Batch(), lower = new Batch(), roof = new Batch();
+    const upper = this.mats.uppers.map(() => new Batch()), lower = new Batch(), roof = new Batch();
     const keep = [];
     const signs = [];
     const tanks = [];
@@ -316,9 +370,9 @@ export class World {
       if (!(levels > 0)) levels = 0;
       if (!(height > 0)) height = levels ? levels * 3.1 : (2 + Math.floor(hash(w.id, 1) * 5)) * 3.1 + 0.4;
       if (t.building === 'roof' || t.building === 'shed' || t.building === 'kiosk') height = Math.min(height, 3.2);
-      const col = new THREE.Color(FACADE_COLORS[Math.floor(hash(w.id, 2) * FACADE_COLORS.length)]);
-      col.multiplyScalar(0.82 + hash(w.id, 3) * 0.18);
-      this.extrude(pts, height, col, upper, lower, roof, hash(w.id, 4));
+      const look = Math.floor(hash(w.id, 8) * upper.length);
+      const col = facadeColor(w.id, look);
+      this.extrude(pts, height, col, upper[look], lower, roof, hash(w.id, 4));
       if (dr.d < 45) this.signFor(pts, signs, w.id);
       if (height > 6 && hash(w.id, 5) < 0.5) tanks.push({ x: cx + (hash(w.id, 6) - 0.5) * 3, z: cz + (hash(w.id, 7) - 0.5) * 3, y: height });
     }
@@ -341,8 +395,9 @@ export class World {
       const a = pts[i], b = pts[(i + 1) % pts.length];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       const u0 = u / 3, u1 = (u + len) / 3;
-      const l0 = lower.v(a.x, 0, a.z, u0, 0, col), l1 = lower.v(b.x, 0, b.z, u1, 0, col);
-      const l2 = lower.v(b.x, shopH, b.z, u1, 1, col), l3 = lower.v(a.x, shopH, a.z, u0, 1, col);
+      const s0 = u / 5.6, s1 = (u + len) / 5.6;
+      const l0 = lower.v(a.x, 0, a.z, s0, 0, col), l1 = lower.v(b.x, 0, b.z, s1, 0, col);
+      const l2 = lower.v(b.x, shopH, b.z, s1, 1, col), l3 = lower.v(a.x, shopH, a.z, s0, 1, col);
       lower.quad(l0, l1, l2, l3);
       if (height > shopH + 0.1) {
         const v1 = (height - shopH) / 3.1;
@@ -390,7 +445,8 @@ export class World {
   }
 
   flushBuildings(group, upper, lower, roof, signs, tanks) {
-    for (const [batch, mat, shadow] of [[upper, this.mats.upper, true], [lower, this.mats.lower, true], [roof, this.mats.roof, false]]) {
+    const ups = Array.isArray(upper) ? upper.map((b, i) => [b, this.mats.uppers[i], true]) : [[upper, this.mats.upper, true]];
+    for (const [batch, mat, shadow] of [...ups, [lower, this.mats.lower, true], [roof, this.mats.roof, false]]) {
       const m = batch.mesh(mat);
       if (m) { m.castShadow = shadow && this.q.shadows; m.receiveShadow = true; group.add(m); }
     }
@@ -449,9 +505,11 @@ export class World {
     const F = route.fine;
     const end = route.done ? F.length - 1 : F.length - 60;
     if (end <= this.alongDone + 5) return;
-    const upper = new Batch(), lower = new Batch(), roof = new Batch();
+    const upper = this.mats.uppers.map(() => new Batch()), lower = new Batch(), roof = new Batch();
     const signs = [], tanks = [];
     const poles = [], lamps = [], trees = [];
+    const clutter = { rickshaw: [], cart: [], stall: [], pile: [], rubbish: [] };
+    const banners = [];
     const wires = [];
     const startS = F[this.alongDone].s;
     const endS = F[end].s;
@@ -481,8 +539,8 @@ export class World {
           const id = Math.floor(s * 100) * 2 + (side > 0 ? 1 : 0);
           const floors = 2 + Math.floor(hash(id, 1) * 5);
           const height = floors * 3.1 + 0.4;
-          const col = new THREE.Color(FACADE_COLORS[Math.floor(hash(id, 2) * FACADE_COLORS.length)]).multiplyScalar(0.8 + hash(id, 3) * 0.2);
-          this.extrude(corners, height, col, upper, lower, roof, hash(id, 4));
+          const look = Math.floor(hash(id, 8) * upper.length);
+          this.extrude(corners, height, facadeColor(id, look), upper[look], lower, roof, hash(id, 4));
           for (const c of corners) this.occupied.add(c.x, c.z, c);
           this.occupied.add(cx, cz, { x: cx, z: cz });
           signs.push({ a: corners[0], b: corners[1], len: width, d: setback, mx: fx, mz: fz, nx: -lx, nz: -lz, id });
@@ -516,12 +574,82 @@ export class World {
         }
       }
     }
+    // street life along the kerbs: parked rickshaws, carts, tea stalls, piles
+    const kinds = ['rickshaw', 'rickshaw', 'rickshaw', 'cart', 'stall', 'pile', 'rubbish', 'rubbish'];
+    for (const side of [1, -1]) {
+      for (let cs = startS + 3 + hash(side + 11, Math.floor(startS)) * 6; cs < endS; cs += 7 + hash(Math.floor(cs * 7), side + 2) * 16) {
+        const p = route.sampleAt(cs);
+        const fi = F[p.i];
+        if (fi.bridge || fi.y > 0.2 || !this.curvatureOk(route, p.i)) continue;
+        const h = hash(Math.floor(cs * 13), side + 5);
+        const kind = kinds[Math.floor(h * kinds.length)];
+        const lx = p.dz * side, lz = -p.dx * side;
+        const off = p.w / 2 + (kind === 'stall' ? 1.6 : kind === 'rickshaw' ? 0.5 + h * 0.4 : 0.9);
+        const x = p.x + lx * off, z = p.z + lz * off;
+        if (this.inWater(x, z)) continue;
+        const along = Math.atan2(p.dx, p.dz);
+        // rickshaws park along the kerb, stalls face the road
+        const yaw = kind === 'rickshaw' ? along + (h < 0.5 ? 0 : Math.PI) + (h - 0.5) * 0.5
+          : kind === 'stall' ? Math.atan2(-lx, -lz) + Math.PI : along + h * 6.28;
+        clutter[kind].push({ x, y: 0.15, z, yaw });
+        // rickshaws wait in little groups
+        if (kind === 'rickshaw' && h < 0.5) clutter.rickshaw.push({ x: x + p.dx * 2.4, y: 0.15, z: p.z + lz * off + p.dz * 2.4, yaw: yaw + 0.2 });
+      }
+    }
+    // cloth banners across the road between bamboo poles, every few hundred metres
+    for (let bs = Math.ceil(startS / 170) * 170 + 60; bs < endS; bs += 170) {
+      const p = route.sampleAt(bs);
+      const fi = F[p.i];
+      if (fi.bridge || fi.y > 0.2 || hash(Math.floor(bs), 21) < 0.35) continue;
+      const half = p.w / 2 + 0.7;
+      const lx = p.dz, lz = -p.dx;
+      const A = { x: p.x + lx * half, z: p.z + lz * half }, B = { x: p.x - lx * half, z: p.z - lz * half };
+      if (this.inWater(A.x, A.z) || this.inWater(B.x, B.z)) continue;
+      banners.push({ A, B, row: Math.floor(hash(Math.floor(bs), 22) * this.banner.rows), dx: p.dx, dz: p.dz });
+    }
     this.alongDone = end;
     this.flushBuildings(group, upper, lower, roof, signs, tanks);
+    for (const k of Object.keys(clutter)) {
+      const im = clutter[k].length ? this.instanceMesh(this.protos[k], this.mats.clutter, clutter[k]) : null;
+      if (im) { im.castShadow = false; group.add(im); }
+    }
+    if (banners.length) this.bannerMeshes(group, banners);
     this.instance(group, this.protos.pole, this.mats.pole, poles);
     this.instance(group, this.protos.lamp, this.mats.lamp, lamps);
     this.trees(group, trees);
     if (wires.length) group.add(this.wireMesh(wires));
+  }
+
+  instanceMesh(geo, mat, list) {
+    const g = new THREE.Group();
+    this.instance(g, geo, mat, list);
+    return g.children[0] || null;
+  }
+
+  // A cloth banner hangs between two bamboo poles at the kerbs, its printed
+  // side facing oncoming drivers (the car travels towards -d).
+  bannerMeshes(group, banners) {
+    const b = new Batch();
+    const white = new THREE.Color(1, 1, 1);
+    const poles = [];
+    const rows = this.banner.rows;
+    for (const bn of banners) {
+      const { A, B } = bn;
+      const v1 = 1 - bn.row / rows, v0 = 1 - (bn.row + 1) / rows;
+      const top = 6.2, bot = 5.0, N = 6;
+      const idx = [];
+      for (let k = 0; k <= N; k++) {
+        const t = k / N, sag = Math.sin(t * Math.PI) * 0.35;
+        // u from A (driver's left) to B: text reads left to right facing the driver
+        const x = A.x + (B.x - A.x) * t, z = A.z + (B.z - A.z) * t;
+        idx.push([b.v(x, bot - sag, z, t, v0, white), b.v(x, top - sag, z, t, v1, white)]);
+      }
+      for (let k = 0; k < N; k++) b.quad(idx[k][0], idx[k + 1][0], idx[k + 1][1], idx[k][1]);
+      poles.push({ x: A.x, z: A.z }, { x: B.x, z: B.z });
+    }
+    const m = b.mesh(this.mats.banner);
+    if (m) group.add(m);
+    this.instance(group, this.protos.bamboo, this.mats.bamboo, poles);
   }
 
   curvatureOk(route, i) {
@@ -566,13 +694,13 @@ export class World {
   wireMesh(pairs) {
     const pos = [];
     for (const [a, b] of pairs) {
-      for (const [h, arm] of [[8.25, 0.7], [8.25, -0.7], [7.55, 0.5], [7.55, -0.5], [7.0, 0.1]]) {
+      for (const [h, arm] of [[8.25, 0.7], [8.25, -0.7], [7.55, 0.5], [7.55, -0.5], [7.0, 0.1], [6.7, 0.3], [6.5, -0.2], [6.2, 0.15], [5.9, -0.1]]) {
         const ax = a.x + Math.cos(a.yaw) * arm, az = a.z - Math.sin(a.yaw) * arm;
         const bx = b.x + Math.cos(b.yaw) * arm, bz = b.z - Math.sin(b.yaw) * arm;
         const N = 8;
         for (let k = 0; k < N; k++) {
           const t0 = k / N, t1 = (k + 1) / N;
-          const sag = (t) => h - Math.sin(t * Math.PI) * (0.7 + Math.abs(arm) * 0.4);
+          const sag = (t) => h - Math.sin(t * Math.PI) * (0.6 + Math.abs(arm) * 0.4 + (h < 6.8 ? 0.9 : 0));
           pos.push(ax + (bx - ax) * t0, sag(t0), az + (bz - az) * t0, ax + (bx - ax) * t1, sag(t1), az + (bz - az) * t1);
         }
       }
@@ -615,6 +743,13 @@ export class World {
     this.instance(group, this.protos.lamp, this.mats.lamp, lamps);
     this.trees(group, trees);
   }
+}
+
+// Facade tint: pastel paints on plaster, near-white on bare brick so the
+// brick colour shows through.
+function facadeColor(id, look) {
+  if (look === 1) return new THREE.Color(0xffffff).multiplyScalar(0.85 + hash(id, 3) * 0.15);
+  return new THREE.Color(FACADE_COLORS[Math.floor(hash(id, 2) * FACADE_COLORS.length)]).multiplyScalar(0.8 + hash(id, 3) * 0.2);
 }
 
 function pointInPoly(x, z, pts) {
