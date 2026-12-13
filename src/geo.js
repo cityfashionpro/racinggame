@@ -50,6 +50,9 @@ async function fetchWithTimeout(url, opts, ms) {
   }
 }
 
+export const loadErrors = [];
+export const loadLog = [];
+
 // Tile size in degrees (~1.1 km). Tiles are cached in localStorage.
 export const TILE = 0.01;
 
@@ -74,13 +77,17 @@ export async function loadTile(key, onStatus = () => {}) {
         body,
       }, 45000);
       if (!res.ok) throw new Error('HTTP ' + res.status);
+      const t0 = performance.now();
       const json = await res.json();
+      if (json.remark && !(json.elements || []).length) throw new Error('Overpass: ' + String(json.remark).slice(0, 120));
       const slim = slimOsm(json);
+      loadLog.push(`${key} ${new URL(url).host}: ${(json.elements || []).length} items, ${Math.round(performance.now() - t0)} ms parse`);
       writeCache(key, slim);
       return slim;
     } catch (err) {
       lastErr = err;
       console.warn('Overpass failed', url, err);
+      loadErrors.push(`${new URL(url).host}: ${err.name === 'AbortError' ? 'timeout' : err.message}`);
     }
   }
   throw lastErr || new Error('No Overpass mirror responded');

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { START, OsmStore, clearCache, unproject, project, tileKey, TILE } from './geo.js';
+import { START, OsmStore, clearCache, unproject, project, tileKey, TILE, loadErrors, loadLog } from './geo.js';
 import { Route, fallbackRaw, GOAL } from './route.js';
 import { Mapillary, getToken, setToken } from './mapillary.js';
 import { RoadBuilder } from './road.js';
@@ -170,7 +170,7 @@ function showDiag() {
   }
   const end = route.raw[route.raw.length - 1];
   parts.push(`end ${(route.length / 1000).toFixed(2)} km at ${end.lat.toFixed(5)}, ${end.lon.toFixed(5)} done=${route.done} fallback=${usingFallback}`);
-  $('diag').textContent = parts.join('\n');
+  $('diag').textContent = parts.concat(loadLog, loadErrors.map((e) => 'ERR ' + e)).join('\n');
 }
 window.rgDebug = { route, car, store, showDiag };
 
