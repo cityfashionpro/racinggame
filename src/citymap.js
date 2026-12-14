@@ -60,15 +60,26 @@ async function cacheGet(key) {
     } catch { res(null); }
   });
 }
+// which tiles were used when, so the phone keeps the most recent ones only
+const LRU_KEY = 'rg-city-lru', KEEP_TILES = 140;
+function lru() { try { return JSON.parse(localStorage.getItem(LRU_KEY)) || {}; } catch { return {}; } }
+function touch(key) { const l = lru(); l[key] = Date.now(); try { localStorage.setItem(LRU_KEY, JSON.stringify(l)); } catch {} return l; }
 async function cachePut(key, val) {
   const d = await db();
   if (!d) return;
   try { d.transaction(STORE, 'readwrite').objectStore(STORE).put(val, VERSION_KEY + key); } catch {}
+  const l = touch(key);
+  const keys = Object.keys(l);
+  if (keys.length <= KEEP_TILES) return;
+  const old = keys.sort((a, b) => l[a] - l[b]).slice(0, keys.length - KEEP_TILES);
+  try { const st = d.transaction(STORE, 'readwrite').objectStore(STORE); for (const k of old) { st.delete(VERSION_KEY + k); delete l[k]; } } catch {}
+  try { localStorage.setItem(LRU_KEY, JSON.stringify(l)); } catch {}
 }
 export async function clearCityCache() {
   const d = await db();
   if (!d) return;
   await new Promise((res) => { try { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).clear(); t.oncomplete = res; t.onerror = res; } catch { res(); } });
+  try { localStorage.removeItem(LRU_KEY); } catch {}
 }
 
 async function fetchWithTimeout(url, opts, ms) {
@@ -81,7 +92,7 @@ export const cityLog = [];
 
 export async function loadCityTile(key, onStatus = () => {}) {
   const cached = await cacheGet(key);
-  if (cached) return cached;
+  if (cached) { touch(key); return cached; }
   const b = tileBounds(key);
   const body = 'data=' + encodeURIComponent(query(b.s.toFixed(5), b.w.toFixed(5), b.n.toFixed(5), b.e.toFixed(5)));
   const good = localStorage.getItem('rg-overpass');
@@ -159,4 +170,61 @@ function joinRings(parts) {
     if (ring.length >= 4) rings.push(ring);
   }
   return rings;
+}
+
+// ---------- the whole-city overview for the big map ----------
+// Big roads, rivers, lakes, named parks and area names for all of Dhaka,
+// fetched once (a few MB) and kept in the browser like the tiles.
+export const CITY_BOUNDS = { s: 23.66, n: 23.90, w: 90.32, e: 90.48 };
+const OV_KEY = 'overview1';
+function overviewQuery() {
+  const B = CITY_BOUNDS, bb = `${B.s},${B.w},${B.n},${B.e}`;
+  return `/*overview*/[out:json][timeout:120];
+(
+  way[highway~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link)$"](${bb});
+  way[waterway=river](${bb});
+  way[natural=water][name](${bb});
+  way[leisure=park][name](${bb});
+);
+out tags geom;
+node[place~"^(suburb|neighbourhood|quarter|town)$"][name](${bb});
+out tags;`;
+}
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+function slimOverview(json) {
+  const out = { roads: [[], [], [], []], water: [], lakes: [], parks: [], places: [] };
+  const cls = { motorway: 0, trunk: 0, motorway_link: 0, trunk_link: 0, primary: 1, secondary: 2, tertiary: 3 };
+  for (const el of json.elements || []) {
+    const t = el.tags || {};
+    if (el.type === 'node') { if (t.name) out.places.push([r5(el.lat), r5(el.lon), t['name:bn'] || t.name, t.place]); continue; }
+    if (el.type !== 'way' || !el.geometry) continue;
+    const g = el.geometry.filter(Boolean).flatMap((p) => [r5(p.lat), r5(p.lon)]);
+    if (g.length < 4) continue;
+    if (t.highway) out.roads[cls[t.highway] ?? 3].push(g);
+    else if (t.waterway) out.water.push(g);
+    else if (t.natural) out.lakes.push(g);
+    else if (t.leisure) out.parks.push(g);
+  }
+  return out;
+}
+export async function loadOverview(onStatus = () => {}) {
+  const cached = await cacheGet(OV_KEY);
+  if (cached) return cached;
+  const body = 'data=' + encodeURIComponent(overviewQuery());
+  const good = localStorage.getItem('rg-overpass');
+  const order = good && MIRRORS.includes(good) ? [good, ...MIRRORS.filter((m) => m !== good)] : MIRRORS;
+  let lastErr;
+  for (const url of order) {
+    try {
+      onStatus(`পুরো শহরের ম্যাপ আনছি… (${new URL(url).host})`);
+      const res = await fetchWithTimeout(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body }, 150000);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const ov = slimOverview(await res.json());
+      if (!ov.roads.some((r) => r.length)) throw new Error('empty');
+      const d = await db();
+      if (d) try { d.transaction(STORE, 'readwrite').objectStore(STORE).put(ov, VERSION_KEY + OV_KEY); } catch {}
+      return ov;
+    } catch (err) { lastErr = err; }
+  }
+  throw lastErr || new Error('No Overpass mirror responded');
 }

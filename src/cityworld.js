@@ -115,6 +115,7 @@ export class CityWorld {
     const a = project(b.n, b.w), c = project(b.s, b.e);
     return { x0: a.x, z0: a.z, x1: c.x, z1: c.z };
   }
+  tileBuiltAt(x, z) { const t = this.tiles.get(this.keyAt(x, z)); return !!(t && t.state === 'built'); }
   keyAt(x, z) { const g = unproject(x, z); return tileKey(g.lat, g.lon); }
   hasData(key) { const t = this.tiles.get(key); return !!(t && t.data); }
   // a road segment belongs to the tile under its midpoint; while that tile is
@@ -187,6 +188,7 @@ export class CityWorld {
     if (t.group) this.dispose(t.group);
     for (const name of t.landmarks || []) this.landmarksDone.delete(name);
     this.tiles.delete(key);
+    this.pruneAreas();
     this.rebuildNetwork();
     this.rebuildWalls();
   }
@@ -326,14 +328,14 @@ export class CityWorld {
     for (const r of data.rels) {
       if (r.tags.natural !== 'water' || this.waterIds.has('r' + r.id)) continue;
       this.waterIds.add('r' + r.id);
-      for (const ring of r.outer) polys.push({ outer: ring, inner: r.inner });
+      for (const ring of r.outer) polys.push({ outer: ring, inner: r.inner, key: 'r' + r.id });
     }
     for (const w of data.ways) {
       const t = w.tags;
       if (!(t.natural === 'water' || t.waterway === 'riverbank')) continue;
       if (w.nodes[0] !== w.nodes[w.nodes.length - 1] || this.waterIds.has('w' + w.id)) continue;
       this.waterIds.add('w' + w.id);
-      polys.push({ outer: w.geom, inner: [] });
+      polys.push({ outer: w.geom, inner: [], key: 'w' + w.id });
     }
     for (const p of polys) {
       const pts = p.outer.slice(0, -1).map(([la, lo]) => project(la, lo));
@@ -348,11 +350,12 @@ export class CityWorld {
         for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 40, P.getZ(i) / 40);
         const m = new THREE.Mesh(g, this.mats.water);
         m.position.y = 0.01;
+        m.userData.area = { set: 'water', key: p.key };
         this.waterGroup.add(m);
       } catch (e) { console.warn('water polygon', e); continue; }
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
-      const wp = { pts, holes, x0, x1, z0, z1 };
+      const wp = { pts, holes, x0, x1, z0, z1, key: p.key };
       this.water.push(wp);
       // wooden boats (nouka) scattered on big water, more near the banks
       const area = (x1 - x0) * (z1 - z0);
@@ -390,11 +393,11 @@ export class CityWorld {
         prev = { L, R };
       }
       const m = b.mesh(this.mats.water);
-      if (m) { m.material = this.mats.water; this.waterGroup.add(m); }
+      if (m) { m.material = this.mats.water; m.userData.area = { set: 'water', key: 'l' + w.id }; this.waterGroup.add(m); }
       const ring = left.concat(right.reverse());
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const q of ring) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
-      this.water.push({ pts: ring, holes: [], x0, x1, z0, z1 });
+      this.water.push({ pts: ring, holes: [], x0, x1, z0, z1, key: 'l' + w.id });
     }
   }
 
@@ -412,7 +415,7 @@ export class CityWorld {
     for (const r of data.rels) {
       if (r.tags.leisure !== 'park' || this.greenIds.has('r' + r.id)) continue;
       this.greenIds.add('r' + r.id);
-      for (const ring of r.outer) polys.push({ outer: ring, inner: r.inner, kind: 'park' });
+      for (const ring of r.outer) polys.push({ outer: ring, inner: r.inner, kind: 'park', key: 'r' + r.id });
     }
     for (const w of data.ways) {
       const t = w.tags;
@@ -420,7 +423,7 @@ export class CityWorld {
       if (w.nodes[0] !== w.nodes[w.nodes.length - 1] || this.greenIds.has('w' + w.id)) continue;
       this.greenIds.add('w' + w.id);
       const kind = t.leisure === 'pitch' || t.leisure === 'playground' ? 'field' : t.landuse === 'cemetery' ? 'cemetery' : 'park';
-      polys.push({ outer: w.geom, inner: [], kind });
+      polys.push({ outer: w.geom, inner: [], kind, key: 'w' + w.id });
     }
     for (const p of polys) {
       const pts = p.outer.slice(0, -1).map(([la, lo]) => project(la, lo));
@@ -428,10 +431,11 @@ export class CityWorld {
       const holes = p.inner.map((h) => h.slice(0, -1).map(([la, lo]) => project(la, lo))).filter((h) => h.length >= 3);
       const m = this.polyMesh(pts, holes, 0.0, this.mats.grass, 12);
       if (!m) continue;
+      m.userData.area = { set: 'green', key: p.key };
       this.waterGroup.add(m);
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
-      this.green.push({ pts, holes, kind: p.kind, x0, x1, z0, z1 });
+      this.green.push({ pts, holes, kind: p.kind, x0, x1, z0, z1, key: p.key });
     }
   }
 
@@ -486,6 +490,25 @@ export class CityWorld {
       }
     }
     add(new THREE.SphereGeometry(1.1, 16, 10), this.mats.bloom, 0, flowerY + 0.6, 0);
+  }
+
+  // rivers, lakes and parks far from every loaded tile are taken down too;
+  // they come back with their tiles
+  pruneAreas() {
+    const near = (o) => { for (const t of this.tiles.values()) { const R = this.tileRect(t.key); if (o.x1 > R.x0 - 600 && o.x0 < R.x1 + 600 && o.z1 > R.z0 - 600 && o.z0 < R.z1 + 600) return true; } return false; };
+    const drop = { water: new Set(), green: new Set() };
+    for (const set of ['water', 'green']) {
+      const keepByKey = new Map();
+      for (const o of this[set]) keepByKey.set(o.key, (keepByKey.get(o.key) || false) || near(o));
+      for (const [k, keep] of keepByKey) if (!keep) drop[set].add(k);
+      this[set] = this[set].filter((o) => !drop[set].has(o.key));
+      for (const k of drop[set]) (set === 'water' ? this.waterIds : this.greenIds).delete(k);
+    }
+    for (const m of this.waterGroup.children.slice()) {
+      const a = m.userData.area;
+      if (a && drop[a.set].has(a.key)) { this.waterGroup.remove(m); m.geometry.dispose(); }
+    }
+    if (drop.water.size) { this.boats = this.boats.filter((b) => this.inWater(b.x, b.z)); this.rebuildBoats(); }
   }
 
   inGreen(x, z) {

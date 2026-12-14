@@ -12,6 +12,7 @@ import { CityTraffic, CityPeople } from './citytraffic.js';
 import { loadRoadKit } from './roadkit.js';
 import { loadCoach, skyEnv } from './coach.js';
 import { Input } from './input.js';
+import { BigMap } from './bigmap.js';
 import * as T from './textures.js';
 import { loadBanglaFont, playerCarBody } from './vehicles.js';
 
@@ -165,6 +166,16 @@ const PLACES = [
   { name: 'শাহবাগ', lat: 23.7383, lon: 90.3958 },
   { name: 'নিউ মার্কেট', lat: 23.7334, lon: 90.3846 },
   { name: 'ধানমন্ডি লেক', lat: 23.7445, lon: 90.3740 },
+  { name: 'ফার্মগেট', lat: 23.7578, lon: 90.3897 },
+  { name: 'কারওয়ান বাজার', lat: 23.7508, lon: 90.3934 },
+  { name: 'হাতিরঝিল', lat: 23.7560, lon: 90.4045 },
+  { name: 'গুলশান ১', lat: 23.7807, lon: 90.4162 },
+  { name: 'গুলশান ২', lat: 23.7948, lon: 90.4144 },
+  { name: 'বনানী', lat: 23.7937, lon: 90.4045 },
+  { name: 'মিরপুর ১০', lat: 23.8069, lon: 90.3687 },
+  { name: 'এয়ারপোর্ট', lat: 23.8516, lon: 90.4078 },
+  { name: 'উত্তরা', lat: 23.8738, lon: 90.4005 },
+  { name: 'কেরানীগঞ্জ', lat: 23.6985, lon: 90.3965 },
 ];
 const sel = $('placeSel');
 PLACES.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; sel.appendChild(o); });
@@ -188,7 +199,9 @@ function goTo(place) {
 }
 function tryPlace() {
   if (!pending) return true;
-  const n = city.nearestRoad(pending.x, pending.z, 220, 3) || city.nearestRoad(pending.x, pending.z, 220, 0);
+  let n = city.nearestRoad(pending.x, pending.z, 220, 3) || city.nearestRoad(pending.x, pending.z, 220, 0);
+  // the tile there is built but has no road this close (a lake, a field)
+  if (!n && city.tileBuiltAt(pending.x, pending.z)) n = city.nearestRoad(pending.x, pending.z, 1500, 0);
   if (!n) return false;
   car.placeOnSeg(n.seg, pending.x, pending.z, pending.yaw);
   camPos.set(car.x + Math.sin(car.yaw) * 8, car.y + 3, car.z + Math.cos(car.yaw) * 8);
@@ -293,8 +306,32 @@ $('tiltInvBtn').addEventListener('click', () => {
   input.tiltInvert = !input.tiltInvert;
   localStorage.setItem('rg-tilt-invert', input.tiltInvert ? '1' : '0');
 });
+// ---------- the big map ----------
+let mapPaused = false;
+const bigmap = new BigMap({
+  root: $('bigmap'), canvas: $('bigmapCanvas'), city, car, places: PLACES,
+  status: $('bmStatus'), goBtn: $('bmGo'), pick: $('bmPick'),
+  onGo: (place) => { goTo(place); },
+  onClose: () => { if (mapPaused) { paused = false; mapPaused = false; } },
+});
+function openMap() {
+  if (!running || bigmap.isOpen) return;
+  if (!paused) { paused = true; mapPaused = true; }
+  $('pause').classList.add('hidden');
+  bigmap.open(mode !== 'race');
+}
+$('mapBtn').addEventListener('click', openMap);
+$('mapBtn2').addEventListener('click', () => { paused = false; openMap(); });
+$('bmClose').addEventListener('click', () => bigmap.close());
+$('bmGo').addEventListener('click', () => bigmap.go());
+$('bmIn').addEventListener('click', () => bigmap.zoom(1.6));
+$('bmOut').addEventListener('click', () => bigmap.zoom(1 / 1.6));
+$('bmCar').addEventListener('click', () => bigmap.centreOnCar());
+
 input.onAction = (a) => {
   if (!running) return;
+  if (a === 'map') { if (bigmap.isOpen) bigmap.close(); else openMap(); return; }
+  if (bigmap.isOpen) return;
   if (a === 'camera') camMode = (camMode + 1) % 3;
   if (a === 'reset') resetToRoad();
   if (a === 'pause') togglePause();
@@ -447,7 +484,7 @@ function autopilot() {
   return { steer: Math.max(-1, Math.min(1, d * 2.5)), throttle: car.kmh < 40 ? 1 : 0, brake: 0, handbrake: false, touch: false };
 }
 
-window.rgDebug = { renderer, city, car, traffic, people, scene, camera, goTo, PLACES, planRoute, start, applyVehicle, get navPath() { return navPath; }, get pending() { return pending; } };
+window.rgDebug = { renderer, bigmap, city, car, traffic, people, scene, camera, goTo, PLACES, planRoute, start, applyVehicle, get navPath() { return navPath; }, get pending() { return pending; } };
 
 // ---------- boot ----------
 async function boot() {

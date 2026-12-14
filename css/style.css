@@ -91,3 +91,18 @@ button.big.alt { background: #2f6f9f; }
   width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,0.4); align-items: center; justify-content: center; }
 body.race #nav { display: flex; }
 #navArrow { font-size: 34px; color: #4fb0ff; line-height: 1; text-shadow: 0 1px 3px #000; }
+
+/* the big map */
+#bigmap { position: fixed; inset: 0; z-index: 40; background: #2b302e; touch-action: none; }
+#bigmapCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+#bmTop { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 10px; align-items: center; pointer-events: none; }
+#bmTop > * { pointer-events: auto; }
+#bmStatus { color: #fff; font-size: 14px; background: rgba(0,0,0,0.45); border-radius: 8px; padding: 4px 10px; }
+#bmStatus:empty { display: none; }
+#bmZoom { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; }
+#bigmap button { min-width: 44px; min-height: 44px; font-size: 20px; border: 0; border-radius: 10px; background: rgba(20,24,22,0.85); color: #fff; }
+#bmBottom { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; background: rgba(0,0,0,0.55); border-radius: 14px; padding: 8px 10px 8px 14px; max-width: calc(100% - 24px); }
+#bmPick { color: #fff; font-size: 15px; }
+#bigmap #bmGo { font-size: 17px; padding: 0 16px; background: #2f8f4e; white-space: nowrap; }
+#bigmap #bmGo:disabled { background: #555; color: #aaa; }
+#bmCredit { position: absolute; right: 8px; bottom: 4px; color: rgba(255,255,255,0.7); font-size: 11px; }

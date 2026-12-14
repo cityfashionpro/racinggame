@@ -13,6 +13,7 @@ export class Input {
         const k = e.key.toLowerCase();
         if (k === 'c') this.onAction('camera');
         if (k === 'r') this.onAction('reset');
+        if (k === 'm') this.onAction('map');
         if (k === 'p' || k === 'escape') this.onAction('pause');
       }
       this.keys.add(e.key.toLowerCase());
