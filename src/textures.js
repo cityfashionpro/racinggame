@@ -318,17 +318,20 @@ const GENERIC_SIGNS = [
   'মুদি দোকান', 'ফার্মেসী', 'হোটেল ও রেস্টুরেন্ট', 'টেলিকম', 'হার্ডওয়্যার', 'ইলেকট্রিক',
   'কনফেকশনারী', 'চা স্টল', 'বস্ত্র বিতান', 'জুয়েলার্স', 'মোবাইল সার্ভিসিং', 'স্টোর',
   'ট্রেডার্স', 'এন্টারপ্রাইজ', 'মিষ্টি ঘর', 'বিরিয়ানি হাউস',
+  'ডায়াগনস্টিক সেন্টার', 'কোচিং সেন্টার', 'ডাক্তারের চেম্বার', 'ফ্ল্যাট বিক্রয়', 'টেইলার্স', 'স্যানিটারি',
+  'বিকাশ এজেন্ট', 'কাজী অফিস',
 ];
 
 // A texture atlas of shop signboards: 4 columns x 16 rows.
 // Names come from OpenStreetMap where available, otherwise generic words.
-export function signAtlas(names, aniso) {
+export function signAtlas(names, aniso, named = names.length) {
   const cols = 4, rows = 16, cw = 256, ch = 64;
   const c = canvas(cols * cw, rows * ch);
   const g = c.getContext('2d');
   const r = rng(names.length * 31 + 1);
-  const list = names.slice(0, cols * rows);
-  while (list.length < cols * rows) list.push(GENERIC_SIGNS[list.length % GENERIC_SIGNS.length]);
+  const list = names.slice(0, named);
+  while (list.length < named) list.push(GENERIC_SIGNS[list.length % GENERIC_SIGNS.length]);
+  for (let i = 0; list.length < cols * rows; i++) list.push(GENERIC_SIGNS[i % GENERIC_SIGNS.length]);
   list.forEach((name, i) => {
     const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
     const bg = SIGN_COLORS[Math.floor(r() * SIGN_COLORS.length)];

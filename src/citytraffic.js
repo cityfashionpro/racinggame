@@ -44,12 +44,13 @@ export class CityTraffic {
     for (let tries = 0; tries < 24; tries++) {
       const s = pool[Math.floor(this.rnd() * pool.length)];
       if (this.rnd() * 8 > s.rank + 1) continue; // lanes get fewer vehicles
+      if (s.rank < 5 && this.rnd() < 0.5) continue; // main roads carry the crowd
       const t = this.rnd();
       const px = s.ax + (s.bx - s.ax) * t, pz = s.az + (s.bz - s.az) * t;
       const d = Math.hypot(px - car.x, pz - car.z);
-      if (d > 210 || d < (initial ? 18 : 70)) continue;
+      if (d > 140 || d < (initial ? 18 : 50)) continue;
       // more of them close by, where the player can see them
-      if (this.rnd() > Math.pow(1 - d / 230, 1.5) * 1.6) continue;
+      if (this.rnd() > Math.pow(1 - d / 160, 1.3) * 1.8) continue;
       let fwd = s.oneway ? s.oneway > 0 : this.rnd() < 0.5;
       const A = city.graph.get(fwd ? s.a : s.b), B = city.graph.get(fwd ? s.b : s.a);
       if (!A || !B) continue;
@@ -68,6 +69,26 @@ export class CityTraffic {
       if (Math.hypot(n.x - car.x, n.z - car.z) < 12 || this.list.some((o) => Math.hypot(o.x - n.x, o.z - n.z) < (o.T.L + T.L) / 2 + 2)) continue;
       this.scene.add(mesh);
       this.list.push(n);
+      // on main roads vehicles come in bunches, as in Dhaka: a few more
+      // queued up behind this one on the same road
+      if (e.rank >= 5 && this.rnd() < 0.65) {
+        let back = n.d - T.L / 2;
+        const k = 1 + Math.floor(this.rnd() * 3);
+        for (let i = 0; i < k && this.list.length < this.count + (this.count > 16 ? 3 : 0); i++) {
+          let t2 = mix[Math.floor(this.rnd() * mix.length)];
+          if (t2 === 'coach' || ((t2 === 'bus' || t2 === 'truck') && e.hw < 3.2)) t2 = 'cng';
+          const T2 = TYPES[t2];
+          const d2 = back - 1.6 - this.rnd() * 2.5 - T2.L / 2;
+          if (d2 < 2) break;
+          const v2 = Math.min(n.cruise, T2.v[0] + this.rnd() * (T2.v[1] - T2.v[0]));
+          const f = { type: t2, T: T2, a: A, b: B, e, d: d2, v: v2 * 0.6, cruise: v2, mesh: makeVehicle(t2, this.rnd()), stopped: 0, laneK: t2 === 'rickshaw' ? 0.85 : t2 === 'bike' ? 0.35 + this.rnd() * 0.4 : 0.5 };
+          this.pose(f, 1, true);
+          if (Math.hypot(f.x - car.x, f.z - car.z) < 12) break;
+          this.scene.add(f.mesh);
+          this.list.push(f);
+          back = d2 - T2.L / 2;
+        }
+      }
       return;
     }
   }
@@ -121,7 +142,7 @@ export class CityTraffic {
   update(dt, city, car) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const n = this.list[i];
-      if (Math.hypot(n.x - car.x, n.z - car.z) > 260 || !city.graph.has(n.a.id) || !city.graph.has(n.b.id)) this.remove(i);
+      if (Math.hypot(n.x - car.x, n.z - car.z) > 175 || !city.graph.has(n.a.id) || !city.graph.has(n.b.id)) this.remove(i);
     }
     let guard = 0;
     while (this.list.length < this.count && guard++ < 3) this.spawn(city, car, this.list.length < this.count / 2);
@@ -147,7 +168,8 @@ export class CityTraffic {
       const len = Math.hypot(n.b.x - n.a.x, n.b.z - n.a.z);
       if (len - n.d < 14 && n.b.adj.length > 2) v0 = Math.min(v0, 5.5); // slow for the junction
       if (n.stopped > 0) { n.stopped -= dt; v0 = 0.01; }
-      const T = n.T, s0 = 2, headway = 1.2;
+      // small vehicles squeeze up close, as in Dhaka's jams; heavy ones keep room
+      const T = n.T, small = T.m < 600, s0 = small ? 1.1 : 2, headway = small ? 0.8 : 1.2;
       const sStar = s0 + Math.max(0, n.v * headway + (n.v * (n.v - lead)) / (2 * Math.sqrt(T.acc * T.dec)));
       let a = T.acc * (1 - Math.pow(n.v / Math.max(0.1, v0), 4) - (gap < Infinity ? Math.pow(sStar / Math.max(0.3, gap), 2) : 0));
       a = Math.max(-9, a);

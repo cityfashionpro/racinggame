@@ -496,20 +496,21 @@ export class World {
   }
 
   signMesh(signs) {
-    // names: nearest OSM shop name, else generic
+    // names: nearest OSM shop name, else generic. Slots 0..39 hold OSM
+    // names, 40..63 the generic Dhaka signs.
+    const NAMED = 40;
     const names = [];
     const slotOf = new Map();
     for (const s of signs) {
       let best = null, bd = 30;
-      for (const n of this.shopNames) {
+      if (!s.generic) for (const n of this.shopNames) {
         const d = Math.hypot(n.x - s.mx, n.z - s.mz);
         if (d < bd) { bd = d; best = n; }
       }
-      if (best && !slotOf.has(best.name) && names.length < 48) { slotOf.set(best.name, names.length); names.push(best.name); }
-      s.slot = best && slotOf.has(best.name) ? slotOf.get(best.name) : 48 + Math.floor(hash(s.id, 9) * 16);
+      if (best && !slotOf.has(best.name) && names.length < NAMED) { slotOf.set(best.name, names.length); names.push(best.name); }
+      s.slot = best && slotOf.has(best.name) ? slotOf.get(best.name) : NAMED + Math.floor(hash(s.id, 9) * (64 - NAMED));
     }
-    // OSM names fill the first slots; generic signs fill the rest (48..63 always generic)
-    const atlas = signAtlas(names, this.q.aniso);
+    const atlas = signAtlas(names, this.q.aniso, NAMED);
     atlas.tex.userData.atlas = true;
     const mat = new THREE.MeshLambertMaterial({ map: atlas.tex, side: THREE.DoubleSide });
     const b = new Batch();
@@ -519,12 +520,16 @@ export class World {
       const cu = slot % atlas.cols, cv = Math.floor(slot / atlas.cols);
       const u0 = cu / atlas.cols, u1 = (cu + 1) / atlas.cols;
       const v1 = 1 - cv / atlas.rows, v0 = 1 - (cv + 1) / atlas.rows;
-      const w = Math.min(s.len * 0.9, 7), h = Math.max(0.8, Math.min(1.4, w / 4));
+      const w = s.w || Math.min(s.len * 0.9, 7), h = s.h || Math.max(0.8, Math.min(1.4, w / 4));
       const tx = (s.b.x - s.a.x) / s.len, tz = (s.b.z - s.a.z) / s.len;
-      const cx = s.mx + s.nx * 0.25, cz = s.mz + s.nz * 0.25, y0 = 3.35;
-      // orient so text reads correctly from the road side
+      const along = s.along ?? 0;
+      let cx = s.mx + tx * along + s.nx * (s.out ?? 0.25), cz = s.mz + tz * along + s.nz * (s.out ?? 0.25);
+      const y0 = s.y0 ?? 3.35;
+      // orient so text reads correctly from the road side; a blade sign
+      // sticks straight out of the wall
       let ux = tx, uz = tz;
-      if (ux * s.nz - uz * s.nx < 0) { ux = -ux; uz = -uz; }
+      if (s.kind === 'blade') { ux = s.nx; uz = s.nz; cx += s.nx * w / 2; cz += s.nz * w / 2; }
+      else if (ux * s.nz - uz * s.nx < 0) { ux = -ux; uz = -uz; }
       const p0 = b.v(cx - ux * w / 2, y0, cz - uz * w / 2, u0, v0, white);
       const p1 = b.v(cx + ux * w / 2, y0, cz + uz * w / 2, u1, v0, white);
       const p2 = b.v(cx + ux * w / 2, y0 + h, cz + uz * w / 2, u1, v1, white);

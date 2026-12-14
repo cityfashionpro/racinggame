@@ -26,8 +26,8 @@ const PARAMS = new URLSearchParams(location.search);
 // ---------- quality presets ----------
 const PRESETS = {
   low: { pr: 1.0, shadows: false, shadowSize: 0, fogFar: 380, buildingRadius: 90, detail: 170, traffic: 14, aniso: 1, aa: false },
-  medium: { pr: 1.5, shadows: true, shadowSize: 1024, fogFar: 600, buildingRadius: 140, detail: 270, traffic: 22, aniso: 4, aa: true },
-  high: { pr: 2.0, shadows: true, shadowSize: 2048, fogFar: 850, buildingRadius: 200, detail: 400, traffic: 30, aniso: 8, aa: true },
+  medium: { pr: 1.5, shadows: true, shadowSize: 1024, fogFar: 600, buildingRadius: 140, detail: 270, traffic: 32, aniso: 4, aa: true },
+  high: { pr: 2.0, shadows: true, shadowSize: 2048, fogFar: 850, buildingRadius: 200, detail: 400, traffic: 44, aniso: 8, aa: true },
 };
 const savedQ = localStorage.getItem('rg-quality') || 'auto';
 const qName = savedQ === 'auto' ? (isTouch || Math.min(screen.width, screen.height) < 700 ? 'low' : 'medium') : savedQ;
@@ -124,7 +124,7 @@ const city = new CityWorld(scene, tex, Q);
 city.status = (m) => { if (m || !pending) setStatus(m); };
 const car = new Car(scene);
 const traffic = new CityTraffic(scene, Q.traffic);
-const people = new CityPeople(scene, Q.traffic * 2);
+const people = new CityPeople(scene, Q.traffic * (Q.shadows ? 3 : 2));
 loadCoach(renderer, Q.name); // buses stand in until the coach model is ready
 const input = new Input();
 
@@ -176,6 +176,11 @@ const PLACES = [
   { name: 'এয়ারপোর্ট', lat: 23.8516, lon: 90.4078 },
   { name: 'উত্তরা', lat: 23.8738, lon: 90.4005 },
   { name: 'কেরানীগঞ্জ', lat: 23.6985, lon: 90.3965 },
+  { name: 'শহীদ মিনার', lat: 23.7266, lon: 90.3963 },
+  { name: 'কার্জন হল', lat: 23.7255, lon: 90.4015 },
+  { name: 'বায়তুল মোকাররম', lat: 23.7293, lon: 90.4140 },
+  { name: 'সংসদ ভবন', lat: 23.7600, lon: 90.3785 },
+  { name: 'তারা মসজিদ', lat: 23.7150, lon: 90.4010 },
 ];
 const sel = $('placeSel');
 PLACES.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; sel.appendChild(o); });
@@ -448,6 +453,9 @@ function updateCamera(dt) {
   camera.position.x += jitter(); camera.position.y += jitter();
   look.set(car.x + fx * 4, car.y + 1.2, car.z + fz * 4);
   camera.lookAt(look);
+  // a fixed view for screenshots and testing (set from the console)
+  const V = window.rgDebug?.view;
+  if (V) { camera.position.set(V.x, V.y, V.z); look.set(V.tx, V.ty, V.tz); camera.lookAt(look); }
 }
 
 // ---------- adaptive resolution ----------

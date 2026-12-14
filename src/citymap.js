@@ -5,7 +5,7 @@
 import { MIRRORS, pickTags, TILE } from './geo.js';
 
 export { TILE };
-const DB = 'rg-city', STORE = 'tiles', VERSION_KEY = 'c2:';
+const DB = 'rg-city', STORE = 'tiles', VERSION_KEY = 'c3:';
 
 const ROADS = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|track|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
 

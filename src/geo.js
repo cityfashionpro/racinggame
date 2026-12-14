@@ -120,7 +120,7 @@ function slimOsm(json) {
   return out;
 }
 
-const KEEP = /^(water|highway|name|name:bn|name:en|ref|lanes|width|oneway|bridge|layer|surface|smoothness|building|building:levels|height|natural|waterway|power|shop|amenity|junction|tunnel|sidewalk|leisure|landuse)$/;
+const KEEP = /^(water|highway|name|name:bn|name:en|ref|lanes|width|oneway|bridge|layer|surface|smoothness|building|building:levels|height|natural|waterway|power|shop|amenity|junction|tunnel|sidewalk|leisure|landuse|religion|historic)$/;
 export function pickTags(tags = {}) {
   const t = {};
   for (const k in tags) if (KEEP.test(k)) t[k] = tags[k];

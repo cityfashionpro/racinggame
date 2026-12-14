@@ -9,6 +9,7 @@ import { loadCityTile, tileBounds } from './citymap.js';
 import { isDrivable, defaultWidth, onewayDir } from './route.js';
 import { World, Batch, Grid, hash, facadeColor, pointInPoly, segDist } from './world.js';
 import { ATLAS, TILE as KTILE, kitMaterial } from './roadkit.js';
+import { isMosque, landmarkFor, buildSpecial, shaheedMinar, Shapes, MINAR } from './landmarks.js';
 
 const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 3, residential: 3, road: 3, living_street: 2, service: 1, track: 0 };
 export const rankOf = (t) => RANK[(t.highway || '').replace('_link', '')] ?? 2;
@@ -84,6 +85,8 @@ export class CityWorld {
       // river water: grey-green Buriganga with a sky sheen
       grass: new THREE.MeshLambertMaterial({ map: tex.ground, color: 0x7f9a55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side }),
       far: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      landmark: new THREE.MeshLambertMaterial({ vertexColors: true, side }),
+      glass: new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x8899aa, shininess: 90, side }),
       marble: new THREE.MeshLambertMaterial({ color: 0xf2efe8 }),
       petal: new THREE.MeshLambertMaterial({ color: 0xf6eef0 }),
       bloom: new THREE.MeshLambertMaterial({ color: 0xe8c24a }),
@@ -596,7 +599,7 @@ export class CityWorld {
     const cells = [];
     for (let i = 0; i < SUB * SUB; i++) {
       const cx = R.x0 + (i % SUB + 0.5) * cellW, cz = R.z0 + (Math.floor(i / SUB) + 0.5) * cellH;
-      cells.push({ cx, cz, r: Math.hypot(cellW, cellH) / 2, group: new THREE.Group(), upper: this.helper.mats.uppers.map(() => new Batch()), lower: new Batch(), roof: new Batch(), far: new Batch(), tanks: [] });
+      cells.push({ cx, cz, r: Math.hypot(cellW, cellH) / 2, group: new THREE.Group(), upper: this.helper.mats.uppers.map(() => new Batch()), lower: new Batch(), roof: new Batch(), far: new Batch(), tanks: [], lmk: new Batch(), glass: new Batch() });
     }
     const cellOf = (x, z) => cells[Math.max(0, Math.min(SUB - 1, Math.floor((z - R.z0) / cellH))) * SUB + Math.max(0, Math.min(SUB - 1, Math.floor((x - R.x0) / cellW)))];
     let clock = performance.now();
@@ -637,6 +640,21 @@ export class CityWorld {
       if (tg.building === 'roof' || tg.building === 'shed' || tg.building === 'kiosk') height = Math.min(height, 3.2);
       height = Math.min(height, 120);
       const c = cellOf(cx, cz);
+      // mosques and the well-known buildings get their own look
+      const L = landmarkFor(tg, pts, cx, cz, this.landmarksDone);
+      if (L || isMosque(tg)) {
+        const G = {};
+        const glassy = L && L.style === 'glass';
+        const res = buildSpecial(new Shapes(glassy ? c.glass : c.lmk), G, pts, tg, w.id, L, parseFloat(tg.height) || (levels > 0 ? levels * 3.4 : 0));
+        if (res) {
+          this.farBox(pts, res.h, res.col, c.far);
+          if (L) { this.landmarksDone.add(L.id); t.landmarks = (t.landmarks || []).concat(L.id); }
+          for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z }); occ.add(a.x, a.z, { x: a.x, z: a.z }); }
+          occ.add(cx, cz, { x: cx, z: cz });
+          if (++k % 20 === 0) await breathe();
+          continue;
+        }
+      }
       const look = Math.floor(hash(w.id, 8) * c.upper.length);
       const col = facadeColor(w.id, look);
       this.helper.extrude(pts, height, col, c.upper[look], c.lower, c.roof, hash(w.id, 4));
@@ -647,7 +665,7 @@ export class CityWorld {
         occ.add(a.x, a.z, { x: a.x, z: a.z });
       }
       occ.add(cx, cz, { x: cx, z: cz });
-      if (signs.length < 300) this.signFor(pts, signs, w.id);
+      if (signs.length < 2200) this.signFor(pts, signs, w.id, height, new Shapes(c.lmk));
       if (height > 6 && hash(w.id, 5) < 0.5) c.tanks.push({ x: cx + (hash(w.id, 6) - 0.5) * 3, z: cz + (hash(w.id, 7) - 0.5) * 3, y: height });
       if (++k % 60 === 0) await breathe();
     }
@@ -699,6 +717,26 @@ export class CityWorld {
       for (let i = 0; i < 16; i++) { const a0 = (i / 16) * Math.PI * 2, a1 = ((i + 1) / 16) * Math.PI * 2; walls.push({ ax: at.x + Math.cos(a0) * rr, az: at.z + Math.sin(a0) * rr, bx: at.x + Math.cos(a1) * rr, bz: at.z + Math.sin(a1) * rr }); }
       this.landmarksDone.add(L.name);
       t.landmarks = (t.landmarks || []).concat(L.name);
+    }
+    // the Central Shaheed Minar, facing the nearest road
+    {
+      const p = project(MINAR.lat, MINAR.lon);
+      const q = this.support(p.x, p.z, 0.5, 0.5);
+      if (inTile(p.x, p.z) && !this.landmarksDone.has('minar') && !(q && q.surface === 'road')) {
+        const n = this.nearestRoad(p.x, p.z, 200, 0);
+        let face = 0;
+        if (n) {
+          const s2 = n.seg, dx = s2.bx - s2.ax, dz = s2.bz - s2.az, l2 = dx * dx + dz * dz || 1;
+          const tt = Math.max(0, Math.min(1, ((p.x - s2.ax) * dx + (p.z - s2.az) * dz) / l2));
+          face = Math.atan2(-(s2.ax + dx * tt - p.x), -(s2.az + dz * tt - p.z));
+        }
+        const c = cellOf(p.x, p.z);
+        const foot = shaheedMinar(new Shapes(c.lmk), p.x, p.z, face);
+        for (let i = 0; i < foot.length; i++) { const a = foot[i], b = foot[(i + 1) % foot.length]; walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z }); }
+        for (let gx = -16; gx <= 16; gx += 4) for (let gz = -8; gz <= 8; gz += 4) occ.add(p.x + gx, p.z + gz, { x: p.x + gx, z: p.z + gz });
+        this.landmarksDone.add('minar');
+        t.landmarks = (t.landmarks || []).concat('minar');
+      }
     }
 
     // --- trees in parks and graveyards, none on paths or pitches
@@ -796,7 +834,7 @@ export class CityWorld {
             this.farBox(corners, height, col, c.far);
             for (let q = 0; q < 4; q++) { const a = corners[q], b = corners[(q + 1) % 4]; walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z }); occ.add(a.x, a.z, { x: a.x, z: a.z }); }
             occ.add(cx, cz, { x: cx, z: cz });
-            if (signs.length < 400) this.signFor(corners, signs, id);
+            if (signs.length < 2600) this.signFor(corners, signs, id, height, new Shapes(c.lmk));
             if (hash(id, 5) < 0.45) c.tanks.push({ x: cx, z: cz, y: height });
           }
         }
@@ -823,6 +861,11 @@ export class CityWorld {
     const H = this.helper;
     for (const c of cells) {
       H.flushBuildings(c.group, c.upper, c.lower, c.roof, [], c.tanks);
+      for (const [b, mat] of [[c.lmk, this.mats.landmark], [c.glass, this.mats.glass]]) {
+        const m = b.mesh(mat);
+        if (m) { m.material = mat; m.castShadow = this.Q.shadows; m.receiveShadow = true; c.group.add(m); }
+      }
+      c.lmk = c.glass = null;
       if (c.group.children.length) group.add(c.group);
       c.farMesh = c.far.mesh(this.mats.far);
       if (c.farMesh) { c.farMesh.material = this.mats.far; c.farMesh.visible = false; group.add(c.farMesh); }
@@ -854,7 +897,10 @@ export class CityWorld {
     return false;
   }
 
-  signFor(pts, signs, id) {
+  // Shop signs on the wall that faces the road: Dhaka style, often a second
+  // and third row up the front, a sign sticking out of the wall, and on main
+  // roads a big billboard on the roof
+  signFor(pts, signs, id, height = 4, S = null) {
     let best = null;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length];
@@ -864,7 +910,7 @@ export class CityWorld {
       const n = this.nearestRoad(mx, mz, 16, 2);
       if (!n) continue;
       const d = n.d - n.seg.hw;
-      if (!best || d < best.d) best = { a, b, len, d, mx, mz };
+      if (!best || d < best.d) best = { a, b, len, d, mx, mz, rank: n.seg.rank || 0 };
     }
     if (!best || best.d > 9) return;
     let nx = best.b.z - best.a.z, nz = -(best.b.x - best.a.x);
@@ -872,6 +918,16 @@ export class CityWorld {
     const f1 = this.nearestRoad(best.mx + nx * 2, best.mz + nz * 2, 30, 2), f2 = this.nearestRoad(best.mx - nx * 2, best.mz - nz * 2, 30, 2);
     if (f1 && f2 && f1.d > f2.d) { nx = -nx; nz = -nz; }
     signs.push({ ...best, nx, nz, id });
+    const busy = best.rank >= 3, rich = this.Q.detail > 200; // phones on low get the street-level signs only
+    if (busy && height > 7 && hash(id, 41) < 0.6) signs.push({ ...best, nx, nz, id: id * 7 + 1, generic: true, y0: 6.5, w: Math.min(best.len * 0.75, 6.5), along: (hash(id, 45) - 0.5) * best.len * 0.2 });
+    if (rich && busy && height > 10.5 && hash(id, 42) < 0.35) signs.push({ ...best, nx, nz, id: id * 7 + 2, generic: true, y0: 9.7, w: Math.min(best.len * 0.6, 5.5) });
+    if (busy && height > 6 && best.len > 5 && hash(id, 43) < 0.3) signs.push({ ...best, nx, nz, id: id * 7 + 3, generic: true, kind: 'blade', y0: 4.6, w: 1.9, h: 0.6, out: 0.15, along: best.len * (hash(id, 46) < 0.5 ? -0.4 : 0.4) });
+    if (S && rich && best.rank >= 5 && height >= 9 && height <= 45 && best.len > 8 && hash(id, 44) < 0.2) {
+      const y0 = height + 2.2, w = Math.min(10, best.len * 0.9);
+      signs.push({ ...best, nx, nz, id: id * 7 + 4, generic: true, y0, w, h: w / 4, out: -1.2 });
+      const tx = (best.b.x - best.a.x) / best.len, tz = (best.b.z - best.a.z) / best.len, grey = new THREE.Color(0x4a4a48);
+      for (const k of [-0.35, 0.35]) S.boxAt(best.mx + tx * w * k - nx * 1.4, height, best.mz + tz * w * k - nz * 1.4, 0.25, 2.3 + w / 8, 0.25, grey);
+    }
   }
 
   roadSig(t) {
