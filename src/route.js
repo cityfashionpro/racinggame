@@ -12,7 +12,7 @@ export function isDrivable(tags) {
   return tags && tags.highway in DRIVABLE && tags.area !== 'yes';
 }
 
-function onewayDir(tags) {
+export function onewayDir(tags) {
   const o = tags.oneway;
   if (o === 'yes' || o === '1' || o === 'true') return 1;
   if (o === '-1' || o === 'reverse') return -1;

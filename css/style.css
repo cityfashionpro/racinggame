@@ -80,3 +80,14 @@ body.touch #touch { display: block; }
 .warn { color: #ff9b8a; }
 .warn:empty, #diag:empty { display: none; }
 #diag { position: fixed; left: 6px; bottom: 6px; z-index: 40; max-width: 60vw; color: #fff; text-align: left; font-size: 11px; max-height: 40vh; overflow: auto; background: rgba(0,0,0,0.3); padding: 6px; border-radius: 6px; white-space: pre-wrap; }
+
+button.big.alt { background: #2f6f9f; }
+.modes button.big { font-size: 19px; padding: 11px 20px; }
+.vehs button { background: #44514f; }
+.vehs button.on { background: #e07a1f; }
+.links { font-size: 13px; }
+.links a { color: #9ad1c2; }
+#nav { display: none; position: absolute; top: max(70px, calc(env(safe-area-inset-top) + 62px)); left: 50%; transform: translateX(-50%);
+  width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,0.4); align-items: center; justify-content: center; }
+body.race #nav { display: flex; }
+#navArrow { font-size: 34px; color: #4fb0ff; line-height: 1; text-shadow: 0 1px 3px #000; }

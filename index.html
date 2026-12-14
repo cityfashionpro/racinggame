@@ -6,35 +6,38 @@
   <meta name="theme-color" content="#1d2a2a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>ঢাকা রোড রেসার: বাবুবাজার থেকে</title>
-  <link rel="stylesheet" href="css/style.css?v=16" />
+  <title>ঢাকা রোড রেসার: খোলা ঢাকা শহর</title>
+  <link rel="stylesheet" href="css/style.css?v=17" />
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three.module.min.js?v=16",
-        "./src/car.js": "./src/car.js?v=16",
-        "./src/coach.js": "./src/coach.js?v=16",
-        "./src/geo.js": "./src/geo.js?v=16",
-        "./src/input.js": "./src/input.js?v=16",
-        "./src/main.js": "./src/main.js?v=16",
-        "./src/mapillary.js": "./src/mapillary.js?v=16",
-        "./src/people.js": "./src/people.js?v=16",
-        "./src/road.js": "./src/road.js?v=16",
-        "./src/roadkit.js": "./src/roadkit.js?v=16",
-        "./src/route.js": "./src/route.js?v=16",
-        "./src/showroom.js": "./src/showroom.js?v=16",
-        "./src/skyline.js": "./src/skyline.js?v=16",
-        "./src/textures.js": "./src/textures.js?v=16",
-        "./src/traffic.js": "./src/traffic.js?v=16",
-        "./src/ultra-cng.js": "./src/ultra-cng.js?v=16",
-        "./src/ultra.js": "./src/ultra.js?v=16",
-        "./src/vehicles.js": "./src/vehicles.js?v=16",
-        "./src/world.js": "./src/world.js?v=16",
-        "./vendor/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js?v=16",
-        "./vendor/GLTFLoader.js": "./vendor/GLTFLoader.js?v=16",
-        "./vendor/RGBELoader.js": "./vendor/RGBELoader.js?v=16",
-        "./vendor/RoundedBoxGeometry.js": "./vendor/RoundedBoxGeometry.js?v=16",
-        "./vendor/meshopt_decoder.module.js": "./vendor/meshopt_decoder.module.js?v=16"
+        "three": "./vendor/three.module.min.js?v=17",
+        "./src/car.js": "./src/car.js?v=17",
+        "./src/citymap.js": "./src/citymap.js?v=17",
+        "./src/citytraffic.js": "./src/citytraffic.js?v=17",
+        "./src/cityworld.js": "./src/cityworld.js?v=17",
+        "./src/coach.js": "./src/coach.js?v=17",
+        "./src/geo.js": "./src/geo.js?v=17",
+        "./src/input.js": "./src/input.js?v=17",
+        "./src/main.js": "./src/main.js?v=17",
+        "./src/mapillary.js": "./src/mapillary.js?v=17",
+        "./src/people.js": "./src/people.js?v=17",
+        "./src/road.js": "./src/road.js?v=17",
+        "./src/roadkit.js": "./src/roadkit.js?v=17",
+        "./src/route.js": "./src/route.js?v=17",
+        "./src/showroom.js": "./src/showroom.js?v=17",
+        "./src/skyline.js": "./src/skyline.js?v=17",
+        "./src/textures.js": "./src/textures.js?v=17",
+        "./src/traffic.js": "./src/traffic.js?v=17",
+        "./src/ultra-cng.js": "./src/ultra-cng.js?v=17",
+        "./src/ultra.js": "./src/ultra.js?v=17",
+        "./src/vehicles.js": "./src/vehicles.js?v=17",
+        "./src/world.js": "./src/world.js?v=17",
+        "./vendor/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js?v=17",
+        "./vendor/GLTFLoader.js": "./vendor/GLTFLoader.js?v=17",
+        "./vendor/RGBELoader.js": "./vendor/RGBELoader.js?v=17",
+        "./vendor/RoundedBoxGeometry.js": "./vendor/RoundedBoxGeometry.js?v=17",
+        "./vendor/meshopt_decoder.module.js": "./vendor/meshopt_decoder.module.js?v=17"
       }
     }
   </script>
@@ -47,10 +50,17 @@
   <div id="menu" class="overlay">
     <div class="card">
       <h1>ঢাকা রোড রেসার</h1>
-      <p class="sub">বাবুবাজার থেকে আসল রাস্তা ধরে সামনে চালাও</p>
+      <p class="sub">আসল ঢাকার রাস্তায় যেখানে খুশি চালাও, বা বাবুবাজার থেকে পদ্মা সেতু রেস দাও</p>
       <p id="loadStatus" class="status">প্রস্তুত হচ্ছে…</p>
       <p id="webglWarn" class="status warn"></p>
-      <button id="startBtn" class="big" disabled>শুরু করো</button>
+      <div class="row modes">
+        <button id="freeBtn" class="big" disabled>খোলা শহরে চালাও</button>
+        <button id="raceBtn" class="big alt" disabled>পদ্মা সেতু রেস</button>
+      </div>
+      <div class="row vehs">গাড়ি:
+        <button data-veh="car">লাল গাড়ি</button>
+        <button data-veh="cng">সিএনজি</button>
+      </div>
       <div class="row">
         <label>গ্রাফিক্স
           <select id="quality">
@@ -62,11 +72,12 @@
         </label>
       </div>
       <div class="help">
-        <div class="pc"><b>পিসি:</b> W/↑ গ্যাস · S/↓ ব্রেক/রিভার্স · A/D বা ←/→ স্টিয়ারিং · Space হ্যান্ডব্রেক · C ক্যামেরা · R রাস্তায় ফেরো · P থামাও</div>
+        <div class="pc"><b>পিসি:</b> W/↑ গ্যাস · S/↓ ব্রেক/রিভার্স · A/D বা ←/→ স্টিয়ারিং · Space হ্যান্ডব্রেক · C ক্যামেরা · R রাস্তায় ফেরো · P থামাও (এখানে জায়গাও বদলানো যায়)</div>
         <div class="mob"><b>মোবাইল:</b> বাঁ দিকের বোতামে স্টিয়ারিং, ডান দিকে গ্যাস আর ব্রেক। ফোন আড়াআড়ি ধরো।</div>
-        <div>বাংলাদেশে গাড়ি চলে রাস্তার <b>বাঁ দিক</b> দিয়ে।</div>
+        <div>বাংলাদেশে গাড়ি চলে রাস্তার <b>বাঁ দিক</b> দিয়ে। শহরের যে অংশে যাবে, সেখানকার ম্যাপ তখনই তৈরি হবে।</div>
       </div>
-      <p class="attrib">রাস্তা ও বাড়ির ডেটা © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)। বাকি সব হাতে বানানো, ছবির হুবহু কপি নয়।</p>
+      <div class="row links"><a href="showroom.html">সব গাড়ির শোরুম</a> · <a href="ultra.html">সিএনজি কাছ থেকে দেখো</a></div>
+      <p class="attrib">রাস্তা, বাড়ি আর নদীর ডেটা © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)। বাকি সব হাতে বানানো, ছবির হুবহু কপি নয়।</p>
     </div>
   </div>
 
@@ -76,7 +87,14 @@
       <h2>বিরতি</h2>
       <button id="resumeBtn" class="big">চালিয়ে যাও</button>
       <button id="resetBtn">রাস্তায় ফেরো</button>
-      <button id="restartBtn">বাবুবাজার থেকে আবার শুরু</button>
+      <div class="row">
+        <label>জায়গা <select id="placeSel"></select></label>
+        <button id="goBtn">সেখানে যাও</button>
+      </div>
+      <div class="row">
+        <button id="raceAgainBtn">পদ্মা সেতু রেস নতুন করে</button>
+        <button id="menuBtn">শুরুর মেনু</button>
+      </div>
       <div class="row">
         <label>গ্রাফিক্স
           <select id="quality2">
@@ -105,7 +123,7 @@
     <div id="topbar">
       <div id="speed"><span id="kmh">0</span><small>কিমি/ঘণ্টা</small></div>
       <div id="info">
-        <div id="dist">বাবুবাজার থেকে ০.০ কিমি</div>
+        <div id="dist"></div>
         <div id="road"></div>
       </div>
       <div id="buttons">
@@ -116,6 +134,7 @@
     </div>
     <canvas id="minimap" width="160" height="160"></canvas>
     <div id="photo" class="hidden"><img id="photoImg" alt="" referrerpolicy="no-referrer" /><div id="photoCap"></div></div>
+    <div id="nav"><div id="navArrow">▲</div></div>
     <div id="flash"></div>
     <div id="status"></div>
     <div id="stats"></div>
@@ -143,6 +162,6 @@
     window.addEventListener('error', function (e) { rgShowError((e.message || 'স্ক্রিপ্ট লোড হয়নি') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
     window.addEventListener('unhandledrejection', function (e) { rgShowError(String(e.reason && e.reason.message || e.reason)); });
   </script>
-  <script type="module" src="src/main.js?v=16"></script>
+  <script type="module" src="src/main.js?v=17"></script>
 </body>
 </html>

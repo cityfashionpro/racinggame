@@ -84,13 +84,17 @@ export function loadCoach(renderer, qName) {
   ready = (async () => {
     const [a, b] = await Promise.all([get('assets/bus/scania.glb'), get('assets/bus/scania_far.glb')]);
     if (!a || !b) return false; // files not there: keep the painted buses
-    const env = skyProbe(renderer);
+    const env = skyEnv(renderer);
     adapt(a, qName, env); adapt(b, qName, env);
     near = place(a); far = place(b);
     return true;
   })().catch(() => false);
   return ready;
 }
+
+let envCache = null;
+// the same hazy-sky light probe, for other shiny vehicles (the player's CNG)
+export function skyEnv(renderer) { return envCache || (envCache = skyProbe(renderer)); }
 
 export function coachReady() { return !!near; }
 

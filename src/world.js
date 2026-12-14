@@ -14,13 +14,13 @@ const FACADE_COLORS = [
   0xe0b07a, 0xf3e3c3, 0xb9c8b0, 0xe8cfd4, 0xd6c9a8, 0xa9b6c2,
 ];
 
-function hash(n, k = 0) {
+export function hash(n, k = 0) {
   let h = (Number(n % 2147483647) * 374761393 + k * 668265263) >>> 0;
   h = ((h ^ (h >>> 13)) * 1274126177) >>> 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-class Grid {
+export class Grid {
   constructor(cell) { this.cell = cell; this.map = new Map(); }
   key(x, z) { return Math.floor(x / this.cell) + ',' + Math.floor(z / this.cell); }
   add(x, z, v) {
@@ -40,7 +40,7 @@ class Grid {
 }
 
 // Collects positions, uvs and colours, then makes one merged mesh.
-class Batch {
+export class Batch {
   constructor() { this.p = []; this.uv = []; this.c = []; this.i = []; }
   v(x, y, z, u, w, col) { this.p.push(x, y, z); this.uv.push(u, w); this.c.push(col.r, col.g, col.b); return this.p.length / 3 - 1; }
   tri(a, b, c) { this.i.push(a, b, c); }
@@ -795,12 +795,12 @@ export class World {
 
 // Facade tint: pastel paints on plaster, near-white on bare brick so the
 // brick colour shows through.
-function facadeColor(id, look) {
+export function facadeColor(id, look) {
   if (look === 1) return new THREE.Color(0xffffff).multiplyScalar(0.85 + hash(id, 3) * 0.15);
   return new THREE.Color(FACADE_COLORS[Math.floor(hash(id, 2) * FACADE_COLORS.length)]).multiplyScalar(0.8 + hash(id, 3) * 0.2);
 }
 
-function pointInPoly(x, z, pts) {
+export function pointInPoly(x, z, pts) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const a = pts[i], b = pts[j];
@@ -809,7 +809,7 @@ function pointInPoly(x, z, pts) {
   return inside;
 }
 
-function segDist(x, z, a, b) {
+export function segDist(x, z, a, b) {
   const vx = b.x - a.x, vz = b.z - a.z;
   const l2 = vx * vx + vz * vz || 1;
   let t = ((x - a.x) * vx + (z - a.z) * vz) / l2;

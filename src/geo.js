@@ -15,7 +15,7 @@ export function unproject(x, z) {
   return { lat: START.lat - z / R_LAT, lon: START.lon + x / R_LON };
 }
 
-const MIRRORS = [
+export const MIRRORS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
@@ -120,8 +120,8 @@ function slimOsm(json) {
   return out;
 }
 
-const KEEP = /^(highway|name|name:bn|name:en|ref|lanes|width|oneway|bridge|layer|surface|smoothness|building|building:levels|height|natural|waterway|power|shop|amenity|junction|tunnel|sidewalk)$/;
-function pickTags(tags = {}) {
+const KEEP = /^(water|highway|name|name:bn|name:en|ref|lanes|width|oneway|bridge|layer|surface|smoothness|building|building:levels|height|natural|waterway|power|shop|amenity|junction|tunnel|sidewalk)$/;
+export function pickTags(tags = {}) {
   const t = {};
   for (const k in tags) if (KEEP.test(k)) t[k] = tags[k];
   return t;
