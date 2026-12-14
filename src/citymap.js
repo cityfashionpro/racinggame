@@ -5,7 +5,7 @@
 import { MIRRORS, pickTags, TILE } from './geo.js';
 
 export { TILE };
-const DB = 'rg-city', STORE = 'tiles', VERSION_KEY = 'c1:';
+const DB = 'rg-city', STORE = 'tiles', VERSION_KEY = 'c2:';
 
 const ROADS = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|track|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
 
@@ -16,6 +16,8 @@ function query(s, w, n, e) {
   way[highway~"^(${ROADS})$"](${bb});
   way[building](${bb});
   way[natural=water](${bb});
+  way[leisure~"^(park|garden|playground|pitch)$"](${bb});
+  way[landuse~"^(grass|recreation_ground|cemetery|village_green|forest|meadow)$"](${bb});
   way[waterway~"^(river|riverbank|canal)$"](${bb});
   node[highway~"^(street_lamp|traffic_signals)$"](${bb});
   node[power~"^(pole|tower)$"](${bb});
@@ -24,7 +26,7 @@ function query(s, w, n, e) {
   node[amenity][name](${bb});
 );
 out geom;
-relation[natural=water](${bb});
+(relation[natural=water](${bb}); relation[leisure=park](${bb}););
 out geom;`;
 }
 

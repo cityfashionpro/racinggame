@@ -24,9 +24,9 @@ const PARAMS = new URLSearchParams(location.search);
 
 // ---------- quality presets ----------
 const PRESETS = {
-  low: { pr: 1.0, shadows: false, shadowSize: 0, fogFar: 380, buildingRadius: 90, traffic: 14, aniso: 1, aa: false },
-  medium: { pr: 1.5, shadows: true, shadowSize: 1024, fogFar: 600, buildingRadius: 140, traffic: 22, aniso: 4, aa: true },
-  high: { pr: 2.0, shadows: true, shadowSize: 2048, fogFar: 850, buildingRadius: 200, traffic: 30, aniso: 8, aa: true },
+  low: { pr: 1.0, shadows: false, shadowSize: 0, fogFar: 380, buildingRadius: 90, detail: 170, traffic: 14, aniso: 1, aa: false },
+  medium: { pr: 1.5, shadows: true, shadowSize: 1024, fogFar: 600, buildingRadius: 140, detail: 270, traffic: 22, aniso: 4, aa: true },
+  high: { pr: 2.0, shadows: true, shadowSize: 2048, fogFar: 850, buildingRadius: 200, detail: 400, traffic: 30, aniso: 8, aa: true },
 };
 const savedQ = localStorage.getItem('rg-quality') || 'auto';
 const qName = savedQ === 'auto' ? (isTouch || Math.min(screen.width, screen.height) < 700 ? 'low' : 'medium') : savedQ;
@@ -161,6 +161,10 @@ const PLACES = [
   { name: 'লালবাগ কেল্লা', lat: 23.7190, lon: 90.3881 },
   { name: 'চকবাজার', lat: 23.7175, lon: 90.3965 },
   { name: 'গুলিস্তান', lat: 23.7246, lon: 90.4118 },
+  { name: 'মতিঝিল (শাপলা চত্বর)', lat: 23.7262, lon: 90.4205 },
+  { name: 'শাহবাগ', lat: 23.7383, lon: 90.3958 },
+  { name: 'নিউ মার্কেট', lat: 23.7334, lon: 90.3846 },
+  { name: 'ধানমন্ডি লেক', lat: 23.7445, lon: 90.3740 },
 ];
 const sel = $('placeSel');
 PLACES.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; sel.appendChild(o); });
@@ -443,7 +447,7 @@ function autopilot() {
   return { steer: Math.max(-1, Math.min(1, d * 2.5)), throttle: car.kmh < 40 ? 1 : 0, brake: 0, handbrake: false, touch: false };
 }
 
-window.rgDebug = { city, car, traffic, people, scene, camera, goTo, PLACES, planRoute, start, applyVehicle, get navPath() { return navPath; }, get pending() { return pending; } };
+window.rgDebug = { renderer, city, car, traffic, people, scene, camera, goTo, PLACES, planRoute, start, applyVehicle, get navPath() { return navPath; }, get pending() { return pending; } };
 
 // ---------- boot ----------
 async function boot() {

@@ -13,8 +13,21 @@ import { ATLAS, TILE as KTILE, kitMaterial } from './roadkit.js';
 const RANK = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 3, residential: 3, road: 3, living_street: 2, service: 1, track: 0 };
 export const rankOf = (t) => RANK[(t.highway || '').replace('_link', '')] ?? 2;
 const isBridge = (t) => t.bridge && t.bridge !== 'no';
-const WALK_W = 2.4, WALK_H = 0.16, ROAD_Y = 0.02, RAMP = 70, SUB = 4;
+const WALK_W = 2.4, WALK_H = 0.16, ROAD_Y = 0.02, RAMP = 70, SUB = 6;
 const WHITE = new THREE.Color(1, 1, 1);
+const FAR_ROOF = new THREE.Color(0x77736b);
+// landmarks drawn by hand where the map has only a roundabout or a point
+const LANDMARKS = [{ kind: 'shapla', name: 'শাপলা চত্বর', lat: 23.7265, lon: 90.42167 }];
+// storeys for a building with no levels tag, by what kind of building it is
+function defaultFloors(type, id) {
+  const r = hash(id, 1);
+  if (type === 'house' || type === 'detached' || type === 'hut' || type === 'shed' || type === 'garage') return 1 + Math.floor(r * 3);
+  if (type === 'apartments' || type === 'residential' || type === 'dormitory') return 5 + Math.floor(r * 6);
+  if (type === 'commercial' || type === 'office' || type === 'retail' || type === 'hotel' || type === 'bank') return 6 + Math.floor(r * 10);
+  if (type === 'school' || type === 'university' || type === 'college' || type === 'hospital' || type === 'government' || type === 'public') return 3 + Math.floor(r * 4);
+  if (type === 'mosque' || type === 'temple' || type === 'church') return 2 + Math.floor(r * 2);
+  return 2 + Math.floor(r * 5);
+}
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // a segment grid that can hold long segments (inserted into every cell they cross)
@@ -46,6 +59,9 @@ export class CityWorld {
     this.waterIds = new Set();
     this.waterGroup = new THREE.Group();
     scene.add(this.waterGroup);
+    this.green = [];
+    this.greenIds = new Set();
+    this.landmarksDone = new Set();
     this.buildQueue = [];
     this.building = false;
     this.loading = 0;
@@ -66,6 +82,11 @@ export class CityWorld {
       concrete: new THREE.MeshLambertMaterial({ map: tex.pier || null, color: 0xb9b3a8, side }),
       rail: new THREE.MeshLambertMaterial({ color: 0x55585a }),
       // river water: grey-green Buriganga with a sky sheen
+      grass: new THREE.MeshLambertMaterial({ map: tex.ground, color: 0x7f9a55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side }),
+      far: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      marble: new THREE.MeshLambertMaterial({ color: 0xf2efe8 }),
+      petal: new THREE.MeshLambertMaterial({ color: 0xf6eef0 }),
+      bloom: new THREE.MeshLambertMaterial({ color: 0xe8c24a }),
       water: new THREE.MeshPhongMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6, map: tex.water, color: 0x9fb0ad, specular: 0xc9d2d0, shininess: 70, side }),
     };
     this.boats = [];
@@ -126,10 +147,16 @@ export class CityWorld {
       if (t.state !== 'loading' && this.distToTile(key, x, z) > r + 900) this.unload(key);
     }
     // draw distance per building block
-    const far = this.Q.fogFar + 60;
+    const far = this.Q.fogFar + 60, detail = this.Q.detail || 260;
     for (const t of this.tiles.values()) {
       if (!t.cells) continue;
-      for (const c of t.cells) c.group.visible = Math.hypot(c.cx - camX, c.cz - camZ) < far + c.r;
+      // near blocks in full detail, farther ones as plain boxes
+      for (const c of t.cells) {
+        const d = Math.hypot(c.cx - camX, c.cz - camZ), inView = d < far + c.r, near = d < detail + c.r * 0.6;
+        c.group.visible = inView && near;
+        if (c.farMesh) c.farMesh.visible = inView && !near;
+      }
+      if (t.props) t.props.visible = this.distToTile(t.key, camX, camZ) < detail;
     }
   }
 
@@ -143,6 +170,7 @@ export class CityWorld {
       t.data = data; t.state = 'data';
       this.rebuildNetwork();
       this.addWater(data);
+      this.addGreen(data);
       this.buildQueue.push(key);
       this.pump();
     } catch (err) {
@@ -157,6 +185,7 @@ export class CityWorld {
     const t = this.tiles.get(key);
     if (!t) return;
     if (t.group) this.dispose(t.group);
+    for (const name of t.landmarks || []) this.landmarksDone.delete(name);
     this.tiles.delete(key);
     this.rebuildNetwork();
     this.rebuildWalls();
@@ -295,7 +324,7 @@ export class CityWorld {
   addWater(data) {
     const polys = [];
     for (const r of data.rels) {
-      if (this.waterIds.has('r' + r.id)) continue;
+      if (r.tags.natural !== 'water' || this.waterIds.has('r' + r.id)) continue;
       this.waterIds.add('r' + r.id);
       for (const ring of r.outer) polys.push({ outer: ring, inner: r.inner });
     }
@@ -377,6 +406,96 @@ export class CityWorld {
     if (this.boatMesh) this.waterGroup.add(this.boatMesh);
   }
 
+  // parks, lawns, playing fields and graveyards: green ground, trees later
+  addGreen(data) {
+    const polys = [];
+    for (const r of data.rels) {
+      if (r.tags.leisure !== 'park' || this.greenIds.has('r' + r.id)) continue;
+      this.greenIds.add('r' + r.id);
+      for (const ring of r.outer) polys.push({ outer: ring, inner: r.inner, kind: 'park' });
+    }
+    for (const w of data.ways) {
+      const t = w.tags;
+      if (!(t.leisure || t.landuse) || t.building || t.highway) continue;
+      if (w.nodes[0] !== w.nodes[w.nodes.length - 1] || this.greenIds.has('w' + w.id)) continue;
+      this.greenIds.add('w' + w.id);
+      const kind = t.leisure === 'pitch' || t.leisure === 'playground' ? 'field' : t.landuse === 'cemetery' ? 'cemetery' : 'park';
+      polys.push({ outer: w.geom, inner: [], kind });
+    }
+    for (const p of polys) {
+      const pts = p.outer.slice(0, -1).map(([la, lo]) => project(la, lo));
+      if (pts.length < 3) continue;
+      const holes = p.inner.map((h) => h.slice(0, -1).map(([la, lo]) => project(la, lo))).filter((h) => h.length >= 3);
+      const m = this.polyMesh(pts, holes, 0.0, this.mats.grass, 12);
+      if (!m) continue;
+      this.waterGroup.add(m);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+      this.green.push({ pts, holes, kind: p.kind, x0, x1, z0, z1 });
+    }
+  }
+
+  polyMesh(pts, holes, y, mat, uvScale) {
+    try {
+      const shape = new THREE.Shape(pts.map((q) => new THREE.Vector2(q.x, -q.z)));
+      for (const h of holes) shape.holes.push(new THREE.Path(h.map((q) => new THREE.Vector2(q.x, -q.z))));
+      const g = new THREE.ShapeGeometry(shape);
+      g.rotateX(-Math.PI / 2);
+      const P = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / uvScale, P.getZ(i) / uvScale);
+      const m = new THREE.Mesh(g, mat);
+      m.position.y = y;
+      return m;
+    } catch (e) { console.warn('polygon', e); return null; }
+  }
+
+  // a cheap stand-in for one building, for blocks far from the camera:
+  // one colour per wall shading down to the street, and the roof
+  farBox(pts, height, col, b) {
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) { const a = pts[i], c = pts[(i + 1) % pts.length]; area += a.x * -c.z - c.x * -a.z; }
+    if (area < 0) pts = pts.slice().reverse();
+    const top = col.clone().multiplyScalar(0.9), low = col.clone().multiplyScalar(0.45);
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], c = pts[(i + 1) % pts.length];
+      b.quad(b.v(a.x, 0, a.z, 0, 0, low), b.v(c.x, 0, c.z, 0, 0, low), b.v(c.x, height, c.z, 0, 0, top), b.v(a.x, height, a.z, 0, 0, top));
+    }
+    const tris = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p.x, p.z)), []);
+    const base = pts.map((p) => b.v(p.x, height, p.z, 0, 0, FAR_ROOF));
+    for (const [a, c, d] of tris) b.tri(base[a], base[c], base[d]);
+  }
+
+  // the Shapla (water lily) sculpture in its round fountain, Motijheel
+  shapla(group, x, z, r) {
+    const R = Math.max(5, Math.min(r, 14));
+    const add = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x + px, py, z + pz); m.castShadow = this.Q.shadows; group.add(m); return m; };
+    add(new THREE.CylinderGeometry(R, R + 0.3, 0.7, 40), this.mats.marble, 0, 0.35, 0);
+    const pool = add(new THREE.CylinderGeometry(R - 0.5, R - 0.5, 0.05, 40), this.mats.water, 0, 0.62, 0);
+    pool.castShadow = false;
+    add(new THREE.CylinderGeometry(1.8, 2.3, 2.4, 24), this.mats.marble, 0, 1.6, 0);
+    add(new THREE.CylinderGeometry(0.6, 0.9, 5.5, 16), this.mats.marble, 0, 5.4, 0);
+    const petal = new THREE.SphereGeometry(1, 14, 8);
+    petal.scale(1.05, 0.28, 3.2); petal.translate(0, 0, 3.0);
+    const flowerY = 8.4;
+    for (const [n, tilt, scale, off] of [[12, 0.38, 1.0, 0], [10, 0.85, 0.82, 0.3], [8, 1.2, 0.6, 0.1]]) {
+      for (let i = 0; i < n; i++) {
+        const m = add(petal, this.mats.petal, 0, flowerY, 0);
+        m.rotation.set(0, (i / n) * Math.PI * 2 + off, 0, 'YXZ');
+        m.rotation.x = -tilt;
+        m.scale.setScalar(scale);
+      }
+    }
+    add(new THREE.SphereGeometry(1.1, 16, 10), this.mats.bloom, 0, flowerY + 0.6, 0);
+  }
+
+  inGreen(x, z) {
+    for (const w of this.green) {
+      if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) continue;
+      if (pointInPoly(x, z, w.pts) && !w.holes.some((h) => pointInPoly(x, z, h))) return true;
+    }
+    return false;
+  }
+
   inWater(x, z) {
     for (const w of this.water) {
       if (x < w.x0 || x > w.x1 || z < w.z0 || z > w.z1) continue;
@@ -454,7 +573,7 @@ export class CityWorld {
     const cells = [];
     for (let i = 0; i < SUB * SUB; i++) {
       const cx = R.x0 + (i % SUB + 0.5) * cellW, cz = R.z0 + (Math.floor(i / SUB) + 0.5) * cellH;
-      cells.push({ cx, cz, r: Math.hypot(cellW, cellH) / 2, group: new THREE.Group(), upper: this.helper.mats.uppers.map(() => new Batch()), lower: new Batch(), roof: new Batch(), tanks: [] });
+      cells.push({ cx, cz, r: Math.hypot(cellW, cellH) / 2, group: new THREE.Group(), upper: this.helper.mats.uppers.map(() => new Batch()), lower: new Batch(), roof: new Batch(), far: new Batch(), tanks: [] });
     }
     const cellOf = (x, z) => cells[Math.max(0, Math.min(SUB - 1, Math.floor((z - R.z0) / cellH))) * SUB + Math.max(0, Math.min(SUB - 1, Math.floor((x - R.x0) / cellW)))];
     let clock = performance.now();
@@ -491,12 +610,14 @@ export class CityWorld {
       const tg = w.tags;
       let levels = parseInt(tg['building:levels'], 10);
       let height = parseFloat(tg.height);
-      if (!(height > 0)) height = levels > 0 ? levels * 3.1 : (2 + Math.floor(hash(w.id, 1) * 5)) * 3.1 + 0.4;
+      if (!(height > 0)) height = (levels > 0 ? levels : defaultFloors(tg.building, w.id)) * 3.1 + 0.4;
       if (tg.building === 'roof' || tg.building === 'shed' || tg.building === 'kiosk') height = Math.min(height, 3.2);
       height = Math.min(height, 120);
       const c = cellOf(cx, cz);
       const look = Math.floor(hash(w.id, 8) * c.upper.length);
-      this.helper.extrude(pts, height, facadeColor(w.id, look), c.upper[look], c.lower, c.roof, hash(w.id, 4));
+      const col = facadeColor(w.id, look);
+      this.helper.extrude(pts, height, col, c.upper[look], c.lower, c.roof, hash(w.id, 4));
+      this.farBox(pts, height, col, c.far);
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length];
         walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z });
@@ -506,6 +627,74 @@ export class CityWorld {
       if (signs.length < 300) this.signFor(pts, signs, w.id);
       if (height > 6 && hash(w.id, 5) < 0.5) c.tanks.push({ x: cx + (hash(w.id, 6) - 0.5) * 3, z: cz + (hash(w.id, 7) - 0.5) * 3, y: height });
       if (++k % 60 === 0) await breathe();
+    }
+
+    // --- roundabout islands (raised, kerbed, grassed) and landmarks on them
+    const islands = [];
+    for (const w of t.data.ways) {
+      if (w.tags.junction !== 'roundabout' || w.nodes[0] !== w.nodes[w.nodes.length - 1] || w.geom.length < 5) continue;
+      const ring = w.geom.slice(0, -1).map(([la, lo]) => project(la, lo));
+      let cx = 0, cz = 0;
+      for (const p of ring) { cx += p.x; cz += p.z; }
+      cx /= ring.length; cz /= ring.length;
+      if (!inTile(cx, cz)) continue;
+      const hw = defaultWidth(w.tags) / 2 + 0.6;
+      const pts = [];
+      let rMin = Infinity;
+      for (const p of ring) {
+        const d = Math.hypot(p.x - cx, p.z - cz);
+        if (d <= hw + 1.5) continue;
+        const k = (d - hw) / d;
+        pts.push({ x: cx + (p.x - cx) * k, z: cz + (p.z - cz) * k });
+        rMin = Math.min(rMin, d - hw);
+      }
+      if (pts.length < 5) continue;
+      const top = this.polyMesh(pts, [], 0.2, this.mats.grass, 8);
+      if (top) group.add(top);
+      const kerb = new Batch();
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const q = [kerb.v(a.x, 0, a.z, ATLAS.kerb[0], 0, WHITE), kerb.v(b.x, 0, b.z, ATLAS.kerb[0], 1, WHITE), kerb.v(b.x, 0.2, b.z, ATLAS.kerb[1], 1, WHITE), kerb.v(a.x, 0.2, a.z, ATLAS.kerb[1], 0, WHITE)];
+        kerb.quad(q[0], q[1], q[2], q[3]); kerb.quad(q[0], q[3], q[2], q[1]);
+        walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z });
+      }
+      const km = kerb.mesh(this.mats.kerb);
+      if (km) group.add(km);
+      islands.push({ x: cx, z: cz, r: rMin });
+      for (let gx = cx - rMin; gx <= cx + rMin; gx += 5) for (let gz = cz - rMin; gz <= cz + rMin; gz += 5) if (pointInPoly(gx, gz, pts)) occ.add(gx, gz, { x: gx, z: gz });
+    }
+    for (const L of LANDMARKS) {
+      if (this.landmarksDone.has(L.name)) continue;
+      const p = project(L.lat, L.lon);
+      if (!inTile(p.x, p.z)) continue;
+      let best = null;
+      for (const i of islands) { const d = Math.hypot(i.x - p.x, i.z - p.z); if (d < 150 && (!best || d < best.d)) best = { ...i, d }; }
+      const at = best || { x: p.x, z: p.z, r: 9 };
+      if (!best) { const q = this.support(at.x, at.z, 0.5, 0.5); if (q && q.surface === 'road') continue; }
+      if (L.kind === 'shapla') this.shapla(group, at.x, at.z, at.r - 0.6);
+      const rr = Math.max(5, Math.min(at.r - 0.6, 14));
+      for (let i = 0; i < 16; i++) { const a0 = (i / 16) * Math.PI * 2, a1 = ((i + 1) / 16) * Math.PI * 2; walls.push({ ax: at.x + Math.cos(a0) * rr, az: at.z + Math.sin(a0) * rr, bx: at.x + Math.cos(a1) * rr, bz: at.z + Math.sin(a1) * rr }); }
+      this.landmarksDone.add(L.name);
+      t.landmarks = (t.landmarks || []).concat(L.name);
+    }
+
+    // --- trees in parks and graveyards, none on paths or pitches
+    const parkTrees = [];
+    for (const gp of this.green) {
+      if (gp.kind === 'field' || gp.x1 < R.x0 || gp.x0 > R.x1 || gp.z1 < R.z0 || gp.z0 > R.z1) continue;
+      const step = gp.kind === 'cemetery' ? 14 : 10;
+      for (let x = Math.max(gp.x0, R.x0) + step / 2; x < Math.min(gp.x1, R.x1); x += step) {
+        for (let z = Math.max(gp.z0, R.z0) + step / 2; z < Math.min(gp.z1, R.z1); z += step) {
+          if (parkTrees.length > 900) break;
+          const jx = x + (hash(Math.round(x), Math.round(z)) - 0.5) * step * 0.8, jz = z + (hash(Math.round(z), Math.round(x)) - 0.5) * step * 0.8;
+          if (hash(Math.round(jx * 3), Math.round(jz * 3)) < 0.35) continue; // clearings
+          if (!pointInPoly(jx, jz, gp.pts) || gp.holes.some((h) => pointInPoly(jx, jz, h))) continue;
+          if (this.inWater(jx, jz) || !occFree(occ, jx, jz, 3)) continue;
+          const nr = this.nearestRoad(jx, jz, 14, 0);
+          if (nr && nr.d < nr.seg.hw + 2.5) continue;
+          parkTrees.push({ x: jx, z: jz, s: 0.8 + hash(Math.round(jx), 7) * 0.7, yaw: hash(Math.round(jz), 3) * 6.28 });
+        }
+      }
     }
 
     // --- street life along the roads: filler houses where the map has none,
@@ -573,13 +762,15 @@ export class CityWorld {
             const corners = [[-width / 2, setback], [width / 2, setback], [width / 2, setback + depth], [-width / 2, setback + depth]]
               .map(([a, b]) => ({ x: sx + dx * a + lx * side * b, z: sz + dz * a + lz * side * b }));
             if (corners.some((p) => { const q = this.support(p.x, p.z, 0.5, 0.5); return (q && q.surface === 'road') || this.inWater(p.x, p.z); })) continue;
-            if (this.inWater(cx, cz)) continue;
+            if (this.inWater(cx, cz) || this.inGreen(cx, cz)) continue;
             const id = Math.floor(Math.abs(cx * 13.7 + cz * 7.3));
             const floors = rank >= 5 ? 3 + Math.floor(hash(id, 1) * 5) : 2 + Math.floor(hash(id, 1) * 4);
             const height = floors * 3.1 + 0.4;
             const c = cellOf(cx, cz);
             const look = Math.floor(hash(id, 8) * c.upper.length);
-            this.helper.extrude(corners, height, facadeColor(id, look), c.upper[look], c.lower, c.roof, hash(id, 4));
+            const col = facadeColor(id, look);
+            this.helper.extrude(corners, height, col, c.upper[look], c.lower, c.roof, hash(id, 4));
+            this.farBox(corners, height, col, c.far);
             for (let q = 0; q < 4; q++) { const a = corners[q], b = corners[(q + 1) % 4]; walls.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z }); occ.add(a.x, a.z, { x: a.x, z: a.z }); }
             occ.add(cx, cz, { x: cx, z: cz });
             if (signs.length < 400) this.signFor(corners, signs, id);
@@ -610,16 +801,23 @@ export class CityWorld {
     for (const c of cells) {
       H.flushBuildings(c.group, c.upper, c.lower, c.roof, [], c.tanks);
       if (c.group.children.length) group.add(c.group);
+      c.farMesh = c.far.mesh(this.mats.far);
+      if (c.farMesh) { c.farMesh.material = this.mats.far; c.farMesh.visible = false; group.add(c.farMesh); }
+      c.far = null; c.upper = c.lower = c.roof = null;
     }
     t.cells = cells.filter((c) => c.group.children.length);
-    if (signs.length) { H.shopNames = names; group.add(H.signMesh(signs)); H.shopNames = []; }
-    H.instance(group, H.protos.pole, H.mats.pole, props.poles);
-    H.instance(group, H.protos.lamp, H.mats.lamp, props.lamps);
-    H.instance(group, H.protos.signal, H.mats.signal, props.signals);
-    H.trees(group, props.trees);
-    for (const kind of ['rickshaw', 'cart', 'stall', 'pile', 'rubbish']) H.instance(group, H.protos[kind], H.mats.clutter, props[kind]);
-    if (wires.length) group.add(H.wireMesh(wires));
-    if (props.banners.length) H.bannerMeshes(group, props.banners);
+    // street furniture is only drawn near the camera
+    const propsGroup = new THREE.Group();
+    group.add(propsGroup);
+    t.props = propsGroup;
+    if (signs.length) { H.shopNames = names; propsGroup.add(H.signMesh(signs)); H.shopNames = []; }
+    H.instance(propsGroup, H.protos.pole, H.mats.pole, props.poles);
+    H.instance(propsGroup, H.protos.lamp, H.mats.lamp, props.lamps);
+    H.instance(propsGroup, H.protos.signal, H.mats.signal, props.signals);
+    H.trees(group, props.trees.concat(parkTrees));
+    for (const kind of ['rickshaw', 'cart', 'stall', 'pile', 'rubbish']) H.instance(propsGroup, H.protos[kind], H.mats.clutter, props[kind]);
+    if (wires.length) propsGroup.add(H.wireMesh(wires));
+    if (props.banners.length) H.bannerMeshes(propsGroup, props.banners);
     if (t.group) this.dispose(t.group);
     t.group = group; t.walls = walls; t.state = 'built'; t.roadVersion = this.version;
     this.scene.add(group);
