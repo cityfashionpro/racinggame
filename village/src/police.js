@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { poseHuman } from './human.js?v=25';
-import { makeVillager, outfit } from './villager.js?v=25';
+import { poseHuman } from './human.js?v=26';
+import { makeVillager, outfit } from './villager.js?v=26';
 
 const COOL = 20; // seconds out of sight of the police to lose one star
 const WB = 2.89; // the car's wheelbase

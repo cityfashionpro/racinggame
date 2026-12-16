@@ -1,6 +1,6 @@
 // গ্রামবাসীদের 3D শরীর, পোশাক, হাঁটা আর কাজের নড়াচড়া, নামের ট্যাগ আর কথার বুদবুদ।
 import * as THREE from 'three';
-import { makeVillager, outfit } from './villager.js?v=25';
+import { makeVillager, outfit } from './villager.js?v=26';
 
 const SKIN = ['#8d5a3b', '#9c6644', '#7a4b30', '#a8734f', '#86563a'];
 const matCache = new Map();

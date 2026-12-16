@@ -6,7 +6,7 @@
 // data (2021) processed by ESA WorldCover consortium), CC BY 4.0.
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=25';
+import { Field } from './nav.js?v=26';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -169,7 +169,7 @@ async function loadLite() {
 const CC = 10, NCV = (2 * HALF) / CC;
 async function loadCover() {
   try {
-    const r = await fetch(new URL('../data/cover.png?v=25', import.meta.url)); if (!r.ok) return null;
+    const r = await fetch(new URL('../data/cover.png?v=26', import.meta.url)); if (!r.ok) return null;
     const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = NCV; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
     const d = g.getImageData(0, 0, NCV, NCV).data, out = new Uint8Array(NCV * NCV);
