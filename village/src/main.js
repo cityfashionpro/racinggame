@@ -1,14 +1,15 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=23';
-import { Stage } from './stage.js?v=23';
-import { fitLayout, fitReal } from './layout.js?v=23';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=23';
-import { Trees } from './trees.js?v=23';
-import { buildAirport } from './airport.js?v=23';
-import { People, makeBody } from './people.js?v=23';
-import { loadHuman, poseHuman } from './human.js?v=23';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=23';
+import { Sim, clockText, toBn, gen } from './sim.js?v=24';
+import { Stage } from './stage.js?v=24';
+import { fitLayout, fitReal } from './layout.js?v=24';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=24';
+import { Trees } from './trees.js?v=24';
+import { buildAirport } from './airport.js?v=24';
+import { People, makeBody } from './people.js?v=24';
+import { loadHuman, poseHuman } from './human.js?v=24';
+import { loadVillagerKit } from './villager.js?v=24';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=24';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -125,7 +126,7 @@ if (stage.field && stage.meta && stage.meta.props) {
 }
 stage.addLabels && stage.addLabels(fit);
 // the 3D models' licences ask for credit: show it on the start card and the map
-const allCredits = [...((stage.meta && stage.meta.credits) || []), ...(((stage.meta && stage.meta.props) || []).map((p) => p.credit).filter(Boolean)), ...(stage.meta && stage.meta.player && stage.meta.player.credit ? [stage.meta.player.credit] : [])];
+const allCredits = [...((stage.meta && stage.meta.credits) || []), ...(((stage.meta && stage.meta.props) || []).map((p) => p.credit).filter(Boolean)), ...(stage.meta && stage.meta.player && stage.meta.player.credit ? [stage.meta.player.credit] : []), ...(stage.meta && stage.meta.villager && stage.meta.villager.credit ? [stage.meta.villager.credit] : [])];
 if (allCredits.length) {
   const link = (t) => esc(t).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const html = '3D মডেল: ' + allCredits.map((c) => `"${link(c.title || '')}"${c.author ? ' by ' + link(c.author) : ''}${c.source ? ' (' + link(c.source) + ')' : ''}${c.license ? ', ' + link(c.license) : ''}`).join('; ');
@@ -149,6 +150,8 @@ const B = world ? world.bounds : stage.field ? { x0: stage.field.minX, z0: stage
 // square box around the whole world, for the maps (the world can be long and thin)
 const SB = (() => { const L = Math.max(B.x1 - B.x0, B.z1 - B.z0); return { x0: (B.x0 + B.x1) / 2 - L / 2, z0: (B.z0 + B.z1) / 2 - L / 2, L }; })();
 const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120, waterY: (x, z) => stage.waterY(x, z) });
+// real bodies for the villagers (one model, many outfits); the simple bodies stand in until it loads
+if (params.get('simple') == null) loadVillagerKit(base).then((kit) => { people.useKit(kit, quality.low ? 14 : 22); window.__villagers = 'real'; }).catch((e) => console.error('villager model', e));
 
 // jump the clock for testing or for a chosen start time (?t=17.5)
 if (params.get('t')) {

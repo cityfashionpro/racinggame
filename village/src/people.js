@@ -1,5 +1,6 @@
 // গ্রামবাসীদের 3D শরীর, পোশাক, হাঁটা আর কাজের নড়াচড়া, নামের ট্যাগ আর কথার বুদবুদ।
 import * as THREE from 'three';
+import { makeVillager, outfit } from './villager.js?v=24';
 
 const SKIN = ['#8d5a3b', '#9c6644', '#7a4b30', '#a8734f', '#86563a'];
 const matCache = new Map();
@@ -242,6 +243,7 @@ export class People {
       if (v.boating) { p.props.pole.visible = true; aR.rotation.x = -1.3 + Math.sin(p.ph * 0.9) * 0.5; aL.rotation.x = -1.6 + Math.sin(p.ph * 0.9) * 0.5; }
       // labels and speech; only nearby people cast shadows (cheaper on phones)
       const d = camPos.distanceTo(p.root.position);
+      if (p.vill) { driveVillager(p, moving, s, c2, anim === 'play' ? 0.85 : 0.5); p.vill.setLod(d > this.lodDist); }
       const sh = d < 40;
       if (sh !== p.shadow) { p.shadow = sh; p.root.traverse((o) => { if (o.isMesh) o.castShadow = sh; }); }
       const sel = v.id === selectedId;
@@ -254,6 +256,23 @@ export class People {
       if (sel) { this.ring.visible = true; this.ring.position.set(v.x, p.y + 0.04, v.z); this.ring.scale.setScalar(1 + Math.sin(performance.now() / 300) * 0.08); }
     }
     if (!selectedId || this.sim.byId[selectedId]?.hidden) this.ring.visible = false;
+  }
+
+  // swap each simple body for a real one made from the villager model; the simple body stays as an invisible puppet
+  useKit(kit, lodDist = 22) {
+    this.lodDist = lodDist;
+    for (const p of this.list) {
+      const vill = makeVillager(kit, outfit(p.v, SKIN[p.v.i % SKIN.length]));
+      const keep = new Set(); for (const k in p.props) p.props[k].traverse((o) => keep.add(o));
+      const drop = []; p.body.traverse((o) => { if (o.isMesh && !keep.has(o)) drop.push(o); });
+      for (const o of drop) o.parent.remove(o);
+      // props ride on the hands; a mount turns the hand back so the old prop offsets still fit
+      const mount = (bone, z) => { const g = new THREE.Group(); g.rotation.z = z; g.position.y = 0.06; bone.add(g); return g; };
+      const mR = mount(vill.bones.handR, vill.down), mL = mount(vill.bones.handL, -vill.down);
+      for (const k in p.props) (k === 'umbrella' ? mL : mR).add(p.props[k]);
+      p.body.add(vill.root); p.vill = vill;
+      vill.root.traverse((o) => { if (o.isMesh) o.castShadow = !!p.shadow; });
+    }
   }
 
   // screen-space pick: nearest villager head to (sx, sy)
@@ -271,3 +290,32 @@ export class People {
     return best;
   }
 }
+
+// copy the puppet's pose onto the real bones. The puppet's limbs hang straight down; the model's arms rest out to the side,
+// so the arms get turned down by the model's own angle. Knees and elbows bend from how far the limb swings forward.
+export function driveVillager(p, moving, s, c, amp) {
+  const B = p.vill.bones, D = p.vill.down, [lL, lR] = p.legs, [aL, aR] = p.arms;
+  p.vill.root.position.set(0, 0, 0);
+  B.hips.position.y = B.hips.userData.y0 * (p.hips.position.y / 0.82);
+  B.hips.rotation.copy(p.hips.rotation);
+  B.spine.rotation.set(0, 0, 0); B.chest.rotation.copy(p.chest.rotation); B.neck.rotation.copy(p.neck.rotation); B.head.rotation.set(0, 0, 0);
+  B.legL.rotation.copy(lL.rotation); B.legR.rotation.copy(lR.rotation);
+  if (moving) {
+    B.shinL.rotation.set(Math.max(0, -c) * amp * 1.5 + amp * 0.15, 0, 0); B.shinR.rotation.set(Math.max(0, c) * amp * 1.5 + amp * 0.15, 0, 0);
+    B.footL.rotation.set(-Math.max(0, -c) * amp * 0.5, 0, 0); B.footR.rotation.set(-Math.max(0, c) * amp * 0.5, 0, 0);
+  } else {
+    // bend the knee with the thigh, but never push the foot into the ground: sitting on the ground keeps the shins out in front
+    const h = B.hips.position.y, T = 0.37, S = 0.4;
+    const kn = (l) => { const a = Math.max(0, -l.rotation.x), k0 = Math.min(2.3, a * 1.1), knee = h - T * Math.cos(a);
+      if (knee - S * Math.cos(a - k0) >= 0.06) return k0;
+      return Math.max(-0.2, a - Math.acos(Math.max(-1, Math.min(1, (knee - 0.06) / S)))); };
+    B.shinL.rotation.set(kn(lL), 0, 0); B.shinR.rotation.set(kn(lR), 0, 0);
+    B.footL.rotation.set(-kn(lL) * 0.25, 0, 0); B.footR.rotation.set(-kn(lR) * 0.25, 0, 0);
+  }
+  B.armL.rotation.set(aL.rotation.x, aL.rotation.y, aL.rotation.z + D); B.armR.rotation.set(aR.rotation.x, aR.rotation.y, aR.rotation.z - D);
+  const eb = (a) => -0.15 - Math.max(0, -a.rotation.x) * 0.45;
+  // the umbrella hand keeps a straight arm so the canopy stays over the head
+  elbowBend(B.foreL, 1, p.props.umbrella.visible ? -0.1 : eb(aL), D); elbowBend(B.foreR, -1, eb(aR), D);
+}
+const _ax = new THREE.Vector3();
+function elbowBend(b, side, ang, down) { _ax.set(Math.cos(down), -side * Math.sin(down), 0); b.quaternion.setFromAxisAngle(_ax, ang); }

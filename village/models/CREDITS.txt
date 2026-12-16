@@ -58,4 +58,17 @@ Model License:
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Joe | Realistic Human 3D Model" (https://sketchfab.com/3d-models/joe-realistic-human-3d-model-2a108401fe5547409a3ad666b9b7d6b3) by Arjun P Krishna (https://sketchfab.com/arjunpkrishna) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-Changes: fewer triangles, smaller textures, the T-shirt coloured orange, and a simple skeleton added so the game can animate it.
+Changes: fewer triangles, smaller textures, and a simple skeleton added so the game can animate it.
+----- villager.glb, villager_lo.glb, villager.jpg -----
+Model Information:
+* title:	Rigged T-Pose Human Male w 50 Face Blendshapes
+* source:	https://sketchfab.com/3d-models/rigged-t-pose-human-male-w-50-face-blendshapes-cc7e4596bcd145208a6992c757854c07
+* author:	Mike Alger (https://sketchfab.com/mikealger)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Rigged T-Pose Human Male w 50 Face Blendshapes" (https://sketchfab.com/3d-models/rigged-t-pose-human-male-w-50-face-blendshapes-cc7e4596bcd145208a6992c757854c07) by Mike Alger (https://sketchfab.com/mikealger) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Changes: fewer triangles, a smaller texture, a simpler skeleton, the jacket and jeans lightened so the game can colour them, the hood and bracelet removed, and new clothes added (lungi, sari, panjabi, frock, gamchha, cap, beard, hair bun) so one model dresses many villagers.
