@@ -1,0 +1,394 @@
+// নীলপুর: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
+import * as THREE from 'three';
+import { Sim, clockText, toBn, gen } from './sim.js';
+import { World, groundY } from './world.js';
+import { People, makeBody } from './people.js';
+import { MAP, WATER_Y, riverX, RIVER_W, POND, NODES, EDGES, HOMES, PLACES, PLOTS, BRIDGES, DAY_NAMES, JOBS } from './data.js';
+
+const $ = (s) => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const small = Math.min(innerWidth, innerHeight) < 600;
+const quality = { low: isTouch || small, shadow: isTouch ? 1024 : 2048 };
+
+// ---------- renderer & scene ----------
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !quality.low, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality.low ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog('#cfe0ea', 60, 320);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.15, 1500);
+const sun = new THREE.DirectionalLight('#fff4e0', 2.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(quality.shadow, quality.shadow);
+const SC = quality.low ? 38 : 55;
+Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 300 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+scene.add(sun, sun.target);
+const hemi = new THREE.HemisphereLight('#cfe6ff', '#5b5235', 1.0);
+scene.add(hemi);
+
+const sim = new Sim(Number(params.get('seed') || 7));
+const world = new World(scene, quality);
+const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120 });
+
+// jump the clock for testing or for a chosen start time (?t=17.5)
+if (params.get('t')) {
+  const target = 6 * 60 + ((Number(params.get('t')) - 6 + 24) % 24) * 60 + (Number(params.get('day') || 1) - 1) * 1440;
+  while (sim.t < target) sim.update(0.5, 1);
+}
+
+// ---------- the visitor (player) ----------
+const playerBody = makeBody({ i: 3, age: 26, g: 'm', look: { shirt: '#f39c12', pants: '#24425f' } });
+scene.add(playerBody.root);
+const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.16), new THREE.MeshStandardMaterial({ color: '#7b3f1d', roughness: 0.9 }));
+bag.position.set(0, 0.25, -0.2); bag.castShadow = true; playerBody.chest.add(bag);
+const P = { x: -20, z: -10, y: 0, vx: 0, vz: 0, vy: 0, h: Math.PI * 0.75, ground: true, swim: false, ph: 0, run: false, r: 0.32 };
+{ const f = sim.homes.h4; P.x = 6; P.z = -4; }
+P.y = groundY(P.x, P.z);
+
+// ---------- input ----------
+const keys = new Set();
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys.add(e.code); if (e.code === 'Space') { wantJump = true; e.preventDefault(); } if (e.code === 'KeyF' && selected) toggleFollow(); if (e.code === 'KeyM') toggleMap(); if (e.code === 'KeyP') setSpeed(speed ? 0 : 1); });
+addEventListener('keyup', (e) => keys.delete(e.code));
+let wantJump = false;
+const joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 };
+const cam = { yaw: Math.PI * 0.75, pitch: 0.42, dist: 9, lastDrag: 0, tx: P.x, ty: P.y + 1.4, tz: P.z };
+if (params.get('cam')) { const [y, p, d] = params.get('cam').split(',').map(Number); cam.yaw = y; cam.pitch = p; cam.dist = d; }
+const pointers = new Map();
+let pinch0 = 0, dist0 = 0;
+const joyEl = $('#joy'), knob = $('#knob');
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  const left = e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.35;
+  if (e.pointerType === 'touch' && left && joy.id === null) {
+    joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0;
+    joyEl.style.left = e.clientX + 'px'; joyEl.style.top = e.clientY + 'px'; joyEl.classList.add('on'); knob.style.transform = 'translate(-50%,-50%)';
+    return;
+  }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); dist0 = cam.dist; }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId === joy.id) {
+    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), R = 56;
+    if (d > R) { dx *= R / d; dy *= R / d; }
+    joy.x = dx / R; joy.y = dy / R; knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    return;
+  }
+  const p = pointers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); cam.dist = THREE.MathUtils.clamp(dist0 * pinch0 / Math.max(10, d), 3, 60); return; }
+  cam.yaw -= dx * 0.006; cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * 0.005, -0.15, 1.45); cam.lastDrag = performance.now();
+});
+const endPtr = (e) => {
+  if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; joyEl.classList.remove('on'); return; }
+  const p = pointers.get(e.pointerId); pointers.delete(e.pointerId);
+  if (p && e.type === 'pointerup' && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 10 && performance.now() - p.t < 400) tap(e.clientX, e.clientY);
+};
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', (e) => { cam.dist = THREE.MathUtils.clamp(cam.dist * (1 + Math.sign(e.deltaY) * 0.12), 3, 60); e.preventDefault(); }, { passive: false });
+const jumpBtn = $('#jump'), runBtn = $('#run');
+jumpBtn.addEventListener('pointerdown', (e) => { wantJump = true; e.preventDefault(); });
+runBtn.addEventListener('pointerdown', (e) => { P.runToggle = !P.runToggle; runBtn.classList.toggle('on', P.runToggle); e.preventDefault(); });
+if (isTouch) document.body.classList.add('touch');
+
+function tap(x, y) {
+  const v = people.pick(x, y, camera, innerWidth, innerHeight);
+  if (v) select(v.id, true);
+}
+
+// ---------- physics for the visitor ----------
+const colliders = world.colliders;
+function collide(nx, nz, y) {
+  const r = P.r;
+  for (const c of colliders) {
+    if (c.type === 'circle') {
+      const dx = nx - c.x, dz = nz - c.z, d2 = dx * dx + dz * dz, R = c.r + r;
+      if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2); nx = c.x + dx / d * R; nz = c.z + dz / d * R; }
+    } else if (c.type === 'box') {
+      const cs = Math.cos(c.rot), sn = Math.sin(c.rot);
+      const dx = nx - c.x, dz = nz - c.z;
+      const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      const ex = c.hw + r, ez = c.hd + r;
+      if (Math.abs(lx) < ex && Math.abs(lz) < ez) {
+        const px = ex - Math.abs(lx), pz = ez - Math.abs(lz);
+        let ox = 0, oz = 0;
+        if (px < pz) ox = Math.sign(lx) * px; else oz = Math.sign(lz) * pz;
+        nx += ox * cs + oz * sn; nz += -ox * sn + oz * cs;
+      }
+    } else if (c.type === 'rail') {
+      if (nx > c.x0 && nx < c.x1 && y > c.y - 0.7 && Math.abs(nz - c.z) < c.hw + 0.6) {
+        const lim = c.hw - r;
+        if (nz > c.z + lim) nz = c.z + lim; else if (nz < c.z - lim) nz = c.z - lim;
+      }
+    }
+  }
+  // villagers are solid bodies too: they nudge you aside
+  for (const p of people.list) {
+    if (!p.root.visible || Math.abs(p.y - y) > 1.2) continue;
+    const dx = nx - p.v.x, dz = nz - p.v.z, d2 = dx * dx + dz * dz, R = r + 0.28 * p.sc;
+    if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2); nx = p.v.x + dx / d * R; nz = p.v.z + dz / d * R; }
+  }
+  const lim = MAP - 3;
+  return [THREE.MathUtils.clamp(nx, -lim, lim), THREE.MathUtils.clamp(nz, -lim, lim)];
+}
+
+function stepPlayer(dt) {
+  let ix = 0, iz = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+  if (joy.id !== null) { ix += joy.x; iz -= joy.y; }
+  const mag = Math.min(1, Math.hypot(ix, iz));
+  if (mag > 0.05 && following) stopFollow();
+  const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), rx = -fz, rz = fx;
+  let wx = (fx * iz + rx * ix), wz = (fz * iz + rz * ix); const wl = Math.hypot(wx, wz);
+  if (wl > 1e-3) { wx /= wl; wz /= wl; }
+  const running = keys.has('ShiftLeft') || keys.has('ShiftRight') || P.runToggle || (joy.id !== null && mag > 0.97);
+  const maxV = P.swim ? 1.9 : running ? 7.2 : 3.6;
+  const acc = P.swim ? 6 : P.ground ? 28 : 7;
+  const tvx = wx * maxV * mag, tvz = wz * maxV * mag;
+  // accelerate toward the wanted velocity; friction when there is no input
+  const k = Math.min(1, (mag > 0.05 ? acc : (P.ground ? 14 : 1.5)) * dt / Math.max(0.5, maxV) * 2.2);
+  P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
+  const floor = groundY(P.x, P.z);
+  const deep = floor < WATER_Y - 0.75;
+  const swimY = WATER_Y - 1.05;
+  if (wantJump && (P.ground || P.swim)) { P.vy = P.swim ? 4.2 : 6.8; P.ground = false; P.swim = false; }
+  wantJump = false;
+  P.vy -= 21 * dt;
+  if (deep && P.y < swimY + 0.15) { P.vy += (swimY - P.y) * 30 * dt; P.vy *= Math.pow(0.04, dt); P.swim = true; }
+  else P.swim = deep && P.y < swimY + 0.3;
+  P.y += P.vy * dt;
+  let [nx, nz] = collide(P.x + P.vx * dt, P.z + P.vz * dt, P.y);
+  // steep step check: cannot walk up more than a knee at once (river banks are climbable but slow)
+  const nf = groundY(nx, nz);
+  if (P.ground && nf - P.y > 0.55) { nx = P.x; nz = P.z; P.vx *= 0.3; P.vz *= 0.3; }
+  P.x = nx; P.z = nz;
+  const g = groundY(P.x, P.z);
+  if (P.y <= g) {
+    if (P.vy < -9) { addNews('আপনি ধপাস করে পড়লেন! একটু সাবধানে।'); }
+    P.y = g; P.vy = 0; P.ground = true;
+  } else if (P.ground && P.y - g < 0.35 && P.vy <= 0) { P.y = g; P.vy = 0; } // stick to gentle slopes and ramps
+  else P.ground = false;
+  const sp = Math.hypot(P.vx, P.vz);
+  if (sp > 0.2) { const th = Math.atan2(P.vx, P.vz); let dh = th - P.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); P.h += dh * Math.min(1, dt * 12); }
+  // soft camera: swing behind the visitor while walking and not dragging
+  if (sp > 1 && performance.now() - cam.lastDrag > 1800 && !following) { let dh = P.h - cam.yaw; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); cam.yaw += dh * dt * 0.6; }
+  animatePlayer(dt, sp);
+}
+
+function animatePlayer(dt, sp) {
+  const b = playerBody;
+  b.root.position.set(P.x, P.y, P.z); b.root.rotation.y = P.h;
+  P.ph += dt * (sp > 0.3 ? 2.2 + sp * 1.25 : 2);
+  const s = Math.sin(P.ph), amp = Math.min(1, sp / 3.6) * (sp > 5 ? 0.95 : 0.55);
+  const [lL, lR] = b.legs, [aL, aR] = b.arms;
+  lL.rotation.set(s * amp, 0, 0); lR.rotation.set(-s * amp, 0, 0);
+  aL.rotation.set(-s * amp * 0.8, 0, -0.08); aR.rotation.set(s * amp * 0.8, 0, 0.08);
+  b.hips.rotation.x = sp > 5 ? 0.18 : 0;
+  b.body.position.y = sp > 0.3 ? Math.abs(Math.cos(P.ph)) * 0.05 : 0;
+  if (!P.ground && !P.swim) { lL.rotation.x = -0.6; lR.rotation.x = 0.3; aL.rotation.set(-2.2, 0, -0.3); aR.rotation.set(-2.2, 0, 0.3); }
+  if (P.swim) { const w = Math.sin(P.ph * 1.3); aL.rotation.set(-2.6 + w, 0, -0.3); aR.rotation.set(-2.6 - w, 0, 0.3); b.hips.rotation.x = 0.9; lL.rotation.x = w * 0.4; lR.rotation.x = -w * 0.4; }
+}
+
+// ---------- selection, follow ----------
+let selected = null, following = false;
+function select(id, follow = false) {
+  selected = id; panelOpen = true; renderInfo(true); $('#info').classList.add('open');
+  if (follow) startFollow();
+}
+function startFollow() { if (!selected) return; following = true; renderInfo(true); }
+function stopFollow() { following = false; renderInfo(true); }
+function toggleFollow() { following ? stopFollow() : startFollow(); }
+function goNear() {
+  const v = sim.byId[selected]; if (!v) return;
+  let x = v.x, z = v.z;
+  if (v.hidden) { const f = sim.homes[v.home].f; if (v.act && v.act.place === 'mosque') { x = PLACES.mosque.x; z = PLACES.mosque.z + 6; } else { x = f.door[0]; z = f.door[1]; } }
+  else if (v.boating) { x = riverX(v.z) - RIVER_W / 2 - 3; }
+  else { x -= Math.sin(v.h) * 2.2; z -= Math.cos(v.h) * 2.2; }
+  const [cx, cz] = collide(x, z, groundY(x, z)); P.x = cx; P.z = cz; P.y = groundY(cx, cz) + 0.2; P.vx = P.vz = P.vy = 0;
+  following = false; cam.yaw = Math.atan2(v.x - P.x, v.z - P.z); renderInfo(true);
+}
+let panelOpen = false;
+$('#info .close').onclick = () => { $('#info').classList.remove('open'); panelOpen = false; selected = null; following = false; };
+
+// ---------- HUD ----------
+let speed = Number(params.get('speed') ?? 1);
+const SPEEDS = [0, 1, 4, 15, 60];
+function setSpeed(s) { speed = s; document.querySelectorAll('#speeds button').forEach((b) => b.classList.toggle('on', Number(b.dataset.s) === s)); }
+document.querySelectorAll('#speeds button').forEach((b) => (b.onclick = () => setSpeed(Number(b.dataset.s))));
+setSpeed(speed);
+
+const newsEl = $('#news');
+function addNews(text, who = null) {
+  const d = document.createElement('div'); d.className = 'n';
+  d.innerHTML = `<b>${clockText(sim.t)}</b> ${esc(text)}`;
+  if (who) { d.classList.add('who'); d.onclick = () => select(who, true); }
+  newsEl.prepend(d);
+  while (newsEl.children.length > (quality.low ? 3 : 5)) newsEl.lastChild.remove();
+  setTimeout(() => d.classList.add('old'), 14000);
+}
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+sim.listeners.push((t, who) => addNews(t, who));
+for (const n of sim.news.slice(-3)) addNews(n.text, n.who);
+
+const NEED_NAMES = [['food', 'পেট ভরা'], ['energy', 'শক্তি'], ['social', 'সঙ্গ'], ['fun', 'মন ভালো'], ['hygiene', 'পরিচ্ছন্ন']];
+let lastInfoKey = '';
+function renderInfo(force) {
+  const box = $('#info .body');
+  const v = sim.byId[selected]; if (!v) return;
+  const home = sim.homes[v.home];
+  const st = sim.status(v) + (v.sick ? ' (জ্বর)' : '');
+  const where = v.hidden ? (v.act?.place === 'mosque' ? 'মসজিদের ভেতরে' : 'ঘরের ভেতরে') : '';
+  const fam = Object.entries(v.relKind).map(([id, k]) => `${sim.byId[id].name} <i>(${k})</i>`).join(', ');
+  const friends = Object.entries(v.rel).filter(([id]) => !v.relKind[id]).sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .map(([id, n]) => `${sim.byId[id].name} <i>${relWord(n)}</i>`).join(', ');
+  const foes = Object.entries(v.rel).filter(([id, n]) => n < -5).map(([id]) => sim.byId[id].name).join(', ');
+  const key = selected + st + where + following + Math.round(Object.values(v.needs).reduce((a, b) => a + b, 0)) + v.diary.length + home.money + fam + friends;
+  if (!force && key === lastInfoKey) return; lastInfoKey = key;
+  const job = JOBS[v.job].title + (v.job === 'student' && v.helps ? ', বাবার সাথে মাঠেও যায়' : '');
+  box.innerHTML = `
+    <div class="who"><span class="nm">${esc(v.name)}</span> <span class="ag">${toBn(v.age)} বছর · ${job}</span></div>
+    <div class="st">${esc(st)}${where ? ` <span class="wh">· ${where}</span>` : ''}</div>
+    <div class="btns"><button id="bFollow" class="${following ? 'on' : ''}">${following ? 'অনুসরণ থামান' : 'অনুসরণ করুন'}</button><button id="bNear">কাছে যান</button></div>
+    <div class="needs">${NEED_NAMES.map(([k, n]) => `<div class="nd"><span>${n}</span><i><b style="width:${Math.round(v.needs[k])}%;background:${barCol(v.needs[k])}"></b></i></div>`).join('')}</div>
+    <div class="fam"><b>${esc(home.name)}</b>: চাল ${toBn(Math.round(home.rice))} কেজি · মাছ ${toBn(Math.round(home.fish))}টা · ${toBn(Math.round(home.money))} টাকা</div>
+    ${fam ? `<div class="rel"><b>পরিবার:</b> ${fam}</div>` : ''}
+    ${friends ? `<div class="rel"><b>কাছের মানুষ:</b> ${friends}</div>` : ''}
+    ${foes ? `<div class="rel bad"><b>মনোমালিন্য:</b> ${foes}</div>` : ''}
+    <div class="diary"><b>আজকের দিনলিপি</b>${v.diary.slice(-6).reverse().map((d) => `<div><span>${clockText(d.t)}</span> ${esc(d.text)}</div>`).join('')}</div>`;
+  $('#bFollow').onclick = toggleFollow; $('#bNear').onclick = goNear;
+}
+const relWord = (n) => (n > 85 ? '(খুব আপন)' : n > 50 ? '(বন্ধু)' : n > 25 ? '(পরিচিত)' : '');
+const barCol = (n) => (n > 55 ? '#5cb85c' : n > 28 ? '#f0ad4e' : '#d9534f');
+
+// villager list
+function renderList() {
+  const el = $('#list .grid');
+  el.innerHTML = sim.v.map((v) => `<button data-id="${v.id}"><b>${esc(v.name)}</b><span>${esc(sim.status(v))}</span></button>`).join('');
+  el.querySelectorAll('button').forEach((b) => (b.onclick = () => { $('#list').classList.remove('open'); select(b.dataset.id, true); }));
+}
+$('#bList').onclick = () => { renderList(); $('#list').classList.toggle('open'); $('#map').classList.remove('open'); };
+$('#list .close').onclick = () => $('#list').classList.remove('open');
+$('#bMap').onclick = () => toggleMap();
+$('#map .close').onclick = () => $('#map').classList.remove('open');
+function toggleMap() { $('#map').classList.toggle('open'); $('#list').classList.remove('open'); }
+$('#bHelp').onclick = () => $('#start').classList.remove('gone');
+
+// ---------- maps ----------
+function drawBase(ctx, S, labels) {
+  const k = S / (MAP * 2), X = (x) => (x + MAP) * k, Z = (z) => (z + MAP) * k;
+  ctx.fillStyle = '#7fae5a'; ctx.fillRect(0, 0, S, S);
+  for (const p of PLOTS) { ctx.fillStyle = '#d6b44e'; ctx.fillRect(X(p.x - p.w / 2), Z(p.z - p.d / 2), p.w * k, p.d * k); }
+  ctx.fillStyle = '#9bc172'; ctx.fillRect(X(PLACES.field.x - 17), Z(PLACES.field.z - 11), 34 * k, 22 * k);
+  ctx.strokeStyle = '#c9a874'; ctx.lineWidth = Math.max(1.5, 3 * k); ctx.lineCap = 'round';
+  for (const [a, b] of EDGES) { const A = NODES[a], B = NODES[b]; ctx.beginPath(); ctx.moveTo(X(A[0]), Z(A[1])); ctx.lineTo(X(B[0]), Z(B[1])); ctx.stroke(); }
+  ctx.strokeStyle = '#3f7fb0'; ctx.lineWidth = RIVER_W * k; ctx.beginPath();
+  for (let z = -MAP; z <= MAP; z += 4) { const x = riverX(z); z === -MAP ? ctx.moveTo(X(x), Z(z)) : ctx.lineTo(X(x), Z(z)); } ctx.stroke();
+  ctx.fillStyle = '#3f7fb0'; ctx.beginPath(); ctx.arc(X(POND.x), Z(POND.z), POND.r * k, 0, 7); ctx.fill();
+  ctx.fillStyle = '#8b6b4a'; for (const b of BRIDGES) ctx.fillRect(X(riverX(b.z) - RIVER_W / 2 - 3), Z(b.z - b.w / 2), (RIVER_W + 6) * k, Math.max(2, b.w * k));
+  for (const h of HOMES) { ctx.fillStyle = '#9a6b45'; ctx.save(); ctx.translate(X(h.x), Z(h.z)); ctx.rotate(-h.rot); const w = (h.big ? 10 : 8) * k, d = (h.big ? 7 : 6) * k; ctx.fillRect(-w / 2, -d / 2, w, d); ctx.restore(); }
+  const pl = [['hat', '#b0413e'], ['tea', '#b0413e'], ['mosque', '#ffffff'], ['school', '#e8c170'], ['banyan', '#2e6b2e']];
+  for (const [id, c] of pl) { const p = PLACES[id]; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(X(p.x), Z(p.z), Math.max(3, 4 * k), 0, 7); ctx.fill(); }
+  if (labels) {
+    ctx.font = `bold ${Math.round(S / 46)}px "Noto Sans Bengali", sans-serif`; ctx.textAlign = 'center';
+    const lab = (t, x, z) => { ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 3; ctx.strokeText(t, X(x), Z(z)); ctx.fillStyle = '#fff'; ctx.fillText(t, X(x), Z(z)); };
+    for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond']) { const p = PLACES[id]; lab(p.name.replace('নীলপুর প্রাথমিক বিদ্যালয়', 'স্কুল').replace('কাশেমের চায়ের দোকান', 'চায়ের দোকান'), p.x, p.z - 5); }
+    for (const h of HOMES) lab(h.name.replace(' বাড়ি', '').replace('র বাড়ি', ''), h.x, h.z + 9);
+    lab('নদী', riverX(-140), -140); lab('ধানক্ষেত', 113, -110);
+  }
+}
+const mini = $('#mini'), mctx = mini.getContext('2d');
+const big = $('#bigmap'), bctx = big.getContext('2d');
+const miniBase = document.createElement('canvas'); miniBase.width = miniBase.height = 300; drawBase(miniBase.getContext('2d'), 300, false);
+const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height = 900; drawBase(bigBase.getContext('2d'), 900, true);
+function drawDots(ctx, S, scale) {
+  const k = S / (MAP * 2), X = (x) => (x + MAP) * k, Z = (z) => (z + MAP) * k;
+  for (const v of sim.v) {
+    if (v.hidden) continue;
+    ctx.fillStyle = v.id === selected ? '#ffd166' : v.child ? '#7fd4ff' : v.g === 'f' ? '#ff8fb1' : '#ffffff';
+    ctx.beginPath(); ctx.arc(X(v.x), Z(v.z), (v.id === selected ? 5 : 3) * scale, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#222'; ctx.lineWidth = scale; ctx.stroke();
+  }
+  ctx.save(); ctx.translate(X(P.x), Z(P.z)); ctx.rotate(-P.h + Math.PI);
+  ctx.fillStyle = '#ff5a36'; ctx.beginPath(); ctx.moveTo(0, -7 * scale); ctx.lineTo(5 * scale, 5 * scale); ctx.lineTo(-5 * scale, 5 * scale); ctx.fill(); ctx.restore();
+}
+function drawMini() {
+  const S = mini.width; mctx.clearRect(0, 0, S, S);
+  // centred on the player, zoomed
+  const zoom = 2.6, k = 300 / (MAP * 2);
+  mctx.save(); mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.clip();
+  mctx.translate(S / 2, S / 2); mctx.scale(zoom * S / 300, zoom * S / 300); mctx.translate(-(P.x + MAP) * k, -(P.z + MAP) * k);
+  mctx.drawImage(miniBase, 0, 0); drawDots(mctx, 300, 0.45); mctx.restore();
+  mctx.strokeStyle = 'rgba(255,255,255,0.85)'; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.stroke();
+}
+function drawBig() { bctx.drawImage(bigBase, 0, 0); drawDots(bctx, 900, 2.2); }
+big.addEventListener('click', (e) => {
+  const r = big.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * MAP * 2 - MAP, z = (e.clientY - r.top) / r.height * MAP * 2 - MAP;
+  let best = null, bd = 64;
+  for (const v of sim.v) { if (v.hidden) continue; const d = (v.x - x) ** 2 + (v.z - z) ** 2; if (d < bd) { bd = d; best = v; } }
+  if (best) { $('#map').classList.remove('open'); select(best.id, true); }
+});
+mini.onclick = () => toggleMap();
+
+// ---------- start screen ----------
+$('#go').onclick = () => { $('#start').classList.add('gone'); };
+if (params.has('nostart')) $('#start').classList.add('gone');
+if (params.get('follow')) select(params.get('follow'), true);
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+let hudT = 0, mapT = 0, fps = 60, fpsT = 0, frames = 0, lowered = false;
+const camPos = new THREE.Vector3(), tgt = new THREE.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, clock.getDelta());
+  // simulation (substeps keep walking smooth at high speed)
+  let dm = dt * 0.5 * speed, mv = dt * speed;
+  const n = Math.max(1, Math.ceil(dm / 0.5));
+  for (let i = 0; i < n; i++) sim.update(dm / n, mv / n);
+  stepPlayer(dt);
+  // camera target
+  if (following && selected) {
+    const p = people.byId[selected];
+    if (!p.v.hidden) tgt.set(p.v.x, p.y + 1.3 * p.sc, p.v.z);
+  } else tgt.set(P.x, P.y + 1.4, P.z);
+  const ease = 1 - Math.pow(0.0005, dt);
+  cam.tx += (tgt.x - cam.tx) * ease; cam.ty += (tgt.y - cam.ty) * ease; cam.tz += (tgt.z - cam.tz) * ease;
+  const cp = Math.cos(cam.pitch);
+  camPos.set(cam.tx - Math.sin(cam.yaw) * cam.dist * cp, cam.ty + Math.sin(cam.pitch) * cam.dist, cam.tz - Math.cos(cam.yaw) * cam.dist * cp);
+  const gy = Math.max(groundY(camPos.x, camPos.z), WATER_Y) + 0.4; if (camPos.y < gy) camPos.y = gy;
+  camera.position.copy(camPos); camera.lookAt(cam.tx, cam.ty, cam.tz);
+  sun.target.position.set(cam.tx, 0, cam.tz);
+  world.update(dt, sim, camPos, sun, hemi, scene, renderer);
+  people.update(dt, speed, camPos, selected);
+  playerBody.root.visible = !(following && cam.dist < 2);
+  // HUD
+  hudT -= dt; mapT -= dt;
+  if (hudT <= 0) {
+    hudT = 0.25;
+    const w = sim.weather.raining ? 'বৃষ্টি' : (sim.hour() > 6.6 && sim.hour() < 17.2 ? 'রোদ' : 'রাত');
+    $('#clock').textContent = clockText(sim.t);
+    $('#day').textContent = `${DAY_NAMES[sim.dow()]} · দিন ${toBn(sim.day())} · ${w}${sim.isHat() ? ' · হাটবার' : ''}`;
+    if (selected && panelOpen) renderInfo(false);
+    if ($('#list').classList.contains('open')) { const bs = $('#list .grid').children; sim.v.forEach((v, i) => { if (bs[i]) bs[i].lastChild.textContent = sim.status(v); }); }
+    $('#swim').classList.toggle('on', P.swim);
+  }
+  if (mapT <= 0) { mapT = quality.low ? 0.2 : 0.1; drawMini(); if ($('#map').classList.contains('open')) drawBig(); }
+  renderer.render(scene, camera);
+  // adaptive quality on slow phones
+  frames++; fpsT += dt;
+  if (fpsT > 2) { fps = frames / fpsT; frames = 0; fpsT = 0; if (fps < 28 && !lowered) { lowered = true; renderer.setPixelRatio(1); renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); } }
+}
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+frame();
+window.__village = { sim, P, cam, select, setSpeed };
+document.body.classList.add('ready');

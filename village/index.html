@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#24352b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>নীলপুর: জীবন্ত গ্রাম</title>
+  <link rel="stylesheet" href="style.css?v=1" />
+  <script>
+    // show any error on the page itself, since phones have no console
+    window.addEventListener('error', (e) => { const b = document.getElementById('err'); if (b) { b.style.display = 'block'; b.textContent += (e.message || e) + ' @ ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '') + '\n'; } });
+    window.addEventListener('unhandledrejection', (e) => { const b = document.getElementById('err'); if (b) { b.style.display = 'block'; b.textContent += 'Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason) + '\n'; } });
+  </script>
+  <script type="importmap">
+    { "imports": {
+      "three": "../vendor/three.module.min.js"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="top">
+    <div id="time"><div id="clock">সকাল ৬:০০</div><div id="day"></div></div>
+    <div id="speeds">
+      <button data-s="0" title="থামান">⏸</button><button data-s="1" title="লাইভ">১x</button><button data-s="4">৪x</button><button data-s="15">১৫x</button><button data-s="60">৬০x</button>
+    </div>
+  </div>
+  <canvas id="mini" width="240" height="240" title="মানচিত্র"></canvas>
+  <div id="side">
+    <button id="bList">গ্রামবাসী</button>
+    <button id="bMap">মানচিত্র</button>
+    <button id="bHelp">?</button>
+  </div>
+  <div id="news"></div>
+  <div id="swim">সাঁতার কাটছেন</div>
+
+  <div id="joy"><div id="knob"></div></div>
+  <button id="jump">লাফ</button>
+  <button id="run">দৌড়</button>
+
+  <div id="info" class="panel"><button class="close">✕</button><div class="body"></div></div>
+  <div id="list" class="panel"><button class="close">✕</button><h3>নীলপুরের মানুষ</h3><div class="grid"></div></div>
+  <div id="map" class="panel"><button class="close">✕</button><h3>নীলপুর গ্রামের মানচিত্র</h3><canvas id="bigmap" width="900" height="900"></canvas><p class="hint">কারও বিন্দুতে চাপলে তাঁকে অনুসরণ করবেন। কমলা তীর আপনি।</p></div>
+
+  <div id="start">
+    <div class="card">
+      <h1>নীলপুর</h1>
+      <p class="sub">নদীর ধারের ছোট একটি কাল্পনিক গ্রাম। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।</p>
+      <p>কেউ ধান কাটে, কেউ মাছ ধরে, কেউ হাটে দোকান চালায়, বাচ্চারা স্কুলে যায় আর মাঠে খেলে। ক্ষুধা পেলে খায়, ক্লান্ত হলে ঘুমায়, আজান হলে নামাজে যায়, বন্ধুর সাথে আড্ডা দেয়, কখনো ঝগড়াও করে। সবকিছু চলে নিজে নিজে, লাইভ।</p>
+      <ul>
+        <li><b>হাঁটা:</b> ফোনে বাঁ দিকে আঙুল টেনে, কম্পিউটারে W A S D বা তীর চাবি</li>
+        <li><b>দৌড় আর লাফ:</b> দৌড় আর লাফ বোতাম, অথবা Shift আর Space</li>
+        <li><b>ঘুরে দেখা:</b> পর্দা টেনে ক্যামেরা ঘোরান, দুই আঙুলে বা মাউসের চাকায় কাছে-দূরে</li>
+        <li><b>কারও জীবন দেখা:</b> কোনো মানুষের ওপর চাপ দিন, তাঁর ক্ষুধা, কাজ, বন্ধু আর দিনলিপি দেখবেন</li>
+        <li><b>সময়:</b> ১x মানে লাইভ (এক সেকেন্ডে আধা মিনিট), ৬০x দিলে পুরো দিন দ্রুত দেখবেন</li>
+      </ul>
+      <button id="go">গ্রামে ঢুকুন</button>
+    </div>
+  </div>
+  <pre id="err"></pre>
+  <script type="module" src="./src/main.js?v=1"></script>
+</body>
+</html>
