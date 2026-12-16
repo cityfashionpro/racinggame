@@ -2,7 +2,7 @@
 // When the model has no named houses, the homes and places are spread over its walkable ground:
 // the widest open spots get the playground, the market, the school and the banyan, the rest follow
 // the shape of the walkable area. Every activity spot is moved onto walkable ground.
-import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js?v=8';
+import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js?v=9';
 
 export function fitLayout(F, opts = {}) {
   const { nx, nz } = F;
@@ -69,7 +69,8 @@ export function fitLayout(F, opts = {}) {
 // spot, and the mosque, school, market and pond onto the real ones when the map has them nearby.
 export function fitReal(F, world, core) {
   const fit = fitLayout(F);
-  const inCore = (x, z, m) => Math.abs(x) < core - m && Math.abs(z) < core - m;
+  const inCore = (x, z, m) => (world.inCore ? world.inCore(x, z, m) : Math.abs(x) < core - m && Math.abs(z) < core - m);
+  const OX = world.cx || 0, OZ = world.cz || 0;
   const snap = (x, z) => { const c = F.nearestWalkable(...F.cellOf(x, z), 40); return c ? F.center(...c) : null; };
   const open = (x, z) => { const c = F.cellOf(x, z); return F.okMain(c[0], c[1]) ? 1 : 0; };
   // families: ordinary homes, not too big, spread out
@@ -79,7 +80,7 @@ export function fitReal(F, world, core) {
     let best = null, bd = 1e18;
     for (const b of cands) {
       if (used.some((u) => Math.hypot(u.c[0] - b.c[0], u.c[1] - b.c[1]) < 24)) continue;
-      const d = (b.c[0] - h.x) ** 2 + (b.c[1] - h.z) ** 2; if (d < bd) { bd = d; best = b; }
+      const d = (b.c[0] - OX - (h.x - OX) * 0.45) ** 2 + (b.c[1] - OZ - (h.z - OZ) * 0.45) ** 2; if (d < bd) { bd = d; best = b; }
     }
     if (!best) continue;
     used.push(best);
@@ -108,7 +109,7 @@ export function fitReal(F, world, core) {
       const L = P.spots[key]; if (Array.isArray(L[0])) L.forEach(fix); else fix(L);
     }
   };
-  const nearest = (L) => L.filter((p) => inCore(p.x, p.z, 40)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+  const nearest = (L) => L.filter((p) => inCore(p.x, p.z, 40)).sort((a, b) => Math.hypot(a.x - OX, a.z - OZ) - Math.hypot(b.x - OX, b.z - OZ))[0];
   const pois = world.data.pois;
   const mosque = nearest(pois.filter((p) => p.kind === 'place_of_worship' && (!p.religion || p.religion === 'muslim')));
   if (mosque) move('mosque', mosque.x, mosque.z);

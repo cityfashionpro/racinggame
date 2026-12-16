@@ -4,7 +4,7 @@
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=8';
+import { Field } from './nav.js?v=9';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -238,7 +238,11 @@ export class RealWorld {
     // the map has the roads, rivers and canals here but almost no houses: add homesteads along
     // the real roads (made up, not from the map), and a small bazaar, mosque and school by the middle
     this.realBuildings = this.data.buildings.length;
-    if (this.realBuildings < 400) { this.addVillages(); this.buildMasks(); }
+    // the village middle: the road point nearest the chosen place
+    let best = null;
+    for (const rd of this.data.roads) for (let i = 0; i < rd.pts.length - 1; i++) { const p = rd.pts[i], q = rd.pts[i + 1], dd = Math.hypot(p[0], p[1]); if (Math.hypot(p[0], p[1]) < CORE * 1.5 && (!best || dd < best.d)) best = { d: dd, p, ang: Math.atan2(q[1] - p[1], q[0] - p[0]), w: rd.w }; }
+    this.mid = best || { d: 0, p: [0, 0], ang: 0, w: 4 };
+    this.cx = Math.round(this.mid.p[0]); this.cz = Math.round(this.mid.p[1]);
     this.buildHash();
     return this;
   }
@@ -283,8 +287,10 @@ export class RealWorld {
     return null;
   }
 
+  inCore(x, z, m) { return Math.abs(x - this.cx) < CORE - m && Math.abs(z - this.cz) < CORE - m; }
+  inModel(x, z, m) { const M = this.model; return !!M && x > M.x0 - m && x < M.x1 + m && z > M.z0 - m && z < M.z1 + m; }
   freeAt(x, z, r) {
-    if (Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30) return false;
+    if (Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30 || this.inModel(x, z, r + 25)) return false;
     for (let dz = -r; dz <= r; dz += 3) for (let dx = -r; dx <= r; dx += 3) { if (dx * dx + dz * dz > r * r) continue; const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Rm[s] || this.Bm[s]) return false; }
     return true;
   }
@@ -296,14 +302,24 @@ export class RealWorld {
     const rect = (cx, cz, w, dd, ang) => { const c = Math.cos(ang), sn = Math.sin(ang); return [[-w / 2, -dd / 2], [w / 2, -dd / 2], [w / 2, dd / 2], [-w / 2, dd / 2]].map(([lx, lz]) => [cx + lx * c - lz * sn, cz + lx * sn + lz * c]); };
     const house = (cx, cz, w, dd, ang, extra = {}) => { const ring = rect(cx, cz, w, dd, ang); const area = w * dd; added.push({ ring, area, h: extra.h || (area < 60 ? 2.9 : 3.3), big: !!extra.big, kind: extra.kind || 'house', mosque: !!extra.mosque, name: '', c: [cx, cz], synth: true }); };
     // the bazaar, mosque and school by the road point nearest the middle
-    let best = null;
-    for (const rd of d.roads) for (let i = 0; i < rd.pts.length - 1; i++) { const p = rd.pts[i], q = rd.pts[i + 1]; const dd = Math.hypot(p[0], p[1]); if (!best || dd < best.d) best = { d: dd, p, ang: Math.atan2(q[1] - p[1], q[0] - p[0]), w: rd.w }; }
+    const best = this.mid;
     if (best) {
       const [px, pz] = best.p, ux = Math.cos(best.ang), uz = Math.sin(best.ang), nx = -uz, nz = ux;
       const put = (along, side, fn) => { for (let k = 0; k < 8; k++) { const off = best.w / 2 + side * (12 + k * 4), x = px + ux * along + nx * off, z = pz + uz * along + nz * off; if (this.freeAt(x, z, 8) && !crowded(x, z, 20)) { fn(x, z); mark(x, z); return; } } };
       put(0, 1, (x, z) => { for (let i = -1; i <= 1; i++) house(x + ux * i * 9, z + uz * i * 9, 7, 5, best.ang, { kind: 'shop', h: 3 }); d.pois.push({ x, z, kind: 'marketplace', name: '', synth: true }); });
       put(-55, -1, (x, z) => { house(x, z, 12, 10, best.ang, { mosque: true, big: true, h: 4.2, kind: 'mosque' }); d.pois.push({ x, z, kind: 'place_of_worship', religion: 'muslim', name: '', synth: true }); });
       put(70, 1, (x, z) => { house(x, z, 22, 7, best.ang, { big: true, h: 3.8, kind: 'school' }); d.pois.push({ x, z, kind: 'school', name: '', synth: true }); });
+    }
+    const homestead = (cx, cz, ang) => {
+      mark(cx, cz);
+      const n = 2 + Math.floor(r() * 3), sides = [0, 1, 2, 3].sort(() => r() - 0.5).slice(0, n);
+      for (const k of sides) { const a = ang + (k * Math.PI) / 2 + (r() - 0.5) * 0.12, dist = 7.5 + r() * 1.5; house(cx + Math.cos(a + Math.PI / 2) * dist, cz + Math.sin(a + Math.PI / 2) * dist, 7 + r() * 3, 4.6 + r() * 1.4, a); }
+    };
+    // the village's own neighbourhoods (para) round the bazaar, off the road too
+    for (let gz = -CORE + 50; gz <= CORE - 50; gz += 46) for (let gx = -CORE + 50; gx <= CORE - 50; gx += 46) {
+      const x = this.cx + gx + (r() - 0.5) * 22, z = this.cz + gz + (r() - 0.5) * 22, dd = Math.hypot(gx, gz);
+      if (r() > (dd < 200 ? 0.8 : dd < 330 ? 0.5 : 0.25)) continue;
+      if (this.freeAt(x, z, 14) && !crowded(x, z, 36)) { homestead(x, z, best.ang + (r() - 0.5) * 0.5); if (r() < 0.25) { const px = x + 24, pz = z + 4; if (this.freeAt(px, pz, 10) && !crowded(px, pz, 14)) { d.water.push({ rings: [rect(px, pz, 16 + r() * 6, 12 + r() * 5, best.ang)], holes: [], area: 220, name: '', synth: true }); mark(px, pz); } } }
     }
     // homesteads: two to four houses round a yard, set back from the road, some with a pond behind
     const roads = d.roads.filter((rd) => rd.w >= 2.5 && !rd.bridge);
@@ -370,7 +386,7 @@ export class RealWorld {
   }
   // ground under the visitor's feet: models first, then roofs and bridges, then the land
   h(x, z) {
-    if (this.core && Math.abs(x) < CORE - 1 && Math.abs(z) < CORE - 1) return this.core.h(x, z);
+    if (this.core && this.inCore(x, z, 1)) return this.core.h(x, z);
     const mh = this.modelH(x, z); if (mh != null) return mh;
     const t = this.terrain(x, z), s = this.mcell(x, z);
     if (s >= 0 && this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x - 2, z)]) { const b = this.buildingAt(x, z); if (b) return b.top; }
@@ -378,7 +394,7 @@ export class RealWorld {
     return t;
   }
   water(x, z) {
-    if (this.core && Math.abs(x) < CORE - 1 && Math.abs(z) < CORE - 1) return this.core.water(x, z);
+    if (this.core && this.inCore(x, z, 1)) return this.core.water(x, z);
     if (this.modelH(x, z) != null) return this.model.F.water(x - this.model.ox, z - this.model.oz);
     if (this.bridgeAt(x, z) != null) return null;
     return this.surface(x, z);
@@ -398,7 +414,7 @@ export class RealWorld {
     let best = null;
     for (let oz = -HALF + 60 - F.minZ; oz + F.minZ + D < HALF - 60; oz += 80) for (let ox = -HALF + 60 - F.minX; ox + F.minX + W < HALF - 60; ox += 80) {
       const x0 = ox + F.minX, z0 = oz + F.minZ, x1 = x0 + W, z1 = z0 + D;
-      if (x1 > -CORE - 120 && x0 < CORE + 120 && z1 > -CORE - 120 && z0 < CORE + 120) continue;
+      if (x1 > this.cx - CORE - 150 && x0 < this.cx + CORE + 150 && z1 > this.cz - CORE - 150 && z0 < this.cz + CORE + 150) continue;
       let bad = 0;
       for (let z = z0; z < z1; z += 12) for (let x = x0; x < x1; x += 12) { const s = this.mcell(x, z); if (s < 0) continue; bad += this.Bm[s] * 6 + this.Wm[s] * 4 + this.Rm[s] * 1; }
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sc = bad + Math.hypot(cx, cz) * 0.02;
@@ -416,6 +432,8 @@ export class RealWorld {
   // ---------- meshes ----------
   build() {
     const t0 = performance.now();
+    // homesteads go in after the user's models are placed, so none lands on the tunnel road
+    if (this.realBuildings < 400) { this.addVillages(); this.buildMasks(); this.buildHash(); }
     this.makeBridges();
     this.paint();
     this.buildGround();
@@ -519,10 +537,11 @@ export class RealWorld {
     const cBr = new THREE.Color('#8a8a86');
     for (const rd of this.data.roads) {
       if (rd.w < 2.5) continue;
-      const pts = [];
-      for (let i = 0; i < rd.pts.length - 1; i++) { const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 6)); for (let s = 0; s < n; s++) pts.push([ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n]); }
-      pts.push(rd.pts[rd.pts.length - 1]);
-      if (pts.length < 2) continue;
+      const pts0 = [];
+      for (let i = 0; i < rd.pts.length - 1; i++) { const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 6)); for (let s = 0; s < n; s++) pts0.push([ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n]); }
+      pts0.push(rd.pts[rd.pts.length - 1]);
+      const pts = pts0.filter((p) => !this.inModel(p[0], p[1], 2));
+      if (pts.length < 2 || pts.length < pts0.length) { if (pts.length < 2) continue; }
       const mid = rd.pts[rd.pts.length >> 1], key = Math.min(NC - 1, Math.max(0, Math.floor((mid[0] + HALF) / CH))) + ',' + Math.min(NC - 1, Math.max(0, Math.floor((mid[1] + HALF) / CH)));
       const G = groups.get(key) || groups.set(key, { pos: [], col: [] }).get(key);
       const c = rd.bridge ? cBr : col[rd.paved], hw = rd.w / 2;
@@ -589,21 +608,20 @@ export class RealWorld {
 
   // the villagers' walking grid: 1 m cells, houses stand up as walls, water as water
   buildCore() {
-    const n = CORE * 2, g = new Int16Array(n * n), w = new Int16Array(n * n).fill(-32768);
+    const n = CORE * 2, g = new Int16Array(n * n), w = new Int16Array(n * n).fill(-32768), X0 = this.cx - CORE, Z0 = this.cz - CORE;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = -CORE + i + 0.5, z = -CORE + j + 0.5, k = j * n + i, s = this.mcell(x, z);
+      const x = X0 + i + 0.5, z = Z0 + j + 0.5, k = j * n + i, s = this.mcell(x, z);
       let y = this.terrain(x, z);
       if (this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x, z + 2)]) { const b = this.buildingAt(x, z); if (b) y = b.top; }
       if (this.Wm[s]) { const by = this.bridgeAt(x, z); if (by != null) y = by; else w[k] = Math.round(this.surface(x, z) * 100); }
       g[k] = Math.round(Math.max(-300, Math.min(290, y)) * 100);
     }
-    this.core = new Field({ minX: -CORE, minZ: -CORE, cell: 1, nx: n, nz: n }, g, w);
+    this.core = new Field({ minX: X0, minZ: Z0, cell: 1, nx: n, nz: n }, g, w);
   }
 
   findSpawn() {
     let best = null;
-    for (const rd of this.data.roads) for (const p of rd.pts) { if (Math.abs(p[0]) > CORE - 40 || Math.abs(p[1]) > CORE - 40) continue; const d = Math.hypot(p[0], p[1]) - rd.w * 3; if (!best || d < best.d) best = { d, p }; }
-    const p = best ? best.p : [0, 0];
+    const p = [this.cx + Math.cos(this.mid.ang) * 12, this.cz + Math.sin(this.mid.ang) * 12];
     const c = this.core.nearestWalkable(...this.core.cellOf(p[0], p[1]), 60);
     return c ? this.core.center(...c) : p;
   }
@@ -653,7 +671,7 @@ export class RealWorld {
     // a ring of trees round many houses, as in every Bengal homestead
     const houses = this.data.buildings.filter((b) => !b.big && Math.hypot(b.c[0], b.c[1]) < maxR).sort((a, b) => Math.hypot(a.c[0], a.c[1]) - Math.hypot(b.c[0], b.c[1]));
     for (const b of houses) { if (r() < 0.45) continue; for (let i = 0; i < 2; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(b.area) * 0.7 + 4 + r() * 5; add(b.c[0] + Math.cos(a) * d, b.c[1] + Math.sin(a) * d, 7 + r() * 4); } }
-    if (this.core) for (const t of out) if (Math.abs(t.x) < CORE && Math.abs(t.z) < CORE) this.core.block(t.x, t.z, 0.5 * t.s + 0.2);
+    if (this.core) for (const t of out) if (this.inCore(t.x, t.z, 0)) this.core.block(t.x, t.z, 0.5 * t.s + 0.2);
     return out;
   }
 
