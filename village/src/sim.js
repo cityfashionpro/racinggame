@@ -236,6 +236,7 @@ export class Sim {
 
   // Route from the villager's position to a spot through the path network
   planPath(v, node, spot) {
+    if (this.nav) { const p = this.nav.path(v.x, v.z, spot[0], spot[1]); if (p) return p; }
     const g = this.g;
     const side = this.onBridge(v.x, v.z) ? null : sideOf(v.x, v.z);
     const start = g.nearest(v.x, v.z, side);

@@ -1,9 +1,9 @@
 // নীলপুর: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
 import { Sim, clockText, toBn, gen } from './sim.js';
-import { World, groundY } from './world.js';
+import { Stage } from './stage.js';
 import { People, makeBody } from './people.js';
-import { MAP, WATER_Y, riverX, RIVER_W, POND, NODES, EDGES, HOMES, PLACES, PLOTS, BRIDGES, DAY_NAMES, JOBS } from './data.js';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -41,8 +41,17 @@ const hemi = new THREE.HemisphereLight('#cfe6ff', '#5b5235', 1.0);
 scene.add(hemi);
 
 const sim = new Sim(Number(params.get('seed') || 7));
-const world = new World(scene, quality);
-const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120 });
+const stage = new Stage(scene, quality);
+const groundY = (x, z) => stage.groundY(x, z);
+const base = params.get('models') || 'models/';
+$('#load').style.display = 'block';
+const loaded = await stage.load(base, (f) => { $('#load').textContent = `আপনার 3D গ্রাম আসছে... ${toBn(Math.round(f * 100))}%`; })
+  .catch((e) => { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += '3D গ্রাম লোড হলো না: ' + e.message + '\n'; stage.placeholder(); return { ready: false }; });
+$('#load').style.display = 'none';
+if (stage.field) sim.nav = stage.field;
+if (!loaded.ready) $('#wait3d').style.display = 'block';
+const B = stage.field ? { x0: stage.field.minX, z0: stage.field.minZ, x1: stage.field.minX + stage.field.nx * stage.field.cell, z1: stage.field.minZ + stage.field.nz * stage.field.cell } : { x0: -MAP, z0: -MAP, x1: MAP, z1: MAP };
+const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120, waterY: (x, z) => stage.waterY(x, z) });
 
 // jump the clock for testing or for a chosen start time (?t=17.5)
 if (params.get('t')) {
@@ -56,7 +65,8 @@ scene.add(playerBody.root);
 const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.16), new THREE.MeshStandardMaterial({ color: '#7b3f1d', roughness: 0.9 }));
 bag.position.set(0, 0.25, -0.2); bag.castShadow = true; playerBody.chest.add(bag);
 const P = { x: -20, z: -10, y: 0, vx: 0, vz: 0, vy: 0, h: Math.PI * 0.75, ground: true, swim: false, ph: 0, run: false, r: 0.32 };
-{ const f = sim.homes.h4; P.x = 6; P.z = -4; }
+P.x = 6; P.z = -4;
+if (stage.meta && stage.meta.spawn) { [P.x, P.z] = stage.meta.spawn; }
 P.y = groundY(P.x, P.z);
 
 // ---------- input ----------
@@ -111,7 +121,7 @@ function tap(x, y) {
 }
 
 // ---------- physics for the visitor ----------
-const colliders = world.colliders;
+const colliders = [];
 function collide(nx, nz, y) {
   const r = P.r;
   for (const c of colliders) {
@@ -142,8 +152,7 @@ function collide(nx, nz, y) {
     const dx = nx - p.v.x, dz = nz - p.v.z, d2 = dx * dx + dz * dz, R = r + 0.28 * p.sc;
     if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2); nx = p.v.x + dx / d * R; nz = p.v.z + dz / d * R; }
   }
-  const lim = MAP - 3;
-  return [THREE.MathUtils.clamp(nx, -lim, lim), THREE.MathUtils.clamp(nz, -lim, lim)];
+  return [THREE.MathUtils.clamp(nx, B.x0 + 2, B.x1 - 2), THREE.MathUtils.clamp(nz, B.z0 + 2, B.z1 - 2)];
 }
 
 function stepPlayer(dt) {
@@ -165,9 +174,9 @@ function stepPlayer(dt) {
   // accelerate toward the wanted velocity; friction when there is no input
   const k = Math.min(1, (mag > 0.05 ? acc : (P.ground ? 14 : 1.5)) * dt / Math.max(0.5, maxV) * 2.2);
   P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
-  const floor = groundY(P.x, P.z);
-  const deep = floor < WATER_Y - 0.75;
-  const swimY = WATER_Y - 1.05;
+  const floor = groundY(P.x, P.z), wy = stage.waterY(P.x, P.z);
+  const deep = wy != null && wy - floor > 0.75;
+  const swimY = (wy ?? 0) - 1.05;
   if (wantJump && (P.ground || P.swim)) { P.vy = P.swim ? 4.2 : 6.8; P.ground = false; P.swim = false; }
   wantJump = false;
   P.vy -= 21 * dt;
@@ -219,7 +228,6 @@ function goNear() {
   const v = sim.byId[selected]; if (!v) return;
   let x = v.x, z = v.z;
   if (v.hidden) { const f = sim.homes[v.home].f; if (v.act && v.act.place === 'mosque') { x = PLACES.mosque.x; z = PLACES.mosque.z + 6; } else { x = f.door[0]; z = f.door[1]; } }
-  else if (v.boating) { x = riverX(v.z) - RIVER_W / 2 - 3; }
   else { x -= Math.sin(v.h) * 2.2; z -= Math.cos(v.h) * 2.2; }
   const [cx, cz] = collide(x, z, groundY(x, z)); P.x = cx; P.z = cz; P.y = groundY(cx, cz) + 0.2; P.vx = P.vz = P.vy = 0;
   following = false; cam.yaw = Math.atan2(v.x - P.x, v.z - P.z); renderInfo(true);
@@ -292,25 +300,32 @@ $('#bHelp').onclick = () => $('#start').classList.remove('gone');
 
 // ---------- maps ----------
 function drawBase(ctx, S, labels) {
-  const k = S / (MAP * 2), X = (x) => (x + MAP) * k, Z = (z) => (z + MAP) * k;
-  ctx.fillStyle = '#7fae5a'; ctx.fillRect(0, 0, S, S);
-  for (const p of PLOTS) { ctx.fillStyle = '#d6b44e'; ctx.fillRect(X(p.x - p.w / 2), Z(p.z - p.d / 2), p.w * k, p.d * k); }
-  ctx.fillStyle = '#9bc172'; ctx.fillRect(X(PLACES.field.x - 17), Z(PLACES.field.z - 11), 34 * k, 22 * k);
-  ctx.strokeStyle = '#c9a874'; ctx.lineWidth = Math.max(1.5, 3 * k); ctx.lineCap = 'round';
-  for (const [a, b] of EDGES) { const A = NODES[a], B = NODES[b]; ctx.beginPath(); ctx.moveTo(X(A[0]), Z(A[1])); ctx.lineTo(X(B[0]), Z(B[1])); ctx.stroke(); }
-  ctx.strokeStyle = '#3f7fb0'; ctx.lineWidth = RIVER_W * k; ctx.beginPath();
-  for (let z = -MAP; z <= MAP; z += 4) { const x = riverX(z); z === -MAP ? ctx.moveTo(X(x), Z(z)) : ctx.lineTo(X(x), Z(z)); } ctx.stroke();
-  ctx.fillStyle = '#3f7fb0'; ctx.beginPath(); ctx.arc(X(POND.x), Z(POND.z), POND.r * k, 0, 7); ctx.fill();
-  ctx.fillStyle = '#8b6b4a'; for (const b of BRIDGES) ctx.fillRect(X(riverX(b.z) - RIVER_W / 2 - 3), Z(b.z - b.w / 2), (RIVER_W + 6) * k, Math.max(2, b.w * k));
-  for (const h of HOMES) { ctx.fillStyle = '#9a6b45'; ctx.save(); ctx.translate(X(h.x), Z(h.z)); ctx.rotate(-h.rot); const w = (h.big ? 10 : 8) * k, d = (h.big ? 7 : 6) * k; ctx.fillRect(-w / 2, -d / 2, w, d); ctx.restore(); }
-  const pl = [['hat', '#b0413e'], ['tea', '#b0413e'], ['mosque', '#ffffff'], ['school', '#e8c170'], ['banyan', '#2e6b2e']];
-  for (const [id, c] of pl) { const p = PLACES[id]; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(X(p.x), Z(p.z), Math.max(3, 4 * k), 0, 7); ctx.fill(); }
+  const W = B.x1 - B.x0, k = S / W, X = (x) => (x - B.x0) * k, Z = (z) => (z - B.z0) * k;
+  const f = stage.field;
+  if (f) {
+    // shade the baked height grid: water blue, high places (roofs) brown, ground green
+    const img = ctx.createImageData(f.nx, f.nz); let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < f.g.length; i++) { const h = f.g[i] / 100; if (h < lo) lo = h; if (h > hi) hi = h; }
+    for (let j = 0; j < f.nz; j++) for (let i = 0; i < f.nx; i++) {
+      const h = f.gh(i, j), w = f.wh(i, j), o = (j * f.nx + i) * 4;
+      let c;
+      if (w != null && w > h + 0.1) c = [63, 127, 176];
+      else if (!f.ok(i, j) && h > lo + 1.5) c = [150, 105, 70];
+      else { const t = Math.min(1, (h - lo) / Math.max(1, hi - lo)); c = [110 + t * 60, 160 + t * 30, 85]; }
+      img.data.set([...c, 255], o);
+    }
+    const tmp = document.createElement('canvas'); tmp.width = f.nx; tmp.height = f.nz; tmp.getContext('2d').putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, 0, 0, S, S * (f.nz / f.nx));
+  } else {
+    ctx.fillStyle = '#7fae5a'; ctx.fillRect(0, 0, S, S);
+    for (const h of HOMES) { ctx.fillStyle = '#9a6b45'; ctx.save(); ctx.translate(X(h.x), Z(h.z)); ctx.rotate(-h.rot); const w = (h.big ? 10 : 8) * k, d = (h.big ? 7 : 6) * k; ctx.fillRect(-w / 2, -d / 2, w, d); ctx.restore(); }
+    for (const id in PLACES) { const p = PLACES[id]; ctx.fillStyle = '#d9c38f'; ctx.beginPath(); ctx.arc(X(p.x), Z(p.z), Math.max(3, 4 * k), 0, 7); ctx.fill(); }
+  }
   if (labels) {
     ctx.font = `bold ${Math.round(S / 46)}px "Noto Sans Bengali", sans-serif`; ctx.textAlign = 'center';
     const lab = (t, x, z) => { ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 3; ctx.strokeText(t, X(x), Z(z)); ctx.fillStyle = '#fff'; ctx.fillText(t, X(x), Z(z)); };
     for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond']) { const p = PLACES[id]; lab(p.name.replace('নীলপুর প্রাথমিক বিদ্যালয়', 'স্কুল').replace('কাশেমের চায়ের দোকান', 'চায়ের দোকান'), p.x, p.z - 5); }
     for (const h of HOMES) lab(h.name.replace(' বাড়ি', '').replace('র বাড়ি', ''), h.x, h.z + 9);
-    lab('নদী', riverX(-140), -140); lab('ধানক্ষেত', 113, -110);
   }
 }
 const mini = $('#mini'), mctx = mini.getContext('2d');
@@ -318,7 +333,7 @@ const big = $('#bigmap'), bctx = big.getContext('2d');
 const miniBase = document.createElement('canvas'); miniBase.width = miniBase.height = 300; drawBase(miniBase.getContext('2d'), 300, false);
 const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height = 900; drawBase(bigBase.getContext('2d'), 900, true);
 function drawDots(ctx, S, scale) {
-  const k = S / (MAP * 2), X = (x) => (x + MAP) * k, Z = (z) => (z + MAP) * k;
+  const k = S / (B.x1 - B.x0), X = (x) => (x - B.x0) * k, Z = (z) => (z - B.z0) * k;
   for (const v of sim.v) {
     if (v.hidden) continue;
     ctx.fillStyle = v.id === selected ? '#ffd166' : v.child ? '#7fd4ff' : v.g === 'f' ? '#ff8fb1' : '#ffffff';
@@ -331,15 +346,15 @@ function drawDots(ctx, S, scale) {
 function drawMini() {
   const S = mini.width; mctx.clearRect(0, 0, S, S);
   // centred on the player, zoomed
-  const zoom = 2.6, k = 300 / (MAP * 2);
+  const zoom = 2.6 * (B.x1 - B.x0) / (MAP * 2), k = 300 / (B.x1 - B.x0);
   mctx.save(); mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.clip();
-  mctx.translate(S / 2, S / 2); mctx.scale(zoom * S / 300, zoom * S / 300); mctx.translate(-(P.x + MAP) * k, -(P.z + MAP) * k);
+  mctx.translate(S / 2, S / 2); mctx.scale(zoom * S / 300, zoom * S / 300); mctx.translate(-(P.x - B.x0) * k, -(P.z - B.z0) * k);
   mctx.drawImage(miniBase, 0, 0); drawDots(mctx, 300, 0.45); mctx.restore();
   mctx.strokeStyle = 'rgba(255,255,255,0.85)'; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.stroke();
 }
 function drawBig() { bctx.drawImage(bigBase, 0, 0); drawDots(bctx, 900, 2.2); }
 big.addEventListener('click', (e) => {
-  const r = big.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * MAP * 2 - MAP, z = (e.clientY - r.top) / r.height * MAP * 2 - MAP;
+  const r = big.getBoundingClientRect(), x = B.x0 + (e.clientX - r.left) / r.width * (B.x1 - B.x0), z = B.z0 + (e.clientY - r.top) / r.height * (B.x1 - B.x0);
   let best = null, bd = 64;
   for (const v of sim.v) { if (v.hidden) continue; const d = (v.x - x) ** 2 + (v.z - z) ** 2; if (d < bd) { bd = d; best = v; } }
   if (best) { $('#map').classList.remove('open'); select(best.id, true); }
@@ -373,10 +388,10 @@ function frame() {
   cam.tx += (tgt.x - cam.tx) * ease; cam.ty += (tgt.y - cam.ty) * ease; cam.tz += (tgt.z - cam.tz) * ease;
   const cp = Math.cos(cam.pitch);
   camPos.set(cam.tx - Math.sin(cam.yaw) * cam.dist * cp, cam.ty + Math.sin(cam.pitch) * cam.dist, cam.tz - Math.cos(cam.yaw) * cam.dist * cp);
-  const gy = Math.max(groundY(camPos.x, camPos.z), WATER_Y) + 0.4; if (camPos.y < gy) camPos.y = gy;
+  const gy = Math.max(groundY(camPos.x, camPos.z), stage.waterY(camPos.x, camPos.z) ?? -99) + 0.4; if (camPos.y < gy) camPos.y = gy;
   camera.position.copy(camPos); camera.lookAt(cam.tx, cam.ty, cam.tz);
   sun.target.position.set(cam.tx, 0, cam.tz);
-  world.update(dt, sim, camPos, sun, hemi, scene, renderer);
+  stage.update(dt, sim, camPos, sun, hemi, scene, renderer);
   people.update(dt, speed, camPos, selected);
   playerBody.root.visible = !(following && cam.dist < 2);
   // HUD

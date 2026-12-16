@@ -1,6 +1,5 @@
 // গ্রামবাসীদের 3D শরীর, পোশাক, হাঁটা আর কাজের নড়াচড়া, নামের ট্যাগ আর কথার বুদবুদ।
 import * as THREE from 'three';
-import { WATER_Y } from './data.js';
 
 const SKIN = ['#8d5a3b', '#9c6644', '#7a4b30', '#a8734f', '#86563a'];
 const matCache = new Map();
@@ -160,8 +159,9 @@ export class People {
       const anim = v.state === 'walk' ? 'walk' : (a ? a.anim : 'idle');
       const moving = v.state === 'walk' || (anim === 'play' && v.moving);
       let gy = this.groundY(v.x, v.z);
-      if (v.boating) gy = WATER_Y + 0.2;
-      if (anim === 'bathe' && v.state === 'do') gy = Math.max(gy, WATER_Y - 0.75);
+      const wy = this.opts.waterY ? this.opts.waterY(v.x, v.z) : null;
+      if (v.boating) gy = (wy ?? gy) + 0.2;
+      if (anim === 'bathe' && v.state === 'do' && wy != null) gy = Math.max(gy, wy - 0.75);
       const seat = this.seatOffset(v);
       // smooth y with a little gravity so steps and bridges feel physical
       const target = gy;
