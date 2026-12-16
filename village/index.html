@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>নীলপুর: জীবন্ত গ্রাম</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
   <script>
     // show any error on the page itself, since phones have no console
     window.addEventListener('error', (e) => { const b = document.getElementById('err'); if (b) { b.style.display = 'block'; b.textContent += (e.message || e) + ' @ ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '') + '\n'; } });
@@ -43,7 +43,7 @@
 
   <div id="info" class="panel"><button class="close">✕</button><div class="body"></div></div>
   <div id="list" class="panel"><button class="close">✕</button><h3>নীলপুরের মানুষ</h3><div class="grid"></div></div>
-  <div id="map" class="panel"><button class="close">✕</button><h3>নীলপুর গ্রামের মানচিত্র</h3><canvas id="bigmap" width="900" height="900"></canvas><p class="hint">কারও বিন্দুতে চাপলে তাঁকে অনুসরণ করবেন। কমলা তীর আপনি।</p></div>
+  <div id="map" class="panel"><button class="close">✕</button><h3>নীলপুর গ্রামের মানচিত্র</h3><canvas id="bigmap" width="900" height="900"></canvas><p class="hint">কারও বিন্দুতে চাপলে তাঁকে অনুসরণ করবেন। কমলা তীর আপনি।</p><p class="credit" id="mapcredits"></p></div>
 
   <div id="start">
     <div class="card">
@@ -57,6 +57,7 @@
         <li><b>কারও জীবন দেখা:</b> কোনো মানুষের ওপর চাপ দিন, তাঁর ক্ষুধা, কাজ, বন্ধু আর দিনলিপি দেখবেন</li>
         <li><b>সময়:</b> ১x মানে লাইভ (এক সেকেন্ডে আধা মিনিট), ৬০x দিলে পুরো দিন দ্রুত দেখবেন</li>
       </ul>
+      <p class="credit" id="credits"></p>
       <button id="go">গ্রামে ঢুকুন</button>
     </div>
   </div>
@@ -64,6 +65,6 @@
   <div id="wait3d">আপনার 3D গ্রামের ফাইল এখনো বসানো হয়নি। ততক্ষণ গ্রামবাসীরা ফাঁকা মাঠে নিজেদের জীবন চালাচ্ছে।</div>
   <div id="no3d">এই ব্রাউজারে 3D গ্রাফিক্স চালু নেই, তাই গ্রামটা মানচিত্রে দেখাচ্ছে। Chrome বা অন্য ব্রাউজারে খুললে পুরো 3D গ্রাম দেখবেন।</div>
   <pre id="err"></pre>
-  <script type="module" src="./src/main.js?v=3"></script>
+  <script type="module" src="./src/main.js?v=4"></script>
 </body>
 </html>

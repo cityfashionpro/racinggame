@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Sim, clockText, toBn, gen } from './sim.js';
 import { Stage } from './stage.js';
+import { fitLayout } from './layout.js';
 import { People, makeBody } from './people.js';
 import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js';
 
@@ -40,7 +41,7 @@ scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight('#cfe6ff', '#5b5235', 1.0);
 scene.add(hemi);
 
-const sim = new Sim(Number(params.get('seed') || 7));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const stage = new Stage(scene, quality);
 const groundY = (x, z) => stage.groundY(x, z);
 const base = params.get('models') || 'models/';
@@ -48,7 +49,17 @@ $('#load').style.display = 'block';
 const loaded = await stage.load(base, (f) => { $('#load').textContent = `আপনার 3D গ্রাম আসছে... ${toBn(Math.round(f * 100))}%`; })
   .catch((e) => { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += '3D গ্রাম লোড হলো না: ' + e.message + '\n'; stage.placeholder(); return { ready: false }; });
 $('#load').style.display = 'none';
-if (stage.field) sim.nav = stage.field;
+// fit homes and places onto the user's model before the villagers are created
+const fit = stage.field && !(stage.meta && stage.meta.layout) ? fitLayout(stage.field) : null;
+const sim = new Sim(Number(params.get('seed') || 7));
+if (stage.field) sim.useNav(stage.field);
+stage.addLabels && stage.addLabels(fit);
+// the 3D models' licences ask for credit: show it on the start card and the map
+if (stage.meta && stage.meta.credits && stage.meta.credits.length) {
+  const link = (t) => esc(t).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const html = '3D মডেল: ' + stage.meta.credits.map((c) => `"${link(c.title || '')}"${c.author ? ' by ' + link(c.author) : ''}${c.source ? ' (' + link(c.source) + ')' : ''}${c.license ? ', ' + link(c.license) : ''}`).join('; ');
+  $('#credits').innerHTML = html; $('#mapcredits').innerHTML = html;
+}
 if (!loaded.ready) $('#wait3d').style.display = 'block';
 const B = stage.field ? { x0: stage.field.minX, z0: stage.field.minZ, x1: stage.field.minX + stage.field.nx * stage.field.cell, z1: stage.field.minZ + stage.field.nz * stage.field.cell } : { x0: -MAP, z0: -MAP, x1: MAP, z1: MAP };
 const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120, waterY: (x, z) => stage.waterY(x, z) });
@@ -251,7 +262,6 @@ function addNews(text, who = null) {
   while (newsEl.children.length > (quality.low ? 3 : 5)) newsEl.lastChild.remove();
   setTimeout(() => d.classList.add('old'), 14000);
 }
-const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 sim.listeners.push((t, who) => addNews(t, who));
 for (const n of sim.news.slice(-3)) addNews(n.text, n.who);
 
@@ -388,7 +398,7 @@ function frame() {
   cam.tx += (tgt.x - cam.tx) * ease; cam.ty += (tgt.y - cam.ty) * ease; cam.tz += (tgt.z - cam.tz) * ease;
   const cp = Math.cos(cam.pitch);
   camPos.set(cam.tx - Math.sin(cam.yaw) * cam.dist * cp, cam.ty + Math.sin(cam.pitch) * cam.dist, cam.tz - Math.cos(cam.yaw) * cam.dist * cp);
-  const gy = Math.max(groundY(camPos.x, camPos.z), stage.waterY(camPos.x, camPos.z) ?? -99) + 0.4; if (camPos.y < gy) camPos.y = gy;
+  const gy = Math.max(stage.camFloor(camPos.x, camPos.z), stage.waterY(camPos.x, camPos.z) ?? -99) + 0.4; if (camPos.y < gy) camPos.y = gy;
   camera.position.copy(camPos); camera.lookAt(cam.tx, cam.ty, cam.tz);
   sun.target.position.set(cam.tx, 0, cam.tz);
   stage.update(dt, sim, camPos, sun, hemi, scene, renderer);

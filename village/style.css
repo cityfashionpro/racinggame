@@ -89,3 +89,6 @@ body.no3d #map .close { display: none; }
 #load { top: 50%; bottom: auto; font-size: 16px; }
 #wait3d { top: calc(8px + env(safe-area-inset-top)); bottom: auto; background: rgba(181,101,29,0.85); }
 @media (max-width: 640px) { #wait3d { top: auto; bottom: calc(200px + env(safe-area-inset-bottom)); max-width: 88vw; } }
+
+.credit { font-size: 11px; opacity: 0.75; line-height: 1.45; margin: 8px 0; word-break: break-word; }
+.credit a { color: inherit; }

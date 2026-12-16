@@ -207,7 +207,7 @@ export class Sim {
       const p = this.plots[key.slice(5)], r = this.rand;
       return { node: 'd:' + p.id, spot: [p.x + (r() - 0.5) * (p.w - 3), p.z + (r() - 0.5) * (p.d - 4), r() * 6.28] };
     }
-    if (key === 'boat') return { node: 'd:fishing', spot: [riverX(52) - RIVER_W / 2 - 0.6, 52, -Math.PI / 2] };
+    if (key === 'boat') return this.noRiver ? { node: 'd:fishing', spot: PLACES.fishing.spots.fish[0] } : { node: 'd:fishing', spot: [riverX(52) - RIVER_W / 2 - 0.6, 52, -Math.PI / 2] };
     const [pid, sub0] = key.split('.');
     const P = PLACES[pid];
     if (pid === 'field') return { node: 'd:field', spot: [P.x + (this.rand() - 0.5) * (P.w - 4), P.z + (this.rand() - 0.5) * (P.d - 4), this.rand() * 6.28] };
@@ -255,6 +255,12 @@ export class Sim {
     // when start and target are the same node area, walk straight
     if (r.length <= 1 && Math.hypot(spot[0] - v.x, spot[1] - v.z) < 30) return [[spot[0], spot[1]]];
     return pts;
+  }
+  // walk on the user's model: move every yard, stove and mat spot of a home onto walkable ground
+  useNav(F) {
+    this.nav = F; this.noRiver = !F.hasWater;
+    const snap = (p) => { const c = F.nearestWalkable(...F.cellOf(p[0], p[1]), 30); if (c) { const [x, z] = F.center(...c); p[0] = x; p[1] = z; } };
+    for (const id in this.homes) { const f = this.homes[id].f; for (const k of ['door', 'stove', 'work', 'wheel2', 'tulsi', 'yard']) snap(f[k]); f.mats.forEach(snap); }
   }
   onBridge(x, z) { return BRIDGES.some((b) => Math.abs(z - b.z) < b.w && Math.abs(x - riverX(b.z)) < RIVER_W / 2 + 3); }
 
@@ -309,7 +315,7 @@ export class Sim {
       else if (v.job === 'tea') { label = ['চা বানাচ্ছেন', '']; dest = 'চায়ের দোকানে'; }
       else if (v.job === 'teacher') { label = ['স্কুলে পড়াচ্ছেন', '']; dest = 'স্কুলে'; }
       else if (v.job === 'student') { label = ['', 'স্কুলে ক্লাস করছে']; dest = 'স্কুলে'; score = 160; if (v.age >= 14) label = ['স্কুলে ক্লাস করছে', 'স্কুলে ক্লাস করছে']; }
-      else if (v.job === 'boatman') { place = 'boat'; label = ['খেয়া নৌকা বাইছেন', '']; dest = 'ঘাটে নৌকার কাছে'; }
+      else if (v.job === 'boatman') { place = 'boat'; label = [this.noRiver ? 'ঘাটে নৌকা মেরামত করছেন' : 'খেয়া নৌকা বাইছেন', '']; dest = 'ঘাটে নৌকার কাছে'; if (this.noRiver) anim = 'chores'; }
       else if (v.job === 'potter') {
         place = this.isHat() && v.id === 'nitai' && h >= 10 && h < 16 ? 'hat.potter' : v.id === 'puja' ? 'yard.wheel2' : 'yard.work';
         label = place === 'hat.potter' ? ['হাটে হাঁড়ি-পাতিল বেচছেন', ''] : ['চাকায় মাটির হাঁড়ি বানাচ্ছেন', ''];
@@ -441,7 +447,7 @@ export class Sim {
     if (a.type === 'work' && v.job === 'grocer' && first('shop')) this.log(`${v.name} হাটে মুদি দোকান খুললেন।`, v.id);
     if (a.type === 'work' && v.job === 'tea' && first('tea')) this.log(`কাশেম চাচার চায়ের দোকানে চুলা জ্বলল। প্রথম কাপ চা তৈরি।`, v.id);
     if (a.type === 'work' && v.job === 'farmer') { if (first('farm' + v.id)) this.log(`${v.name} মাঠে ধান কাটতে নামলেন।`, v.id); }
-    if (a.type === 'work' && v.job === 'boatman') { v.boating = true; this.boat.docked = false; if (first('boat')) this.log(`মনু মাঝি খেয়া নৌকা ছাড়লেন। নদী পারাপার শুরু।`, v.id); }
+    if (a.type === 'work' && v.job === 'boatman' && !this.noRiver) { v.boating = true; this.boat.docked = false; if (first('boat')) this.log(`মনু মাঝি খেয়া নৌকা ছাড়লেন। নদী পারাপার শুরু।`, v.id); }
     if (a.type === 'lunch') {
       const o = this.byId[a.to];
       if (o && o.act && o.act.type === 'work') { o.needs.food = clamp(o.needs.food + 55, 0, 100); o.fedToday = this.day(); this.say(v, this.pick(LINES.lunch), 5); this.say(o, 'আহ, খিদে লেগেছিল', 5); this.log(`${v.name} মাঠে গিয়ে ${acc(o.name)} দুপুরের ভাত খাওয়ালেন।`, v.id); this.diary(o, 'মাঠেই দুপুরের ভাত খেলেন'); }
@@ -720,7 +726,11 @@ export class Sim {
   }
   playMove(v, move) {
     const P = PLACES.field;
-    if (!v.playT || v.playT.d < 0.5) v.playT = { x: P.x + (this.rand() - 0.5) * (P.w - 4), z: P.z + (this.rand() - 0.5) * (P.d - 4), d: 9 };
+    if (!v.playT || v.playT.d < 0.5) {
+      let x = P.x + (this.rand() - 0.5) * (P.w - 4), z = P.z + (this.rand() - 0.5) * (P.d - 4);
+      if (this.nav) { const c = this.nav.nearestWalkable(...this.nav.cellOf(x, z), 20); if (c) [x, z] = this.nav.center(...c); }
+      v.playT = { x, z, d: 9 };
+    }
     const dx = v.playT.x - v.x, dz = v.playT.z - v.z, d = Math.hypot(dx, dz);
     v.playT.d = d;
     const step = Math.min(d, 2.4 * move);

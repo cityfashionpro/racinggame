@@ -20,6 +20,7 @@ if (!files.length) { console.error('no input files'); process.exit(1); }
 fs.mkdirSync(opt.out, { recursive: true });
 await MeshoptEncoder.ready; await MeshoptDecoder.ready; await MeshoptSimplifier.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const credits = [];
 const place = opt.place ? JSON.parse(fs.readFileSync(opt.place, 'utf8')) : {};
 
 // ---------- FBX / OBJ through three.js -> GLB ----------
@@ -59,6 +60,7 @@ const doc = new Document(); doc.createBuffer();
 let mainScene = doc.createScene('village');
 for (const f of files) {
   const src = await readAny(f);
+  const ex = src.getRoot().getAsset().extras || {}; if (ex.title || ex.author) credits.push({ title: ex.title, author: ex.author, license: ex.license, source: ex.source });
   const map = mergeDocuments(doc, src);
   const key = path.basename(f).replace(/\.[^.]+$/, '');
   const holder = doc.createNode(key);
@@ -87,8 +89,10 @@ const bb = getBounds(mainScene), cell = opt.cell;
 const minX = Math.floor(bb.min[0]) - 2, minZ = Math.floor(bb.min[2]) - 2;
 const nx = Math.ceil((bb.max[0] + 2 - minX) / cell), nz = Math.ceil((bb.max[2] + 2 - minZ) / cell);
 if (nx * nz > 9e6) console.warn('very large grid', nx, nz, '- use a bigger --cell');
-const ground = new Float32Array(nx * nz).fill(-1e9), water = new Float32Array(nx * nz).fill(-1e9);
-let tris = 0;
+const ground = new Float32Array(nx * nz).fill(1e9), water = new Float32Array(nx * nz).fill(-1e9);
+const walls = []; let tris = 0;
+// floor = the lowest flat surface in each cell (a road under a tunnel roof stays walkable);
+// steep faces that stand in the way of a person on that floor make the cell a wall
 for (const node of listMeshNodes(mainScene)) {
   const M = node.getWorldMatrix(), name = node.getName() + ' ' + node.getMesh().getName();
   for (const prim of node.getMesh().listPrimitives()) {
@@ -100,13 +104,31 @@ for (const node of listMeshNodes(mainScene)) {
     const P = (k) => { pos.getElement(k, v); return [M[0] * v[0] + M[4] * v[1] + M[8] * v[2] + M[12], M[1] * v[0] + M[5] * v[1] + M[9] * v[2] + M[13], M[2] * v[0] + M[6] * v[1] + M[10] * v[2] + M[14]]; };
     for (let t = 0; t + 2 < n; t += 3) {
       const a = P(idx ? idx.getScalar(t) : t), b = P(idx ? idx.getScalar(t + 1) : t + 1), c = P(idx ? idx.getScalar(t + 2) : t + 2);
-      raster(isW ? water : ground, a, b, c); tris++;
+      tris++;
+      if (isW) { raster(water, a, b, c, true); continue; }
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, L = Math.hypot(cx, cy, cz) || 1;
+      if (Math.abs(cy / L) > 0.55) raster(ground, a, b, c, false); else walls.push(a, b, c);
     }
   }
 }
+// second pass: walls between knee and head height above the floor block the cell
+const blocked = new Uint8Array(nx * nz);
+for (let k = 0; k < walls.length; k += 3) {
+  const a = walls[k], b = walls[k + 1], c = walls[k + 2];
+  const lo = Math.min(a[1], b[1], c[1]), hi = Math.max(a[1], b[1], c[1]);
+  const x0 = Math.max(0, Math.floor((Math.min(a[0], b[0], c[0]) - minX) / cell)), x1 = Math.min(nx - 1, Math.floor((Math.max(a[0], b[0], c[0]) - minX) / cell));
+  const z0 = Math.max(0, Math.floor((Math.min(a[2], b[2], c[2]) - minZ) / cell)), z1 = Math.min(nz - 1, Math.floor((Math.max(a[2], b[2], c[2]) - minZ) / cell));
+  for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+    const f = ground[j * nx + i]; if (f > 1e8) continue;
+    if (hi > f + 0.45 && lo < f + 1.7 && segNear(i, j, a, b, c)) blocked[j * nx + i] = 1;
+  }
+}
+for (let i = 0; i < ground.length; i++) if (ground[i] > 1e8) ground[i] = -1e9;
 // cells nothing covered (holes) take the lowest neighbour level so the visitor does not fall forever
 let lowest = 1e9; for (const h of ground) if (h > -1e8 && h < lowest) lowest = h; if (lowest > 1e8) lowest = 0;
-for (let i = 0; i < ground.length; i++) if (ground[i] < -1e8) ground[i] = lowest;
+for (let i = 0; i < ground.length; i++) if (ground[i] < -1e8) ground[i] = 320; // outside the model: marked as a hole (no floor)
+for (let i = 0; i < ground.length; i++) if (blocked[i]) ground[i] += 2.5;
 const g16 = Int16Array.from(ground, (h) => Math.max(-32000, Math.min(32000, Math.round(h * 100))));
 const hasWater = water.some((h) => h > -1e8);
 const w16 = Int16Array.from(water, (h) => (h < -1e8 ? -32768 : Math.round(h * 100)));
@@ -123,7 +145,7 @@ resizeTextures(doc, opt.tex);
 await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize());
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
 await io.write(path.join(opt.out, 'village.glb'), doc);
-const meta = { model: 'village.glb', field: { minX, minZ, cell, nx, nz, ground: 'ground.bin', water: hasWater ? 'water.bin' : null }, spawn: place.spawn || [(bb.min[0] + bb.max[0]) / 2, (bb.min[2] + bb.max[2]) / 2], bounds: bb, built: new Date().toISOString() };
+const meta = { model: 'village.glb', field: { minX, minZ, cell, nx, nz, ground: 'ground.bin', water: hasWater ? 'water.bin' : null }, spawn: place.spawn || [(bb.min[0] + bb.max[0]) / 2, (bb.min[2] + bb.max[2]) / 2], bounds: bb, credits, built: new Date().toISOString() };
 fs.writeFileSync(path.join(opt.out, 'village.json'), JSON.stringify(meta, null, 1));
 fs.writeFileSync(path.join(opt.out, 'objects.json'), JSON.stringify(objects, null, 1));
 const after = stats(doc), size = fs.statSync(path.join(opt.out, 'village.glb')).size;
@@ -135,12 +157,11 @@ function stats(d) {
   let t = 0, v = 0; for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const i = p.getIndices(); t += (i ? i.getCount() : p.getAttribute('POSITION').getCount()) / 3; v += p.getAttribute('POSITION').getCount(); }
   return { meshes: d.getRoot().listMeshes().length, materials: d.getRoot().listMaterials().length, textures: d.getRoot().listTextures().length, tris: Math.round(t), verts: v };
 }
-function raster(F, a, b, c) {
+function raster(F, a, b, c, useMax = true) {
   const x0 = Math.max(0, Math.floor((Math.min(a[0], b[0], c[0]) - minX) / cell)), x1 = Math.min(nx - 1, Math.floor((Math.max(a[0], b[0], c[0]) - minX) / cell));
   const z0 = Math.max(0, Math.floor((Math.min(a[2], b[2], c[2]) - minZ) / cell)), z1 = Math.min(nz - 1, Math.floor((Math.max(a[2], b[2], c[2]) - minZ) / cell));
   const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
   if (Math.abs(d) < 1e-9) { // vertical wall: mark its top along the cells it crosses
-    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const top = Math.max(a[1], b[1], c[1]); if (segNear(i, j, a, b, c)) F[j * nx + i] = Math.max(F[j * nx + i], top); }
     return;
   }
   for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
@@ -149,7 +170,7 @@ function raster(F, a, b, c) {
     const e = -0.02;
     if (l1 < e || l2 < e || l3 < e) continue;
     const y = l1 * a[1] + l2 * b[1] + l3 * c[1];
-    const k = j * nx + i; if (y > F[k]) F[k] = y;
+    const k = j * nx + i; if (useMax ? y > F[k] : y < F[k]) F[k] = y;
   }
 }
 function segNear(i, j, a, b, c) {

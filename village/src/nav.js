@@ -7,6 +7,7 @@ export class Field {
     this.minX = meta.minX; this.minZ = meta.minZ; this.cell = meta.cell; this.nx = meta.nx; this.nz = meta.nz;
     this.g = ground; this.w = water;
     this.walk = new Uint8Array(this.nx * this.nz);
+    this.hasWater = !!water && water.some((v) => v !== -32768);
     this.buildWalkable();
   }
   idx(i, j) { return j * this.nx + i; }
@@ -21,6 +22,8 @@ export class Field {
     if (mx - mn > 0.6) return this.gh(Math.round(fx), Math.round(fz));
     return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
   }
+  // camera floor: ignores holes outside the model
+  camFloor(x, z) { const h = this.h(x, z); return h > 300 ? -1e9 : h; }
   water(x, z) { return this.wh(Math.round((x - this.minX) / this.cell - 0.5), Math.round((z - this.minZ) / this.cell - 0.5)); }
   cellOf(x, z) { return [Math.round((x - this.minX) / this.cell - 0.5), Math.round((z - this.minZ) / this.cell - 0.5)]; }
   center(i, j) { return [this.minX + (i + 0.5) * this.cell, this.minZ + (j + 0.5) * this.cell]; }
@@ -28,7 +31,7 @@ export class Field {
     const { nx, nz } = this, step = 0.45 * this.cell;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const h = this.gh(i, j), w = this.wh(i, j);
-      let ok = !(w != null && w - h > 0.45);
+      let ok = h < 300 && !(w != null && w - h > 0.45);
       if (ok) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (Math.abs(this.gh(i + di, j + dj) - h) > step) { ok = false; break; } }
       this.walk[j * nx + i] = ok ? 1 : 0;
     }
@@ -76,7 +79,7 @@ export class Field {
     const cells = []; for (let k = goal; k !== -1; k = from[k]) cells.unshift([k % nx, (k / nx) | 0]);
     const out = []; let a = 0;
     while (a < cells.length - 1) { let b = cells.length - 1; while (b > a + 1 && !this.los(cells[a][0], cells[a][1], cells[b][0], cells[b][1])) b--; out.push(this.center(...cells[b])); a = b; }
-    if (out.length) out[out.length - 1] = [x1, z1];
+    if (out.length && this.ok(...this.cellOf(x1, z1))) out[out.length - 1] = [x1, z1];
     return out;
   }
 }

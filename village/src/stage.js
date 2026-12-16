@@ -12,7 +12,7 @@ const LAMP = /window|lamp|lantern|light|bulb|glow|janala|batti/i;
 export class Stage {
   constructor(scene, quality) {
     this.scene = scene; this.q = quality;
-    this.field = null; this.model = null; this.glow = []; this.info = null;
+    this.field = null; this.model = null; this.glow = []; this.info = null; this.unlit = [];
     this.buildSky(); this.buildRain();
   }
 
@@ -31,6 +31,7 @@ export class Stage {
       for (const m of mats) {
         if (LAMP.test(m.name) || LAMP.test(o.name)) { m.emissive = m.emissive || new THREE.Color(); m.emissive.set('#ffb347'); m.emissiveIntensity = 0; this.glow.push(m); }
         if (m.map) m.map.anisotropy = this.q.low ? 2 : 4;
+        if (m.isMeshBasicMaterial && !this.unlit.some((u) => u.m === m)) this.unlit.push({ m, c: m.color.clone() }); // scans with baked light: darken at night by hand
       }
     });
     this.scene.add(this.model);
@@ -46,17 +47,36 @@ export class Stage {
     const mark = (x, z, w, d, rot, col, text) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), new THREE.MeshStandardMaterial({ color: col, roughness: 1 }));
       m.position.set(x, 0.04, z); m.rotation.y = rot; m.receiveShadow = true; this.scene.add(m);
-      const c = document.createElement('canvas'); c.width = 512; c.height = 96; const x2 = c.getContext('2d');
-      x2.font = 'bold 40px "Noto Sans Bengali", sans-serif'; x2.textAlign = 'center'; x2.textBaseline = 'middle';
-      x2.fillStyle = 'rgba(20,30,24,0.7)'; x2.fillRect(0, 10, 512, 76); x2.fillStyle = '#fff'; x2.fillText(text, 256, 48);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true })); s.scale.set(6, 1.1, 1); s.position.set(x, 3, z); this.scene.add(s);
+      this.sign(x, 3, z, text);
     };
     for (const h of HOMES) mark(h.x, h.z, h.big ? 10 : 8, h.big ? 7 : 6, h.rot, '#b99773', h.name);
     for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond', 'fishing']) { const p = PLACES[id]; mark(p.x, p.z, 6, 6, 0, '#c9b48a', p.name); }
   }
 
+  sign(x, y, z, text) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96; const x2 = c.getContext('2d');
+    x2.font = 'bold 40px "Noto Sans Bengali", sans-serif'; x2.textAlign = 'center'; x2.textBaseline = 'middle';
+    x2.fillStyle = 'rgba(20,30,24,0.7)'; x2.fillRect(0, 10, 512, 76); x2.fillStyle = '#fff'; x2.fillText(text, 256, 48);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(5, 0.95, 1); s.position.set(x, y, z); this.scene.add(s);
+    return s;
+  }
+  // The user's model has no houses yet: mark each home and place with a sign and a round patch on the ground
+  addLabels(fit) {
+    if (!this.field || !fit) return;
+    const disc = new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2);
+    const put = (x, z, text, col) => {
+      const y = this.groundY(x, z);
+      const m = new THREE.Mesh(disc, new THREE.MeshStandardMaterial({ color: col, roughness: 1, transparent: true, opacity: 0.75, depthWrite: false }));
+      m.position.set(x, y + 0.04, z); m.receiveShadow = true; this.scene.add(m);
+      this.sign(x, y + 3.2, z, text);
+    };
+    for (const h of HOMES) put(h.x, h.z, h.name, '#b99773');
+    for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond', 'fishing']) { const p = PLACES[id]; put(p.x, p.z, p.name, '#d8c38f'); }
+  }
+
   groundY(x, z) { return this.field ? this.field.h(x, z) : 0; }
+  camFloor(x, z) { return this.field ? this.field.camFloor(x, z) : 0; }
   waterY(x, z) { return this.field ? this.field.water(x, z) : null; }
 
   buildSky() {
@@ -117,6 +137,7 @@ export class Stage {
     renderer.toneMappingExposure = 1.0 - nightT * 0.25;
     const lampOn = Math.min(1, nightT * 1.5 + twi * 0.4);
     for (const m of this.glow) m.emissiveIntensity = lampOn * 1.6;
+    if (this.unlit.length) { const k = Math.max(0.16, (1 - nightT * 0.84) * (1 - rain * 0.3)); for (const u of this.unlit) u.m.color.copy(u.c).multiplyScalar(k); }
     this.rainMat.opacity = rain * 0.55; this.rain.visible = rain > 0.02;
     if (this.rain.visible) { const p = this.rain.geometry.attributes.position.array; for (let i = 0; i < p.length; i += 6) { p[i + 1] -= dt * 22; p[i + 4] -= dt * 22; if (p[i + 4] < -2) { p[i + 1] += 32; p[i + 4] += 32; } } this.rain.geometry.attributes.position.needsUpdate = true; this.rain.position.set(camPos.x, camPos.y - 12, camPos.z); }
     return { nightT, lampOn };
