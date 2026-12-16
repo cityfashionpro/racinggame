@@ -3,7 +3,7 @@
 import {
   NODES, EDGES, HOMES, PLACES, PLOTS, PLOT_OWNER, JOBS, VILLAGERS, FAMILY, FRIENDS, COURTSHIP,
   DAY_NAMES, HAT_DAYS, PRAYERS, riverX, RIVER_W, BRIDGES,
-} from './data.js?v=24';
+} from './data.js?v=25';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -79,6 +79,10 @@ class Graph {
 }
 
 const LINES = {
+  hitBike: ['উফ! দেখে চালান!', 'আরে আরে, বাইক থামান!', 'মেরে ফেলবেন নাকি!', 'চোখ কোথায় রাখেন ভাই!'],
+  pushed: ['ধাক্কা দিলেন কেন!', 'আরে, এটা কী হলো!', 'কী বেয়াদব রে বাবা!', 'পুলিশ ডাকব কিন্তু!'],
+  saw: ['পুলিশ! পুলিশ!', 'কেউ থানায় খবর দাও!', 'ইশ, লোকটা পড়ে গেল!'],
+  upAgain: ['কোমরটা গেল রে...', 'যাক, হাড় ভাঙেনি।', 'উফ, ব্যথা পেলাম।', 'কী দিনকাল পড়ল!'],
   greetM: ['আসসালামু আলাইকুম', 'কেমন আছেন?', 'কই যান?', 'ভালো তো?'],
   greetR: ['ওয়ালাইকুম আসসালাম', 'আলহামদুলিল্লাহ, ভালো', 'এই তো, কাজে যাই', 'ভালো আছি'],
   greetH: ['নমস্কার', 'কেমন আছো?', 'ভালো আছি গো'],
@@ -125,6 +129,15 @@ export class Sim {
   dow() { return (this.startDow + this.day() - 1) % 7; }
   isHat() { return HAT_DAYS.includes(this.dow()); }
   log(text, who = null) { this.news.push({ t: this.t, text, who }); if (this.news.length > 120) this.news.shift(); for (const f of this.listeners) f(text, who); }
+  // the visitor knocked someone over (pushed them, or hit them with the bike)
+  knock(v, how) {
+    if (v.downT > 0 || v.hidden || v.boating) return false;
+    v.downT = 4.5; v.downAt = 4.5;
+    this.say(v, this.pick(how === 'bike' ? LINES.hitBike : LINES.pushed), 4);
+    for (const o of this.v) if (o !== v && !o.hidden && Math.hypot(o.x - v.x, o.z - v.z) < 14 && !(o.downT > 0)) { this.say(o, this.pick(LINES.saw), 3); break; }
+    this.log(how === 'bike' ? `${v.name}কে বাইক দিয়ে ধাক্কা দিলেন! তিনি পড়ে গেলেন।` : `${v.name}কে ধাক্কা দিয়ে ফেলে দিলেন!`, v.id);
+    return true;
+  }
   say(v, text, dur = 4) { this.speech.push({ id: v.id, text, until: this.t + dur }); }
   pick(arr) { return arr[Math.floor(this.rand() * arr.length)]; }
 
@@ -701,6 +714,8 @@ export class Sim {
 
     for (const v of this.v) {
       this.applyEffects(v, dm);
+      // knocked down by the visitor: on the ground for a few seconds, then up again
+      if (v.downT > 0) { v.downT -= move; v.moving = false; if (v.downT <= 0) { v.downT = 0; this.say(v, this.pick(LINES.upAgain), 3); } continue; }
       if (v.state === 'walk') this.walk(v, move * (this.weather.raining ? 1.3 : 1) * (v.act.type === 'play' ? 1.3 : 1));
       else if (this.t >= v.act.until) this.decide(v, false);
       else if ((v.lastCheck ?? -99) + 10 < this.t) { v.lastCheck = this.t; this.decide(v, false); }

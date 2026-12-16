@@ -96,3 +96,19 @@ body.no3d #map .close { display: none; }
 #map { max-height: 96vh; overflow-y: auto; }
 body.no3d #map { max-height: calc(100vh - 60px); }
 #dbg { position: fixed; left: 8px; top: 110px; z-index: 40; background: rgba(0,0,0,0.75); color: #cfe; font-size: 11px; padding: 6px; max-width: 40vw; white-space: pre-wrap; }
+/* bike, push and the police */
+#ride, #push { position: fixed; display: none; z-index: 6; border: 2px solid rgba(255,255,255,0.55); color: #222; font-size: 15px; font-weight: 600; border-radius: 22px; padding: 9px 16px; }
+#ride { right: calc(22px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); background: #f0b43c; }
+#ride.show, #push.show { display: block; }
+#push { right: calc(22px + env(safe-area-inset-right)); bottom: calc(170px + env(safe-area-inset-bottom)); background: #e9e3d6; }
+body:not(.touch) #ride, body:not(.touch) #push { bottom: 26px; right: 24px; }
+body:not(.touch) #push { right: 190px; }
+body.riding #run { display: none !important; }
+#speedo { position: fixed; display: none; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); background: rgba(20,30,24,0.6); color: #fff; padding: 4px 14px; border-radius: 14px; font-size: 18px; font-variant-numeric: tabular-nums; }
+body.riding #speedo { display: block; }
+#wanted { position: fixed; display: none; z-index: 5; top: calc(58px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: rgba(20,24,40,0.7); color: #fff; padding: 3px 14px; border-radius: 14px; font-size: 14px; text-align: center; pointer-events: none; }
+#wanted.on { display: block; }
+#wanted .st { color: #ffd23f; font-size: 20px; letter-spacing: 2px; }
+#wanted.cool .st { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.35; } }
+body.touch #info.open ~ #ride, body.touch #info.open ~ #push { display: none; }

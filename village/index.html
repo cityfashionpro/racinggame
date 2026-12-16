@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>স্নানঘাটা: জীবন্ত গ্রাম</title>
-  <link rel="stylesheet" href="style.css?v=24" />
+  <link rel="stylesheet" href="style.css?v=25" />
   <script>
     // show any error on the page itself, since phones have no console
     window.addEventListener('error', (e) => { const b = document.getElementById('err'); if (b) { b.style.display = 'block'; b.textContent += (e.message || e) + ' @ ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '') + '\n'; } });
@@ -40,6 +40,10 @@
   <div id="joy"><div id="knob"></div></div>
   <button id="jump">লাফ</button>
   <button id="run">দৌড়</button>
+  <button id="ride">বাইকে উঠুন</button>
+  <button id="push">ধাক্কা</button>
+  <div id="speedo">০ কিমি/ঘ</div>
+  <div id="wanted"><div class="st">☆☆☆</div><div>পুলিশ খুঁজছে</div></div>
 
   <div id="info" class="panel"><button class="close">✕</button><div class="body"></div></div>
   <div id="list" class="panel"><button class="close">✕</button><h3>স্নানঘাটাের মানুষ</h3><div class="grid"></div></div>
@@ -54,6 +58,8 @@
         <li><b>হাঁটা:</b> ফোনে বাঁ দিকে আঙুল টেনে, কম্পিউটারে W A S D বা তীর চাবি</li>
         <li><b>দৌড় আর লাফ:</b> দৌড় আর লাফ বোতাম, অথবা Shift আর Space</li>
         <li><b>ঘুরে দেখা:</b> পর্দা টেনে ক্যামেরা ঘোরান, দুই আঙুলে বা মাউসের চাকায় কাছে-দূরে</li>
+        <li><b>বাইক:</b> শুরুর জায়গার পাশের টিনের গ্যারেজে আছে। কাছে গিয়ে "বাইকে উঠুন" (কম্পিউটারে E)। ফোনে আঙুল টেনে ওপরে গতি, নিচে ব্রেক, ডানে-বাঁয়ে ঘোরানো; কম্পিউটারে W S A D, Space ব্রেক</li>
+        <li><b>পুলিশ:</b> কাউকে ধাক্কা দিলে বা বাইক দিয়ে মারলে পুলিশ আসবে। দূরে সরে থাকলে তারকা কমে যায়, ধরা পড়লে থানা ঘুরে আবার গ্যারেজে</li>
         <li><b>কারও জীবন দেখা:</b> কোনো মানুষের ওপর চাপ দিন, তাঁর ক্ষুধা, কাজ, বন্ধু আর দিনলিপি দেখবেন</li>
         <li><b>সময়:</b> ১x মানে লাইভ (এক সেকেন্ডে আধা মিনিট), ৬০x দিলে পুরো দিন দ্রুত দেখবেন</li>
       </ul>
@@ -65,6 +71,6 @@
   <div id="wait3d">আপনার 3D গ্রামের ফাইল এখনো বসানো হয়নি। ততক্ষণ গ্রামবাসীরা ফাঁকা মাঠে নিজেদের জীবন চালাচ্ছে।</div>
   <div id="no3d">এই ব্রাউজারে 3D গ্রাফিক্স চালু নেই, তাই গ্রামটা মানচিত্রে দেখাচ্ছে। Chrome বা অন্য ব্রাউজারে খুললে পুরো 3D গ্রাম দেখবেন।</div>
   <pre id="err"></pre>
-  <script type="module" src="./src/main.js?v=24"></script>
+  <script type="module" src="./src/main.js?v=25"></script>
 </body>
 </html>

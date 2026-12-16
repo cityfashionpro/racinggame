@@ -1,6 +1,6 @@
 // গ্রামবাসীদের 3D শরীর, পোশাক, হাঁটা আর কাজের নড়াচড়া, নামের ট্যাগ আর কথার বুদবুদ।
 import * as THREE from 'three';
-import { makeVillager, outfit } from './villager.js?v=24';
+import { makeVillager, outfit } from './villager.js?v=25';
 
 const SKIN = ['#8d5a3b', '#9c6644', '#7a4b30', '#a8734f', '#86563a'];
 const matCache = new Map();
@@ -157,8 +157,9 @@ export class People {
       const hidden = v.hidden || (far && v.id !== selectedId);
       p.root.visible = !hidden;
       if (hidden) { p.bubble.visible = false; continue; }
-      const anim = v.state === 'walk' ? 'walk' : (a ? a.anim : 'idle');
-      const moving = v.state === 'walk' || (anim === 'play' && v.moving);
+      const down = v.downT > 0;
+      const anim = down ? 'idle' : v.state === 'walk' ? 'walk' : (a ? a.anim : 'idle');
+      const moving = !down && (v.state === 'walk' || (anim === 'play' && v.moving));
       let gy = this.groundY(v.x, v.z);
       const wy = this.opts.waterY ? this.opts.waterY(v.x, v.z) : null;
       if (v.boating) gy = (wy ?? gy) + 0.2;
@@ -239,6 +240,14 @@ export class People {
           case 'play': { aL.rotation.x = -0.3; aR.rotation.x = -0.3; break; }
           default: { aL.rotation.z = -0.1 - Math.sin(p.ph * 0.5) * 0.03; aR.rotation.z = 0.1 + Math.sin(p.ph * 0.5) * 0.03; if (speech.has(v.id)) aR.rotation.x = -0.5 - Math.max(0, Math.sin(p.ph * 2)) * 0.5; }
         }
+      }
+      if (down) {
+        // flat on the back: a quick fall, a few seconds on the ground, then up again
+        const k = Math.min(1, (v.downAt - v.downT) / 0.35, v.downT / 0.9);
+        p.body.rotation.x = -1.45 * k; p.body.position.y = 0.12 * k;
+        aL.rotation.set(-0.3 * k, 0, -0.08 - 0.9 * k); aR.rotation.set(-0.3 * k, 0, 0.08 + 0.9 * k);
+        lL.rotation.set(-0.35 * k, 0, 0.15 * k); lR.rotation.set(0.05, 0, -0.12 * k); p.hips.position.y = 0.82;
+        for (const q in p.props) p.props[q].visible = false;
       }
       if (v.boating) { p.props.pole.visible = true; aR.rotation.x = -1.3 + Math.sin(p.ph * 0.9) * 0.5; aL.rotation.x = -1.6 + Math.sin(p.ph * 0.9) * 0.5; }
       // labels and speech; only nearby people cast shadows (cheaper on phones)

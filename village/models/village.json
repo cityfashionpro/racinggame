@@ -135,5 +135,23 @@
    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
    "source": "https://sketchfab.com/3d-models/rigged-t-pose-human-male-w-50-face-blendshapes-cc7e4596bcd145208a6992c757854c07"
   }
+ },
+ "bike": {
+  "model": "bike.glb",
+  "credit": {
+   "title": "Three Cylinder Naked Street Bike",
+   "author": "Jamie Hamel-Smith (https://sketchfab.com/jamie3d)",
+   "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+   "source": "https://sketchfab.com/3d-models/three-cylinder-naked-street-bike-0897a975845647919728095d117a6255"
+  }
+ },
+ "police": {
+  "model": "police.glb",
+  "credit": {
+   "title": "Police car",
+   "author": "Mateusz Woliński (https://sketchfab.com/jeandiz)",
+   "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+   "source": "https://sketchfab.com/3d-models/police-car-9166b13b6ae341f4bfc093edb71d74f4"
+  }
  }
 }

@@ -1,15 +1,17 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=24';
-import { Stage } from './stage.js?v=24';
-import { fitLayout, fitReal } from './layout.js?v=24';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=24';
-import { Trees } from './trees.js?v=24';
-import { buildAirport } from './airport.js?v=24';
-import { People, makeBody } from './people.js?v=24';
-import { loadHuman, poseHuman } from './human.js?v=24';
-import { loadVillagerKit } from './villager.js?v=24';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=24';
+import { Sim, clockText, toBn, gen } from './sim.js?v=25';
+import { Stage } from './stage.js?v=25';
+import { fitLayout, fitReal } from './layout.js?v=25';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=25';
+import { Trees } from './trees.js?v=25';
+import { buildAirport } from './airport.js?v=25';
+import { People, makeBody } from './people.js?v=25';
+import { loadHuman, poseHuman, poseRider } from './human.js?v=25';
+import { Ride } from './ride.js?v=25';
+import { Police } from './police.js?v=25';
+import { loadVillagerKit } from './villager.js?v=25';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=25';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -126,7 +128,7 @@ if (stage.field && stage.meta && stage.meta.props) {
 }
 stage.addLabels && stage.addLabels(fit);
 // the 3D models' licences ask for credit: show it on the start card and the map
-const allCredits = [...((stage.meta && stage.meta.credits) || []), ...(((stage.meta && stage.meta.props) || []).map((p) => p.credit).filter(Boolean)), ...(stage.meta && stage.meta.player && stage.meta.player.credit ? [stage.meta.player.credit] : []), ...(stage.meta && stage.meta.villager && stage.meta.villager.credit ? [stage.meta.villager.credit] : [])];
+const allCredits = [...((stage.meta && stage.meta.credits) || []), ...(((stage.meta && stage.meta.props) || []).map((p) => p.credit).filter(Boolean)), ...(stage.meta && stage.meta.player && stage.meta.player.credit ? [stage.meta.player.credit] : []), ...(stage.meta && stage.meta.villager && stage.meta.villager.credit ? [stage.meta.villager.credit] : []), ...['bike', 'police'].map((k) => stage.meta && stage.meta[k] && stage.meta[k].credit).filter(Boolean)];
 if (allCredits.length) {
   const link = (t) => esc(t).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const html = '3D মডেল: ' + allCredits.map((c) => `"${link(c.title || '')}"${c.author ? ' by ' + link(c.author) : ''}${c.source ? ' (' + link(c.source) + ')' : ''}${c.license ? ', ' + link(c.license) : ''}`).join('; ');
@@ -151,7 +153,8 @@ const B = world ? world.bounds : stage.field ? { x0: stage.field.minX, z0: stage
 const SB = (() => { const L = Math.max(B.x1 - B.x0, B.z1 - B.z0); return { x0: (B.x0 + B.x1) / 2 - L / 2, z0: (B.z0 + B.z1) / 2 - L / 2, L }; })();
 const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120, waterY: (x, z) => stage.waterY(x, z) });
 // real bodies for the villagers (one model, many outfits); the simple bodies stand in until it loads
-if (params.get('simple') == null) loadVillagerKit(base).then((kit) => { people.useKit(kit, quality.low ? 14 : 22); window.__villagers = 'real'; }).catch((e) => console.error('villager model', e));
+let villagerKit = null;
+if (params.get('simple') == null) loadVillagerKit(base).then((kit) => { villagerKit = kit; people.useKit(kit, quality.low ? 14 : 22); window.__villagers = 'real'; }).catch((e) => console.error('villager model', e));
 
 // jump the clock for testing or for a chosen start time (?t=17.5)
 if (params.get('t')) {
@@ -162,6 +165,7 @@ if (params.get('t')) {
 // ---------- the visitor (player) ----------
 const playerBody = makeBody({ i: 3, age: 26, g: 'm', look: { shirt: '#f39c12', pants: '#24425f' } });
 scene.add(playerBody.root);
+playerBody.root.rotation.order = 'YXZ';
 // the user's realistic person model replaces the simple body once it has loaded
 let human = null;
 if (stage.meta && stage.meta.player) loadHuman(base + stage.meta.player.model).then((hm) => {
@@ -171,10 +175,12 @@ const P = { x: -20, z: -10, y: 0, vx: 0, vz: 0, vy: 0, h: Math.PI * 0.75, ground
 P.x = 6; P.z = -4;
 if (world) { [P.x, P.z] = world.spawn; } else if (stage.meta && stage.meta.spawn) { [P.x, P.z] = stage.meta.spawn; }
 P.y = groundY(P.x, P.z);
+P.down = 0; P.downAt = 1; P.pushT = 0;
 
 // ---------- input ----------
 const keys = new Set();
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys.add(e.code); if (e.code === 'Space') { wantJump = true; e.preventDefault(); } if (e.code === 'KeyF' && selected) toggleFollow(); if (e.code === 'KeyM') toggleMap(); if (e.code === 'KeyP') setSpeed(speed ? 0 : 1); });
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys.add(e.code); if (e.code === 'Space') { wantJump = true; e.preventDefault(); } if (e.code === 'KeyF' && selected) toggleFollow(); if (e.code === 'KeyM') toggleMap(); if (e.code === 'KeyP') setSpeed(speed ? 0 : 1); if (e.code === 'KeyE') toggleRide(); if (e.code === 'KeyG') doPush(); window.__audioOk = true; });
+addEventListener('pointerdown', () => { window.__audioOk = true; }, { capture: true });
 addEventListener('keyup', (e) => keys.delete(e.code));
 let wantJump = false;
 const joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 };
@@ -214,7 +220,10 @@ const endPtr = (e) => {
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('wheel', (e) => { cam.dist = THREE.MathUtils.clamp(cam.dist * (1 + Math.sign(e.deltaY) * 0.12), 3, 60); e.preventDefault(); }, { passive: false });
 const jumpBtn = $('#jump'), runBtn = $('#run');
-jumpBtn.addEventListener('pointerdown', (e) => { wantJump = true; e.preventDefault(); });
+jumpBtn.addEventListener('pointerdown', (e) => { wantJump = true; R.brake = true; e.preventDefault(); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpBtn.addEventListener(ev, () => { R.brake = false; });
+$('#ride').addEventListener('pointerdown', (e) => { toggleRide(); e.preventDefault(); });
+$('#push').addEventListener('pointerdown', (e) => { doPush(); e.preventDefault(); });
 runBtn.addEventListener('pointerdown', (e) => { P.runToggle = !P.runToggle; runBtn.classList.toggle('on', P.runToggle); e.preventDefault(); });
 if (isTouch) document.body.classList.add('touch');
 
@@ -265,6 +274,8 @@ function stepPlayer(dt) {
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   if (joy.id !== null) { ix += joy.x; iz -= joy.y; }
+  if (P.down > 0) { ix = 0; iz = 0; P.down = Math.max(0, P.down - dt); wantJump = false; }
+  P.pushT = Math.max(0, P.pushT - dt);
   const mag = Math.min(1, Math.hypot(ix, iz));
   if (mag > 0.05 && following) stopFollow();
   const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), rx = -fz, rz = fx;
@@ -308,7 +319,10 @@ function stepPlayer(dt) {
 
 function animatePlayer(dt, sp) {
   const b = playerBody;
-  b.root.position.set(P.x, P.y, P.z); b.root.rotation.y = P.h;
+  b.root.position.set(P.x, P.y, P.z); b.root.rotation.set(0, P.h, 0);
+  // thrown off the bike: flat on the back for a moment, then up
+  const lie = P.down > 0 ? Math.min(1, (P.downAt - P.down) / 0.25, P.down / 0.6) : 0;
+  if (lie > 0) { b.root.rotation.x = -1.42 * lie; b.root.position.y += 0.14 * lie; sp = 0; }
   P.ph += dt * (sp > 0.3 ? 2.2 + sp * 1.25 : 2);
   const s = Math.sin(P.ph), amp = Math.min(1, sp / 3.6) * (sp > 5 ? 0.95 : 0.55);
   const [lL, lR] = b.legs, [aL, aR] = b.arms;
@@ -318,7 +332,171 @@ function animatePlayer(dt, sp) {
   b.body.position.y = sp > 0.3 ? Math.abs(Math.cos(P.ph)) * 0.05 : 0;
   if (!P.ground && !P.swim) { lL.rotation.x = -0.6; lR.rotation.x = 0.3; aL.rotation.set(-2.2, 0, -0.3); aR.rotation.set(-2.2, 0, 0.3); }
   if (P.swim) { const w = Math.sin(P.ph * 1.3); aL.rotation.set(-2.6 + w, 0, -0.3); aR.rotation.set(-2.6 - w, 0, 0.3); b.hips.rotation.x = 0.9; lL.rotation.x = w * 0.4; lR.rotation.x = -w * 0.4; }
-  if (human) poseHuman(human, { ph: P.ph, sp, air: !P.ground && !P.swim, swim: P.swim, dt });
+  if (human) poseHuman(human, { ph: P.ph, sp, air: !P.ground && !P.swim && lie === 0, swim: P.swim, dt });
+  if (human && lie > 0) { const B = human.bones; B.armL.rotation.set(-0.2, 0, 1.2); B.armR.rotation.set(-0.2, 0, -1.2); B.legL.rotation.set(-0.3, 0, 0.1); }
+  if (human && P.pushT > 0) { const B = human.bones, k = Math.sin(Math.min(1, (0.35 - P.pushT) / 0.35) * Math.PI); B.armL.rotation.set(-1.5 * k, 0, 0.42 * (1 - k * 0.7)); B.armR.rotation.set(-1.5 * k, 0, -0.42 * (1 - k * 0.7)); B.chest.rotation.x = 0.15 * k; }
+}
+
+// ---------- the motorbike ----------
+// tree trunks, for the bike to hit (the visitor walks between them)
+const treeHash = new Map(), TH = 8;
+for (const t of forest) for (const b of t.list) { const k = Math.floor(b.x / TH) * 100003 + Math.floor(b.z / TH); (treeHash.get(k) || treeHash.set(k, []).get(k)).push([b.x, b.z, b.at ? 1.2 : 0.22 + 0.12 * (b.s || 1)]); }
+function treeAt(x, z, r) {
+  const gi = Math.floor(x / TH), gj = Math.floor(z / TH);
+  for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const [tx, tz, tr] of treeHash.get((gi + a) * 100003 + gj + c) || []) if ((x - tx) ** 2 + (z - tz) ** 2 < (tr + r) ** 2) return true;
+  return false;
+}
+const R = { on: false, brake: false, off: false, foot: 1, crashT: 0 };
+const ride = new Ride({ scene, world, groundY, waterY: (x, z) => stage.waterY(x, z), raining: () => sim.weather.rain || 0, colliders, treeAt, bounds: B });
+ride.attach(scene);
+const bikeMeta = stage.meta && stage.meta.bike;
+if (bikeMeta && params.get('nobike') == null) ride.load(base + bikeMeta.model).then(() => {
+  const g = ride.placeGarage(P.x, P.z);
+  const d = $('#dbg'); if (d) d.textContent += '\nbike ' + JSON.stringify({ garage: [g.x, g.z, g.y, g.rot].map((v) => +v.toFixed(2)), fromStart: +Math.hypot(g.x - P.x, g.z - P.z).toFixed(1), surface: ride.surface(ride.x, ride.z) });
+  if (params.has('ridetest')) rideTest();
+}).catch((e) => console.error('bike model', e));
+const RIDER_Y = 0.95 - 0.966 - 0.03; // the hip joint over the seat
+function mount() {
+  if (!ride.ready || ride.fallen > 0 || P.down > 0) return;
+  R.on = true; R.off = false; following = false;
+  ride.lean.add(playerBody.root); playerBody.root.position.set(0, RIDER_Y, -0.14); playerBody.root.rotation.set(0, 0, 0);
+  P.vx = P.vz = P.vy = 0; P.swim = false; ride.roll = 0.08;
+  document.body.classList.add('riding'); jumpBtn.textContent = 'ব্রেক';
+  R.camDist = cam.dist; cam.dist = Math.max(cam.dist, 7.5);
+}
+function dismount(thrown) {
+  R.on = false; R.off = false; scene.add(playerBody.root);
+  document.body.classList.remove('riding'); jumpBtn.textContent = 'লাফ';
+  const h = ride.h, cs = Math.cos(h), sn = Math.sin(h);
+  let x, z;
+  if (thrown) { x = ride.x + sn * 1.6; z = ride.z + cs * 1.6; } else { x = ride.x + cs * 0.85; z = ride.z - sn * 0.85; }
+  if (Math.hypot(x - ride.x, z - ride.z) > 0) [x, z] = collide(x, z, ride.y);
+  P.x = x; P.z = z; P.y = Math.max(groundY(x, z, ride.y + 0.6), ride.y - 0.5); P.h = h; P.vy = 0; P.ground = true;
+  P.vx = thrown ? sn * Math.min(6, Math.abs(ride.v) * 0.5) : 0; P.vz = thrown ? cs * Math.min(6, Math.abs(ride.v) * 0.5) : 0;
+  if (!thrown) { ride.v = 0; ride.roll = -0.12; ride.steer = 0; ride.pose(0); }
+  if (R.camDist) cam.dist = R.camDist;
+}
+function toggleRide() {
+  if (R.on) { if (Math.abs(ride.v) < 3) dismount(false); else R.off = true; return; }
+  if (ride.ready && ride.near(P.x, P.z) < 3.1) mount();
+}
+function rideInput() {
+  let thr = 0, brk = 0, st = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) thr = 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) brk = 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) st -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) st += 1;
+  if (keys.has('Space') || R.brake) brk = 1;
+  if (joy.id !== null) {
+    const y = -joy.y;
+    if (y > 0.15) thr = Math.max(thr, Math.min(1, (y - 0.15) / 0.65));
+    if (y < -0.25) brk = Math.max(brk, Math.min(1, (-y - 0.25) / 0.55));
+    st += joy.x;
+  }
+  if (R.off) { thr = 0; brk = 1; }
+  if (R.test) ({ thr, brk, st } = R.test(thr, brk, st));
+  return { throttle: thr, brake: brk, steer: THREE.MathUtils.clamp(st, -1, 1), touch: joy.id !== null };
+}
+function stepRide(dt) {
+  if (R.on) {
+    ride.step(dt, rideInput());
+    // the visitor goes where the bike goes
+    P.x = ride.x; P.z = ride.z; P.y = ride.y; P.h = ride.h;
+    const sp = Math.abs(ride.v);
+    R.foot += ((sp < 0.6 && !ride.air ? 1 : 0) - R.foot) * Math.min(1, dt * 6);
+    if (human) poseRider(human, { steer: ride.barAngle(), crouch: 0.15 + Math.min(1, sp / 25) * 0.55, foot: R.foot });
+    if (R.off && sp < 3) dismount(false);
+    // riding into people knocks them over, and that is a crime
+    if (R.on && sp > 2.5) {
+      const fx = ride.x + Math.sin(ride.h) * 0.75 * Math.sign(ride.v), fz = ride.z + Math.cos(ride.h) * 0.75 * Math.sign(ride.v);
+      for (const p of people.list) {
+        const v = p.v; if (!p.root.visible || v.hidden || v.downT > 0 || Math.abs(p.y - ride.y) > 1.2) continue;
+        if (Math.hypot(v.x - fx, v.z - fz) < 0.75 || Math.hypot(v.x - ride.x, v.z - ride.z) < 0.55) {
+          if (sim.knock(v, 'bike')) { police.crime(sp > 12 ? 2 : 1); ride.v *= 0.7; if (sp > 16) ride.crash('person'); }
+        }
+      }
+    }
+  } else if (ride.fallen > 0) ride.step(dt, { throttle: 0, brake: 0, steer: 0 });
+  // crashes and bumps
+  for (const e of ride.events.splice(0)) {
+    if (e.type !== 'crash') continue;
+    const wet = e.why === 'water';
+    if (R.on) { dismount(true); if (!wet) { P.down = P.downAt = 2.2; } }
+    R.crashT = wet ? 0.01 : 2.6;
+    addNews(wet ? 'বাইক নিয়ে পানিতে পড়লেন! বাইকটা গ্যারেজে ফিরিয়ে রাখা হলো।' : e.why === 'car' ? 'পুলিশের গাড়ি বাইকে ধাক্কা দিল! আপনি ছিটকে পড়লেন।' : e.why === 'slide' ? 'বাইক পিছলে পড়ে গেল! আস্তে বাঁক নিন, বৃষ্টিতে আর কাঁচা রাস্তায় গ্রিপ কম।' : 'দুর্ঘটনা! আপনি বাইক থেকে ছিটকে পড়লেন।');
+  }
+  if (R.crashT > 0) { R.crashT -= dt; if (R.crashT <= 0) { if (ride.fallen > 0) { const wy = stage.waterY(ride.x, ride.z); if (wy != null && wy > groundY(ride.x, ride.z) + 0.3) ride.park(); else ride.pickUp(); } ride.pose(0); } }
+}
+// someone in front within reach
+function nearVictim(r) {
+  let best = null, bd = r;
+  for (const p of people.list) {
+    const v = p.v; if (!p.root.visible || v.hidden || v.downT > 0 || Math.abs(p.y - P.y) > 1) continue;
+    const d = Math.hypot(v.x - P.x, v.z - P.z); if (d >= bd) continue;
+    let dh = Math.atan2(v.x - P.x, v.z - P.z) - P.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    if (Math.abs(dh) < 1.7 || d < 0.9) { bd = d; best = v; }
+  }
+  return best;
+}
+function doPush() {
+  if (R.on || P.down > 0 || P.pushT > 0) return;
+  const v = nearVictim(1.7); P.pushT = 0.35;
+  if (!v) return;
+  P.h = Math.atan2(v.x - P.x, v.z - P.z);
+  if (sim.knock(v, 'push')) police.crime(1);
+}
+
+// ---------- the police ----------
+const police = new Police({ scene, world, groundY, waterY: (x, z) => stage.waterY(x, z), get kit() { return villagerKit; }, addNews: (t) => addNews(t), bounds: B });
+const policeMeta = stage.meta && stage.meta.police;
+if (policeMeta && params.get('nopolice') == null) police.load(base + policeMeta.model).catch((e) => console.error('police model', e));
+const PS = { x: 0, z: 0, h: 0, speed: 0, riding: false, push(dx, dz) { const [x, z] = collide(P.x + dx, P.z + dz, P.y); P.x = x; P.z = z; } };
+function stepPolice(dt) {
+  PS.x = P.x; PS.z = P.z; PS.h = P.h; PS.riding = R.on; PS.speed = R.on ? Math.abs(ride.v) : P.down > 0 ? 0 : Math.hypot(P.vx, P.vz);
+  const r = police.update(dt, PS);
+  if (r === 'ram' && R.on) ride.crash('car');
+  if (r === 'arrest') {
+    if (R.on) dismount(false);
+    police.clear(); ride.park();
+    const [fx, fz] = ride.front || [ride.x + 2, ride.z];
+    P.x = fx; P.z = fz; P.y = groundY(fx, fz) + 0.1; P.vx = P.vz = P.vy = 0; P.down = 0; P.h = ride.h + Math.PI;
+    cam.tx = P.x; cam.tz = P.z; cam.ty = P.y + 1.4;
+    addNews('পুলিশ আপনাকে ধরে ফেলল! থানায় কিছুক্ষণ বসিয়ে সতর্ক করে ছেড়ে দিয়েছে। আপনি আবার গ্যারেজের সামনে।');
+  }
+}
+
+// a scripted ride for checking on a machine with no screen: ?ridetest
+function rideTest() {
+  const out = { start: [ride.x, ride.z].map((v) => +v.toFixed(1)) };
+  [P.x, P.z] = ride.front; mount(); out.mounted = R.on;
+  let t = 0, maxV = 0, dist = 0, lx = ride.x, lz = ride.z, crashes = 0;
+  R.test = (thr, brk, st) => {
+    t += 1 / 60;
+    // ride out of the shed, then follow the road ahead, steering gently
+    const road = world ? world.roadLift(ride.x + Math.sin(ride.h) * 6, ride.z + Math.cos(ride.h) * 6) > 0 : true;
+    let s2 = 0;
+    if (!road) { const l = world.roadLift(ride.x + Math.sin(ride.h + 0.6) * 6, ride.z + Math.cos(ride.h + 0.6) * 6) > 0, r = world.roadLift(ride.x + Math.sin(ride.h - 0.6) * 6, ride.z + Math.cos(ride.h - 0.6) * 6) > 0; s2 = l ? -0.6 : r ? 0.6 : 0.3; }
+    return { thr: t < 9 ? 1 : 0, brk: t >= 9 ? 1 : 0, st: s2 };
+  };
+  const iv = setInterval(() => {
+    maxV = Math.max(maxV, Math.abs(ride.v)); dist += Math.hypot(ride.x - lx, ride.z - lz); lx = ride.x; lz = ride.z; if (ride.fallen > 0) crashes++;
+    if (t > 12) {
+      clearInterval(iv); R.test = null;
+      Object.assign(out, { maxKmh: Math.round(maxV * 3.6), dist: Math.round(dist), end: [ride.x, ride.z].map((v) => +v.toFixed(1)), crashedFrames: crashes, riding: R.on, surface: ride.surface(ride.x, ride.z), lean: +ride.roll.toFixed(2) });
+      const d = $('#dbg'); if (d) d.textContent += '\nridetest ' + JSON.stringify(out);
+      if (params.has('crimetest')) crimeTest();
+    }
+  }, 100);
+}
+function crimeTest() {
+  if (R.on) { ride.v = 0; dismount(false); }
+  const out = {};
+  police.crime(2, 'test'); out.stars = police.stars;
+  let n = 0; const iv = setInterval(() => {
+    n++;
+    if (n === 20 || n === 80 || n === 160) { const c = police.cars[0]; out['t' + n / 10] = { cars: police.cars.length, d: c ? Math.round(Math.hypot(c.x - P.x, c.z - P.z)) : null, v: c ? +c.v.toFixed(1) : null, mode: c && c.mode, officer: !!(c && c.officer), stars: police.stars }; }
+    if (n >= 160) { clearInterval(iv); out.graph = police.graph && police.graph.count; const d = $('#dbg'); if (d) d.textContent += '\ncrimetest ' + JSON.stringify(out); }
+  }, 100);
 }
 
 // ---------- selection, follow ----------
@@ -526,13 +704,16 @@ function frame() {
   let dm = dt * 0.5 * speed, mv = dt * speed;
   const n = Math.max(1, Math.ceil(dm / 0.5));
   for (let i = 0; i < n; i++) sim.update(dm / n, mv / n);
-  stepPlayer(dt);
+  if (R.on) stepRide(dt); else { stepPlayer(dt); stepRide(dt); }
+  stepPolice(dt);
   if (world && world.airport) world.airport.tick(dt);
   // camera target
   if (following && selected) {
     const p = people.byId[selected];
     if (!p.v.hidden) tgt.set(p.v.x, p.y + 1.3 * p.sc, p.v.z);
   } else tgt.set(P.x, P.y + 1.4, P.z);
+  // on the bike the camera swings round behind it (unless the screen was dragged just now)
+  if (R.on && performance.now() - cam.lastDrag > 1500 && ride.v > 1) { let dh = ride.h - cam.yaw; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); cam.yaw += dh * Math.min(1, dt * 2.4); }
   const ease = 1 - Math.pow(0.0005, dt);
   cam.tx += (tgt.x - cam.tx) * ease; cam.ty += (tgt.y - cam.ty) * ease; cam.tz += (tgt.z - cam.tz) * ease;
   const cp = Math.cos(cam.pitch);
@@ -559,6 +740,12 @@ function frame() {
     if (selected && panelOpen) renderInfo(false);
     if ($('#list').classList.contains('open')) { const bs = $('#list .grid').children; sim.v.forEach((v, i) => { if (bs[i]) bs[i].lastChild.textContent = sim.status(v); }); }
     $('#swim').classList.toggle('on', P.swim);
+    // the bike's buttons: get on near it, get off while riding; push someone close by
+    const nearBike = ride.ready && !R.on && ride.fallen === 0 && P.down <= 0 && ride.near(P.x, P.z) < 3.1;
+    const rb = $('#ride'); rb.classList.toggle('show', R.on || nearBike); rb.textContent = R.on ? (isTouch ? 'নামুন' : 'নামুন (E)') : (isTouch ? 'বাইকে উঠুন' : 'বাইকে উঠুন (E)');
+    $('#push').classList.toggle('show', !R.on && P.down <= 0 && !!nearVictim(1.9));
+    if (!isTouch) $('#push').textContent = 'ধাক্কা (G)';
+    if (R.on) $('#speedo').textContent = toBn(Math.round(Math.abs(ride.v) * 3.6)) + ' কিমি/ঘ';
   }
   if (mapT <= 0) { mapT = quality.low ? 0.2 : 0.1; drawMini(); if ($('#map').classList.contains('open')) drawBig(); }
   renderer.render(scene, camera);
@@ -568,5 +755,5 @@ function frame() {
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 frame();
-window.__village = { sim, P, cam, select, setSpeed };
+window.__village = { sim, P, cam, select, setSpeed, ride, police, R };
 document.body.classList.add('ready');

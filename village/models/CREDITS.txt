@@ -72,3 +72,29 @@ Model License:
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Rigged T-Pose Human Male w 50 Face Blendshapes" (https://sketchfab.com/3d-models/rigged-t-pose-human-male-w-50-face-blendshapes-cc7e4596bcd145208a6992c757854c07) by Mike Alger (https://sketchfab.com/mikealger) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 Changes: fewer triangles, a smaller texture, a simpler skeleton, the jacket and jeans lightened so the game can colour them, the hood and bracelet removed, and new clothes added (lungi, sari, panjabi, frock, gamchha, cap, beard, hair bun) so one model dresses many villagers.
+----- bike.glb -----
+Model Information:
+* title:	Three Cylinder Naked Street Bike
+* source:	https://sketchfab.com/3d-models/three-cylinder-naked-street-bike-0897a975845647919728095d117a6255
+* author:	Jamie Hamel-Smith (https://sketchfab.com/jamie3d)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Three Cylinder Naked Street Bike" (https://sketchfab.com/3d-models/three-cylinder-naked-street-bike-0897a975845647919728095d117a6255) by Jamie Hamel-Smith (https://sketchfab.com/jamie3d) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Changes: fewer triangles, glass and small parts removed, colours baked into the model in place of textures, and the handlebars and wheels split off so the game can steer and spin them.
+----- police.glb -----
+Model Information:
+* title:	Police car
+* source:	https://sketchfab.com/3d-models/police-car-9166b13b6ae341f4bfc093edb71d74f4
+* author:	Mateusz Woliński (https://sketchfab.com/jeandiz)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Police car" (https://sketchfab.com/3d-models/police-car-9166b13b6ae341f4bfc093edb71d74f4) by Mateusz Woliński (https://sketchfab.com/jeandiz) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Changes: fewer triangles, smaller textures, one wheel kept for all four, and the roof lights split into red and blue so the game can flash them.

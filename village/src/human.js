@@ -56,3 +56,28 @@ export function poseHuman(h, { ph, sp, air, swim, dt }) {
     set(B.neck, -0.5, 0, 0); set(B.head, -0.2, w * 0.3, 0);
   }
 }
+
+// on the motorbike: sitting on the seat, feet on the pegs, hands on the grips, leaning with the bike
+// (lean: the bike's roll, steer: the handlebar turn, both in radians; the rider sits in the bike's frame)
+export function poseRider(h, { steer = 0, crouch = 0.3, foot = 0 }) {
+  const DOWN = h.down ?? 0.42, B = h.bones;
+  const set = (b, x, y, z) => b.rotation.set(x, y, z);
+  if (B.hips.userData.y0 == null) B.hips.userData.y0 = B.hips.position.y;
+  B.hips.position.y = B.hips.userData.y0;
+  // the whole body leans from the hips (the lower back of the model bends badly on its own)
+  const lean = 0.36 + crouch * 0.25;
+  set(B.hips, lean, 0, 0);
+  set(B.spine, 0.12, -steer * 0.25, 0); set(B.chest, 0.08 + crouch * 0.1, -steer * 0.2, 0);
+  set(B.neck, -0.35 - crouch * 0.2, 0, 0); set(B.head, -0.25 - crouch * 0.1, steer * 0.4, 0);
+  // thighs forward along the tank, knees in against it, shins back down to the pegs
+  set(B.legL, -1.0 - lean, 0, 0.1); set(B.legR, -1.0 - lean, 0, -0.1);
+  set(B.shinL, 1.75, 0, 0); set(B.shinR, 1.75, 0, 0);
+  set(B.footL, -0.55, 0, 0); set(B.footR, -0.55, 0, 0);
+  // a foot down at a standstill
+  if (foot > 0) { set(B.legL, -1.0 - lean + foot * 0.75, 0, 0.1 + foot * 0.25); set(B.shinL, 1.75 - foot * 1.55, 0, 0); set(B.footL, -0.55 + foot * 0.5, 0, 0); }
+  // arms forward and down to the grips; the inside hand pulls in as the bars turn
+  const AD = DOWN * 0.95, ax = -1.12 + crouch * 0.1;
+  set(B.armL, ax - steer * 0.3, 0, AD); set(B.armR, ax + steer * 0.3, 0, -AD);
+  elbow(B.foreL, 1, -0.4 - steer * 0.35, AD); elbow(B.foreR, -1, -0.4 + steer * 0.35, AD);
+  set(B.handL, 0, 0, 0); set(B.handR, 0, 0, 0);
+}
