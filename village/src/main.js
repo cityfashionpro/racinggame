@@ -1,10 +1,11 @@
 // নীলপুর: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js';
-import { Stage } from './stage.js';
-import { fitLayout } from './layout.js';
-import { People, makeBody } from './people.js';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js';
+import { Sim, clockText, toBn, gen } from './sim.js?v=5';
+import { Stage } from './stage.js?v=5';
+import { fitLayout } from './layout.js?v=5';
+import { Trees } from './trees.js?v=5';
+import { People, makeBody } from './people.js?v=5';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -53,15 +54,29 @@ $('#load').style.display = 'none';
 const fit = stage.field && !(stage.meta && stage.meta.layout) ? fitLayout(stage.field) : null;
 const sim = new Sim(Number(params.get('seed') || 7));
 if (stage.field) sim.useNav(stage.field);
+// trees along the roads (the user's tree model), kept off homes and the places villagers use
+let trees = null;
+if (stage.field && stage.meta && stage.meta.props) {
+  const avoid = [];
+  for (const id in sim.homes) { const h = sim.homes[id]; avoid.push([h.x, h.z, 6]); const f = h.f; for (const k of ['door', 'stove', 'work', 'yard', 'tulsi']) avoid.push([f[k][0], f[k][1], 2.5]); f.mats.forEach((m) => avoid.push([m[0], m[1], 2])); }
+  for (const id in PLACES) { const p = PLACES[id]; avoid.push([p.x, p.z, p.w ? Math.max(p.w, p.d) / 2 + 2 : 6]); for (const k in p.spots || {}) { const L = Array.isArray(p.spots[k][0]) ? p.spots[k] : [p.spots[k]]; for (const sp of L) avoid.push([sp[0], sp[1], 2]); } }
+  if (stage.meta.spawn) avoid.push([stage.meta.spawn[0], stage.meta.spawn[1], 4]);
+  for (const prop of stage.meta.props) {
+    try { trees = new Trees(scene, quality); await trees.load(base, prop, stage.field, avoid); } catch (e) { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += 'গাছ লোড হলো না: ' + e.message + '\n'; }
+  }
+}
 stage.addLabels && stage.addLabels(fit);
 // the 3D models' licences ask for credit: show it on the start card and the map
-if (stage.meta && stage.meta.credits && stage.meta.credits.length) {
+const allCredits = [...((stage.meta && stage.meta.credits) || []), ...(((stage.meta && stage.meta.props) || []).map((p) => p.credit).filter(Boolean))];
+if (allCredits.length) {
   const link = (t) => esc(t).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-  const html = '3D মডেল: ' + stage.meta.credits.map((c) => `"${link(c.title || '')}"${c.author ? ' by ' + link(c.author) : ''}${c.source ? ' (' + link(c.source) + ')' : ''}${c.license ? ', ' + link(c.license) : ''}`).join('; ');
+  const html = '3D মডেল: ' + allCredits.map((c) => `"${link(c.title || '')}"${c.author ? ' by ' + link(c.author) : ''}${c.source ? ' (' + link(c.source) + ')' : ''}${c.license ? ', ' + link(c.license) : ''}`).join('; ');
   $('#credits').innerHTML = html; $('#mapcredits').innerHTML = html;
 }
 if (!loaded.ready) $('#wait3d').style.display = 'block';
 const B = stage.field ? { x0: stage.field.minX, z0: stage.field.minZ, x1: stage.field.minX + stage.field.nx * stage.field.cell, z1: stage.field.minZ + stage.field.nz * stage.field.cell } : { x0: -MAP, z0: -MAP, x1: MAP, z1: MAP };
+// square box around the whole world, for the maps (the world can be long and thin)
+const SB = (() => { const L = Math.max(B.x1 - B.x0, B.z1 - B.z0); return { x0: (B.x0 + B.x1) / 2 - L / 2, z0: (B.z0 + B.z1) / 2 - L / 2, L }; })();
 const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120, waterY: (x, z) => stage.waterY(x, z) });
 
 // jump the clock for testing or for a chosen start time (?t=17.5)
@@ -310,7 +325,7 @@ $('#bHelp').onclick = () => $('#start').classList.remove('gone');
 
 // ---------- maps ----------
 function drawBase(ctx, S, labels) {
-  const W = B.x1 - B.x0, k = S / W, X = (x) => (x - B.x0) * k, Z = (z) => (z - B.z0) * k;
+  const k = S / SB.L, X = (x) => (x - SB.x0) * k, Z = (z) => (z - SB.z0) * k;
   const f = stage.field;
   if (f) {
     // shade the baked height grid: water blue, high places (roofs) brown, ground green
@@ -325,7 +340,9 @@ function drawBase(ctx, S, labels) {
       img.data.set([...c, 255], o);
     }
     const tmp = document.createElement('canvas'); tmp.width = f.nx; tmp.height = f.nz; tmp.getContext('2d').putImageData(img, 0, 0);
-    ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, 0, 0, S, S * (f.nz / f.nx));
+    ctx.fillStyle = '#26332b'; ctx.fillRect(0, 0, S, S);
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, X(f.minX), Z(f.minZ), f.nx * f.cell * k, f.nz * f.cell * k);
+    if (trees) { ctx.fillStyle = '#2f6b2a'; for (const t of trees.list) { ctx.beginPath(); ctx.arc(X(t.x), Z(t.z), Math.max(1.2, 3.5 * t.s * k * 2), 0, 7); ctx.fill(); } }
   } else {
     ctx.fillStyle = '#7fae5a'; ctx.fillRect(0, 0, S, S);
     for (const h of HOMES) { ctx.fillStyle = '#9a6b45'; ctx.save(); ctx.translate(X(h.x), Z(h.z)); ctx.rotate(-h.rot); const w = (h.big ? 10 : 8) * k, d = (h.big ? 7 : 6) * k; ctx.fillRect(-w / 2, -d / 2, w, d); ctx.restore(); }
@@ -343,7 +360,7 @@ const big = $('#bigmap'), bctx = big.getContext('2d');
 const miniBase = document.createElement('canvas'); miniBase.width = miniBase.height = 300; drawBase(miniBase.getContext('2d'), 300, false);
 const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height = 900; drawBase(bigBase.getContext('2d'), 900, true);
 function drawDots(ctx, S, scale) {
-  const k = S / (B.x1 - B.x0), X = (x) => (x - B.x0) * k, Z = (z) => (z - B.z0) * k;
+  const k = S / SB.L, X = (x) => (x - SB.x0) * k, Z = (z) => (z - SB.z0) * k;
   for (const v of sim.v) {
     if (v.hidden) continue;
     ctx.fillStyle = v.id === selected ? '#ffd166' : v.child ? '#7fd4ff' : v.g === 'f' ? '#ff8fb1' : '#ffffff';
@@ -356,15 +373,15 @@ function drawDots(ctx, S, scale) {
 function drawMini() {
   const S = mini.width; mctx.clearRect(0, 0, S, S);
   // centred on the player, zoomed
-  const zoom = 2.6 * (B.x1 - B.x0) / (MAP * 2), k = 300 / (B.x1 - B.x0);
+  const zoom = 2.6 * SB.L / (MAP * 2), k = 300 / SB.L;
   mctx.save(); mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.clip();
-  mctx.translate(S / 2, S / 2); mctx.scale(zoom * S / 300, zoom * S / 300); mctx.translate(-(P.x - B.x0) * k, -(P.z - B.z0) * k);
+  mctx.translate(S / 2, S / 2); mctx.scale(zoom * S / 300, zoom * S / 300); mctx.translate(-(P.x - SB.x0) * k, -(P.z - SB.z0) * k);
   mctx.drawImage(miniBase, 0, 0); drawDots(mctx, 300, 0.45); mctx.restore();
   mctx.strokeStyle = 'rgba(255,255,255,0.85)'; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.stroke();
 }
 function drawBig() { bctx.drawImage(bigBase, 0, 0); drawDots(bctx, 900, 2.2); }
 big.addEventListener('click', (e) => {
-  const r = big.getBoundingClientRect(), x = B.x0 + (e.clientX - r.left) / r.width * (B.x1 - B.x0), z = B.z0 + (e.clientY - r.top) / r.height * (B.x1 - B.x0);
+  const r = big.getBoundingClientRect(), x = SB.x0 + (e.clientX - r.left) / r.width * SB.L, z = SB.z0 + (e.clientY - r.top) / r.height * SB.L;
   let best = null, bd = 64;
   for (const v of sim.v) { if (v.hidden) continue; const d = (v.x - x) ** 2 + (v.z - z) ** 2; if (d < bd) { bd = d; best = v; } }
   if (best) { $('#map').classList.remove('open'); select(best.id, true); }
@@ -403,6 +420,7 @@ function frame() {
   sun.target.position.set(cam.tx, 0, cam.tz);
   stage.update(dt, sim, camPos, sun, hemi, scene, renderer);
   people.update(dt, speed, camPos, selected);
+  if (trees) trees.update(dt, camPos);
   playerBody.root.visible = !(following && cam.dist < 2);
   // HUD
   hudT -= dt; mapT -= dt;

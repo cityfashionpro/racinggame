@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { loadField } from './nav.js';
-import { HOMES, PLACES } from './data.js';
+import { loadField } from './nav.js?v=5';
+import { HOMES, PLACES } from './data.js?v=5';
 
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const LAMP = /window|lamp|lantern|light|bulb|glow|janala|batti/i;
@@ -37,7 +37,39 @@ export class Stage {
     this.scene.add(this.model);
     this.field = await loadField(base, meta.field);
     this.meta = meta;
+    if (meta.skirt !== false) this.buildSkirt(this.field);
     return { ready: true, meta };
+  }
+
+  // Land around the models, so the world doesn't end in empty sky: follows the edge heights of the
+  // models, sits a little under them, rises gently into low hills further out
+  buildSkirt(F) {
+    const C = 4, M = 140, x0 = F.minX - M, z0 = F.minZ - M, W = F.nx * F.cell + M * 2, D = F.nz * F.cell + M * 2;
+    const nx = Math.ceil(W / C) + 1, nz = Math.ceil(D / C) + 1, h = new Float32Array(nx * nz), known = new Uint8Array(nx * nz), dist = new Float32Array(nx * nz);
+    const q = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = x0 + i * C, z = z0 + j * C; let lo = 1e9;
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const [ci, cj] = F.cellOf(x + a * C / 4, z + b * C / 4); if (ci < 0 || cj < 0 || ci >= F.nx || cj >= F.nz) continue; const g = F.gh(ci, cj); if (g < 300 && g < lo) lo = g; }
+      const k = j * nx + i; if (lo < 1e9) { h[k] = lo - 0.35; known[k] = 1; q.push(k); }
+    }
+    for (let a = 0; a < q.length; a++) {
+      const k = q[a], i = k % nx, j = (k / nx) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + di, z = j + dj; if (x < 0 || z < 0 || x >= nx || z >= nz) continue; const n = z * nx + x; if (known[n]) continue; known[n] = 2; dist[n] = dist[k] + C; h[n] = h[k]; q.push(n); }
+    }
+    const r = rng(9), off = [r() * 100, r() * 100];
+    const geo = new THREE.PlaneGeometry(W, D, nx - 1, nz - 1).rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v) + x0 + W / 2, z = pos.getZ(v) + z0 + D / 2;
+      const i = Math.round((x - x0) / C), j = Math.round((z - z0) / C), k = Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i));
+      const d = dist[k], n = Math.sin(x * 0.031 + off[0]) * Math.cos(z * 0.027 + off[1]) + Math.sin(x * 0.07 + z * 0.05) * 0.4;
+      const y = h[k] + (known[k] === 2 ? Math.pow(d / 40, 1.3) * 3 + Math.max(0, n) * Math.min(1, d / 30) * 4 : 0);
+      pos.setXYZ(v, x, y, z);
+      const t = 0.5 + n * 0.25; col.set([0.36 + t * 0.12, 0.5 + t * 0.1, 0.22], v * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    m.receiveShadow = true; m.name = 'land-around'; this.scene.add(m); this.skirt = m;
   }
 
   // Until the user's files arrive: plain ground with a marker at each house and place the villagers use

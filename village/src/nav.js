@@ -9,6 +9,7 @@ export class Field {
     this.walk = new Uint8Array(this.nx * this.nz);
     this.hasWater = !!water && water.some((v) => v !== -32768);
     this.buildWalkable();
+    this.buildComponents();
   }
   idx(i, j) { return j * this.nx + i; }
   gh(i, j) { i = i < 0 ? 0 : i >= this.nx ? this.nx - 1 : i; j = j < 0 ? 0 : j >= this.nz ? this.nz - 1 : j; return this.g[j * this.nx + i] / 100; }
@@ -36,13 +37,30 @@ export class Field {
       this.walk[j * nx + i] = ok ? 1 : 0;
     }
   }
+  // label connected walkable areas; villagers keep to the biggest one, so every trip can be walked
+  buildComponents() {
+    const { nx, nz } = this, comp = new Int32Array(nx * nz).fill(-1), sizes = [];
+    for (let s = 0; s < nx * nz; s++) {
+      if (comp[s] >= 0 || !this.walk[s]) continue;
+      const id = sizes.length, st = [s]; comp[s] = id; let n = 0;
+      while (st.length) { const k = st.pop(); n++; const i = k % nx, j = (k / nx) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= nx || z >= nz) continue; const m = z * nx + x; if (comp[m] < 0 && this.walk[m]) { comp[m] = id; st.push(m); } } }
+      sizes.push(n);
+    }
+    this.comp = comp; this.mainComp = sizes.indexOf(Math.max(-1, ...sizes)); this.mainArea = (sizes[this.mainComp] || 0) * this.cell * this.cell;
+  }
+  okMain(i, j) { return this.ok(i, j) && this.comp[j * this.nx + i] === this.mainComp; }
   nearestWalkable(i, j, R = 40) {
-    if (this.ok(i, j)) return [i, j];
+    if (this.okMain(i, j)) return [i, j];
     for (let r = 1; r <= R; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
-      if (this.ok(i + di, j + dj)) return [i + di, j + dj];
+      if (this.okMain(i + di, j + dj)) return [i + di, j + dj];
     }
     return null;
+  }
+  // mark ground as blocked (a tree trunk, a house wall) so paths go round it
+  block(x, z, r) {
+    const [ci, cj] = this.cellOf(x, z), R = Math.ceil(r / this.cell);
+    for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) { const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) continue; if (Math.hypot(di, dj) * this.cell <= r) this.walk[j * this.nx + i] = 0; }
   }
   ok(i, j) { return i >= 0 && j >= 0 && i < this.nx && j < this.nz && this.walk[j * this.nx + i] === 1; }
   los(i0, j0, i1, j1) {
@@ -57,7 +75,7 @@ export class Field {
     const { nx } = this, N = nx * this.nz, start = s[1] * nx + s[0], goal = e[1] * nx + e[0];
     if (!this._g || this._g.length !== N) { this._g = new Float32Array(N); this._from = new Int32Array(N); this._seen = new Uint32Array(N); this._stamp = 0; }
     const G = this._g, from = this._from, seen = this._seen, stamp = ++this._stamp;
-    const heap = [], H = (k) => { const dx = Math.abs(k % nx - e[0]), dz = Math.abs(((k / nx) | 0) - e[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+    const heap = [], H = (k) => { const dx = Math.abs(k % nx - e[0]), dz = Math.abs(((k / nx) | 0) - e[1]); return (Math.max(dx, dz) + 0.414 * Math.min(dx, dz)) * 1.15; };
     const push = (k, f) => { heap.push([f, k]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = c * 2 + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
     seen[start] = stamp; G[start] = 0; from[start] = -1; push(start, H(start));
@@ -77,8 +95,9 @@ export class Field {
     }
     if (!found) return null;
     const cells = []; for (let k = goal; k !== -1; k = from[k]) cells.unshift([k % nx, (k / nx) | 0]);
+    // string-pull: walk forward while the straight line stays on walkable ground
     const out = []; let a = 0;
-    while (a < cells.length - 1) { let b = cells.length - 1; while (b > a + 1 && !this.los(cells[a][0], cells[a][1], cells[b][0], cells[b][1])) b--; out.push(this.center(...cells[b])); a = b; }
+    while (a < cells.length - 1) { let b = a + 1; while (b + 1 < cells.length && this.los(cells[a][0], cells[a][1], cells[b + 1][0], cells[b + 1][1])) b++; out.push(this.center(...cells[b])); a = b; }
     if (out.length && this.ok(...this.cellOf(x1, z1))) out[out.length - 1] = [x1, z1];
     return out;
   }

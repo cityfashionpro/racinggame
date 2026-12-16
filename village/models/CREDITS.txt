@@ -9,3 +9,27 @@ Model License:
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Futatsugoya Tunnel “Abandoned road” japan" (https://sketchfab.com/3d-models/futatsugoya-tunnel-abandoned-road-japan-4749ba1722774d3eb101199d51bd39b8) by Fuji (https://sketchfab.com/fujisan) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	American Road
+* source:	https://sketchfab.com/3d-models/american-road-179a1e6a0a154031a60f300fc73d9dd8
+* author:	jimbogies (https://sketchfab.com/jimbogies)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "American Road" (https://sketchfab.com/3d-models/american-road-179a1e6a0a154031a60f300fc73d9dd8) by jimbogies (https://sketchfab.com/jimbogies) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Model Information:
+* title:	Maple tree
+* source:	https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399
+* author:	atrodler (https://sketchfab.com/atrodler)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Maple tree" (https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399) by atrodler (https://sketchfab.com/atrodler) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -2,7 +2,7 @@
 // When the model has no named houses, the homes and places are spread over its walkable ground:
 // the widest open spots get the playground, the market, the school and the banyan, the rest follow
 // the shape of the walkable area. Every activity spot is moved onto walkable ground.
-import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js';
+import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js?v=5';
 
 export function fitLayout(F, opts = {}) {
   const { nx, nz } = F;
@@ -13,14 +13,7 @@ export function fitLayout(F, opts = {}) {
     const k = q[h], i = k % nx, j = (k / nx) | 0;
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= nx || z >= nz) continue; const n = z * nx + x; if (clr[n] < 0) { clr[n] = clr[k] + 1; q.push(n); } }
   }
-  // keep only the biggest connected walkable area, so everyone can reach everything
-  const comp = new Int32Array(nx * nz).fill(-1); let best = -1, bestN = 0, id = 0;
-  for (let s = 0; s < nx * nz; s++) {
-    if (comp[s] >= 0 || !F.walk[s]) continue;
-    const st = [s]; comp[s] = id; let n = 0;
-    while (st.length) { const k = st.pop(); n++; const i = k % nx, j = (k / nx) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= nx || z >= nz) continue; const m = z * nx + x; if (comp[m] < 0 && F.walk[m]) { comp[m] = id; st.push(m); } } }
-    if (n > bestN) { bestN = n; best = id; } id++;
-  }
+  const comp = F.comp, best = F.mainComp, bestN = F.mainArea / (F.cell * F.cell);
   const cand = [];
   for (let k = 0; k < nx * nz; k++) if (comp[k] === best && clr[k] >= 2) cand.push(k);
   if (!cand.length) return null;

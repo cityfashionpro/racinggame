@@ -1,0 +1,47 @@
+{
+  "tunnel_road": {
+    "pos": [
+      0,
+      0,
+      0
+    ]
+  },
+  "american_road": {
+    "pos": [
+      19,
+      -1.15,
+      -339.0
+    ],
+    "scale": 0.0254
+  },
+  "spawn": [
+    0,
+    -212
+  ],
+  "props": [
+    {
+      "model": "maple.glb",
+      "spacing": [
+        7,
+        12
+      ],
+      "scale": [
+        0.42,
+        0.62
+      ],
+      "gap": 0.2,
+      "clearings": 4,
+      "edge": [
+        1,
+        4
+      ],
+      "seed": 11,
+      "credit": {
+        "title": "Maple tree",
+        "author": "atrodler (https://sketchfab.com/atrodler)",
+        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+        "source": "https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399"
+      }
+    }
+  ]
+}

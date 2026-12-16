@@ -11,3 +11,14 @@ node pack.mjs --out ../models --simplify 0.6 --tex 1024 --cell 0.5 [--place layo
 - `ground.bin`, `water.bin`: মাটি আর পানির উচ্চতা-জাল (সেন্টিমিটার); হাঁটা, লাফ, সাঁতার আর গ্রামবাসীদের পথ খোঁজা এটা দিয়ে চলে
 - `village.json`: খেলা যা পড়ে; `objects.json`: নাম ধরে মডেলের অংশ আর তাদের জায়গা
 - `--place layout.json`: `{ "house": { "pos": [x, y, z], "rotY": 0, "scale": 1 }, "spawn": [x, z] }`
+
+## কয়েকটা মডেল জোড়া দেওয়া (`layout.json`)
+
+প্রতিটা ফাইলের নাম (এক্সটেনশন ছাড়া) দিয়ে তার জায়গা: `pos` মিটারে, `scale` (SketchUp-এর ইঞ্চি হলে 0.0254), `rotY` রেডিয়ানে। `props`-এ রাস্তার ধারে বসানোর গাছ বা জিনিস: `spacing` (কত মিটার পরপর), `gap` (কত ভাগ জায়গা ফাঁকা), `clearings` (কয়টা লম্বা ফাঁকা জায়গা), `scale`, আর মডেলের `credit`।
+
+```
+node pack.mjs --out ../models --simplify 0.35 --tex 1024 --cell 0.5 --place layout.json tunnel_road.gltf american_road.gltf
+node treepack.mjs maple/scene.gltf ../models/maple.glb --lod0 0.45 --lod1 0.06
+```
+
+`treepack.mjs` গাছকে দুই মাপে রাখে (কাছে পুরো, দূরে হালকা), পাতায় স্বচ্ছতা দেয়, মাপ মিটারে আনে।

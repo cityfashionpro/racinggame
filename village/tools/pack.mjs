@@ -145,7 +145,7 @@ resizeTextures(doc, opt.tex);
 await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize());
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
 await io.write(path.join(opt.out, 'village.glb'), doc);
-const meta = { model: 'village.glb', field: { minX, minZ, cell, nx, nz, ground: 'ground.bin', water: hasWater ? 'water.bin' : null }, spawn: place.spawn || [(bb.min[0] + bb.max[0]) / 2, (bb.min[2] + bb.max[2]) / 2], bounds: bb, credits, built: new Date().toISOString() };
+const meta = { model: 'village.glb', field: { minX, minZ, cell, nx, nz, ground: 'ground.bin', water: hasWater ? 'water.bin' : null }, spawn: place.spawn || [(bb.min[0] + bb.max[0]) / 2, (bb.min[2] + bb.max[2]) / 2], bounds: bb, credits, ...(place.props ? { props: place.props } : {}), built: new Date().toISOString() };
 fs.writeFileSync(path.join(opt.out, 'village.json'), JSON.stringify(meta, null, 1));
 fs.writeFileSync(path.join(opt.out, 'objects.json'), JSON.stringify(objects, null, 1));
 const after = stats(doc), size = fs.statSync(path.join(opt.out, 'village.glb')).size;
@@ -179,11 +179,14 @@ function segNear(i, j, a, b, c) {
   return false;
 }
 function resizeTextures(d, max) {
-  const py = 'import sys,io\nfrom PIL import Image\nm=int(sys.argv[1]);d=sys.stdin.buffer.read();im=Image.open(io.BytesIO(d));fmt=(im.format or "PNG").upper()\nif max(im.size)>m:\n im.thumbnail((m,m),Image.LANCZOS)\nb=io.BytesIO()\nif fmt in("JPEG","JPG") or (im.mode=="RGB" and fmt!="PNG"):\n im.convert("RGB").save(b,"JPEG",quality=82,optimize=True);t="image/jpeg"\nelse:\n im.save(b,"PNG",optimize=True);t="image/png"\nsys.stdout.write(t+"\\n");sys.stdout.flush();sys.stdout.buffer.write(b.getvalue())';
+  const py = 'import sys,io\nfrom PIL import Image\nm=int(sys.argv[1]);d=sys.stdin.buffer.read();im=Image.open(io.BytesIO(d));fmt=(im.format or "PNG").upper()\nif max(im.size)>m:\n im.thumbnail((m,m),Image.LANCZOS)\nb=io.BytesIO()\nop=im.mode in("RGB","L","CMYK") or (im.mode in("RGBA","LA") and im.getchannel("A").getextrema()[0]==255)\nif fmt in("JPEG","JPG") or op:\n im.convert("RGB").save(b,"JPEG",quality=82,optimize=True);t="image/jpeg"\nelse:\n im.save(b,"PNG",optimize=True);t="image/png"\nsys.stdout.write(t+"\\n");sys.stdout.flush();sys.stdout.buffer.write(b.getvalue())';
+  // normal and roughness maps matter less on a phone screen: half size
+  const detail = new Set();
+  for (const m of d.getRoot().listMaterials()) for (const x of [m.getNormalTexture(), m.getMetallicRoughnessTexture(), m.getOcclusionTexture()]) if (x) detail.add(x);
   for (const t of d.getRoot().listTextures()) {
     const img = t.getImage(); if (!img) continue;
     try {
-      const out = execFileSync('python3', ['-I', '-c', py, String(max)], { input: Buffer.from(img), maxBuffer: 256 << 20 });
+      const out = execFileSync('python3', ['-I', '-c', py, String(detail.has(t) ? Math.max(256, max >> 1) : max)], { input: Buffer.from(img), maxBuffer: 256 << 20 });
       const nl = out.indexOf(10), mime = out.subarray(0, nl).toString();
       const data = out.subarray(nl + 1);
       if (data.length < img.byteLength) { t.setImage(new Uint8Array(data)); t.setMimeType(mime); }
