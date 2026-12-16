@@ -4,7 +4,7 @@
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=10';
+import { Field } from './nav.js?v=11';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -385,10 +385,12 @@ export class RealWorld {
     const h = F.h(lx, lz); return h > 300 ? null : h + m.oy;
   }
   // ground under the visitor's feet: models first, then roofs and bridges, then the land
-  h(x, z) {
+  h(x, z, y) {
     if (this.core && this.inCore(x, z, 1)) return this.core.h(x, z);
-    const mh = this.modelH(x, z); if (mh != null) return mh;
-    const t = this.terrain(x, z), s = this.mcell(x, z);
+    const mh = this.modelH(x, z), gl = this.landAt(x, z);
+    // over the tunnel: the hill top when the visitor is up there, the tunnel floor inside it
+    if (mh != null) return gl != null && gl > mh + 3 && y != null && y > gl - 2.5 ? gl : mh;
+    const t = gl ?? this.terrain(x, z), s = this.mcell(x, z);
     if (s >= 0 && this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x - 2, z)]) { const b = this.buildingAt(x, z); if (b) return b.top; }
     if (s >= 0 && this.Wm[s]) { const by = this.bridgeAt(x, z); if (by != null) return by; }
     return t;
@@ -399,7 +401,148 @@ export class RealWorld {
     if (this.bridgeAt(x, z) != null) return null;
     return this.surface(x, z);
   }
-  camFloor(x, z) { return this.h(x, z); }
+  camFloor(x, z, y) { return this.h(x, z, y); }
+  // ground height with the land round the models included
+  base(x, z) { return this.landAt(x, z) ?? this.terrain(x, z); }
+  landAt(x, z) {
+    const L = this.land; if (!L) return null;
+    const fx = (x - L.X0) / L.C, fz = (z - L.Z0) / L.C;
+    if (fx < 1 || fz < 1 || fx > L.nx - 2 || fz > L.nz - 2) return null;
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, G = L.G, n = L.nx, k = j * n + i;
+    return (G[k] * (1 - u) + G[k + 1] * u) * (1 - v) + (G[k + n] * (1 - u) + G[k + n + 1] * u) * v;
+  }
+  landRaise(x, z) {
+    const L = this.land; if (!L) return 0;
+    const i = Math.round((x - L.X0) / L.C), j = Math.round((z - L.Z0) / L.C);
+    if (i < 0 || j < 0 || i >= L.nx || j >= L.nz) return 0;
+    return L.raise[j * L.nx + i];
+  }
+  nearModelMesh(x, z, r) {
+    const L = this.land; if (!L) return false;
+    const i0 = Math.round((x - L.X0) / L.C), j0 = Math.round((z - L.Z0) / L.C), n = Math.ceil(r / L.C);
+    for (let j = j0 - n; j <= j0 + n; j++) for (let i = i0 - n; i <= i0 + n; i++) { if (i < 0 || j < 0 || i >= L.nx || j >= L.nz) continue; if (L.known[j * L.nx + i]) return true; }
+    return false;
+  }
+
+  // ---------- land round the user's models ----------
+  // The scans end where the scanner stopped: the tunnel is only its inside, a tube with nothing over
+  // it, and the road at the far end sits up to 8 m above the paddy. This builds real-looking land for
+  // them: an earth hill over the tunnel between its two mouths, banks under raised road, and land
+  // filling the gaps between the pieces, all blending into the real ground height round about.
+  buildModelLand() {
+    const M = this.model; if (!M) return;
+    const C = this.q.low ? 2.5 : 2, PAD = 70;
+    const X0 = M.x0 - PAD, Z0 = M.z0 - PAD, nx = Math.ceil((M.x1 - M.x0 + 2 * PAD) / C) + 1, nz = Math.ceil((M.z1 - M.z0 + 2 * PAD) / C) + 1, N = nx * nz;
+    const top = new Float32Array(N).fill(-1e9), v = new THREE.Vector3();
+    M.root.updateMatrixWorld(true);
+    M.root.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, n = pos.count, W = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z;
+        const gi = Math.round((v.x - X0) / C), gj = Math.round((v.z - Z0) / C); if (gi >= 0 && gj >= 0 && gi < nx && gj < nz) { const k = gj * nx + gi; if (v.y > top[k]) top[k] = v.y; }
+      }
+      const T = idx ? idx.array : null, tc = T ? T.length : n;
+      for (let t = 0; t + 2 < tc; t += 3) {
+        const a = (T ? T[t] : t) * 3, b = (T ? T[t + 1] : t + 1) * 3, c = (T ? T[t + 2] : t + 2) * 3;
+        const ax = W[a], az = W[a + 2], bx = W[b], bz = W[b + 2], cx = W[c], cz = W[c + 2];
+        const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - X0) / C)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - X0) / C));
+        const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - Z0) / C)), j1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - Z0) / C));
+        if (i1 < i0 || j1 < j0) continue;
+        const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const px = X0 + i * C, pz = Z0 + j * C;
+          const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d, l3 = 1 - l1 - l2;
+          if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+          const y = l1 * W[a + 1] + l2 * W[b + 1] + l3 * W[c + 1], k = j * nx + i; if (y > top[k]) top[k] = y;
+        }
+      }
+    });
+    const known = new Uint8Array(N), floor = new Float32Array(N).fill(NaN), covered = new Uint8Array(N);
+    const width = new Int32Array(nz), rowTop = new Float32Array(nz).fill(-1e9);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (top[k] < -1e8) continue;
+      known[k] = 1; width[j]++; if (top[k] > rowTop[j]) rowTop[j] = top[k];
+      const f = this.modelH(X0 + i * C, Z0 + j * C); if (f != null) { floor[k] = f; if (top[k] - f > 2.5) covered[k] = 1; }
+    }
+    // rows where only the narrow tube was scanned, between two wide rows (the mouths with their hillsides)
+    const wide = (j) => width[j] * C >= 14, crest = new Float32Array(nz).fill(NaN);
+    const peak = (j, dir) => { let m = -1e9; for (let q = 0; q < Math.round(24 / C) && j >= 0 && j < nz; q++, j += dir) if (wide(j)) m = Math.max(m, rowTop[j]); return m; };
+    for (let j = 0; j < nz; j++) {
+      if (!width[j] || wide(j)) continue;
+      let a = j, b = j; while (a >= 0 && !wide(a)) a--; while (b < nz && !wide(b)) b++;
+      if (a < 0 || b >= nz) continue;
+      const pa = peak(a, -1), pb = peak(b, 1), t = (j - a) / (b - a);
+      const z = Z0 + j * C, wob = Math.sin(z * 0.045) * 1.2 + Math.sin(z * 0.13 + 1) * 0.5;
+      crest[j] = Math.max(rowTop[j] + 3.5, pa + (pb - pa) * t + wob);
+    }
+    // the height each scanned spot asks of the land, and how wide a flat top it keeps
+    const S = new Float32Array(N), flat = new Float32Array(N);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (!known[k]) continue;
+      if (!isNaN(crest[j])) { S[k] = crest[j]; flat[k] = 7; }
+      else if (covered[k]) S[k] = floor[k] - 0.4; // under an arch: keep the way in open
+      else S[k] = Math.min(top[k], isNaN(floor[k]) ? top[k] : Math.max(floor[k], top[k] - 0.3)) - 0.35;
+    }
+    // nearest scanned spot for every other point (two-pass chamfer)
+    const dist = new Float32Array(N).fill(1e9), src = new Int32Array(N).fill(-1);
+    for (let k = 0; k < N; k++) if (known[k]) { dist[k] = 0; src[k] = k; }
+    const D2 = C * Math.SQRT2;
+    const relax = (k, n, w) => { if (dist[n] + w < dist[k]) { dist[k] = dist[n] + w; src[k] = src[n]; } };
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (i > 0) relax(k, k - 1, C); if (j > 0) { relax(k, k - nx, C); if (i > 0) relax(k, k - nx - 1, D2); if (i < nx - 1) relax(k, k - nx + 1, D2); } }
+    for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; if (i < nx - 1) relax(k, k + 1, C); if (j < nz - 1) { relax(k, k + nx, C); if (i < nx - 1) relax(k, k + nx + 1, D2); if (i > 0) relax(k, k + nx - 1, D2); } }
+    const G = new Float32Array(N), raise = new Float32Array(N);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, x = X0 + i * C, z = Z0 + j * C, t = this.terrain(x, z);
+      let y = t;
+      if (i > 0 && j > 0 && i < nx - 1 && j < nz - 1 && src[k] >= 0) {
+        const sv = S[src[k]], e = Math.max(0, dist[k] - flat[src[k]]), diff = sv - t;
+        let r = diff > 0 ? Math.max(0, diff - e * 0.42) : -Math.max(0, -diff - e * 0.6);
+        if (r > 0.6 && !known[k]) r += (Math.sin(x * 0.11 + z * 0.07) * Math.cos(z * 0.09 - x * 0.05) * 1.1 + Math.sin(x * 0.37 + z * 0.29) * 0.25) * Math.min(1, r / 4);
+        y = known[k] ? sv : t + r;
+      }
+      G[k] = y; raise[k] = y - t;
+    }
+    this.land = { X0, Z0, C, nx, nz, G, raise, known, covered, top };
+    this.landStats = { hillTop: +Math.max(...crest.filter((c) => !isNaN(c))).toFixed(1), tubeRows: crest.filter((c) => !isNaN(c)).length, cell: C };
+  }
+
+  // dirt roads from the two ends of the user's road to the nearest real road, so it goes somewhere
+  linkModelRoads() {
+    const L = this.land; if (!L) return 0;
+    const { nx, nz, C, X0, Z0, known, covered } = L, ends = [];
+    const rowMid = (j) => { let s = 0, n = 0; for (let i = 0; i < nx; i++) { const k = j * nx + i; if (known[k] && !covered[k] && this.modelH(X0 + i * C, Z0 + j * C) != null) { s += i; n++; } } return n ? [X0 + (s / n) * C, Z0 + j * C] : null; };
+    let j0 = 0; while (j0 < nz && !rowMid(j0)) j0++;
+    let j1 = nz - 1; while (j1 >= 0 && !rowMid(j1)) j1--;
+    const back = Math.round(20 / C);
+    if (j0 < nz) ends.push([rowMid(j0), rowMid(Math.min(nz - 1, j0 + back)) || rowMid(j0)]);
+    if (j1 >= 0) ends.push([rowMid(j1), rowMid(Math.max(0, j1 - back)) || rowMid(j1)]);
+    let added = 0;
+    for (const [e, in2] of ends) {
+      let dx = e[0] - in2[0], dz = e[1] - in2[1]; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+      const p1 = [e[0] + dx * 30, e[1] + dz * 30];
+      let best = null;
+      for (const rd of this.data.roads) {
+        if (rd.w < 2.5 || rd.bridge || rd.link) continue;
+        for (let i = 0; i < rd.pts.length - 1; i++) {
+          const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], sx = bx - ax, sz = bz - az, l2 = sx * sx + sz * sz || 1;
+          const tt = Math.max(0, Math.min(1, ((p1[0] - ax) * sx + (p1[1] - az) * sz) / l2)), qx = ax + sx * tt, qz = az + sz * tt;
+          if (this.inModel(qx, qz, 20)) continue;
+          const d = Math.hypot(qx - p1[0], qz - p1[1]); if (!best || d < best.d) best = { d, q: [qx, qz] };
+        }
+      }
+      if (!best || best.d > 900) continue;
+      const pts = [[e[0] + dx * 2, e[1] + dz * 2], p1];
+      const n = Math.max(1, Math.ceil(best.d / 25));
+      for (let s = 1; s <= n; s++) { const t = s / n, bend = Math.sin(t * Math.PI) * Math.min(25, best.d * 0.08); const x = p1[0] + (best.q[0] - p1[0]) * t, z = p1[1] + (best.q[1] - p1[1]) * t; const nlx = -(best.q[1] - p1[1]) / best.d, nlz = (best.q[0] - p1[0]) / best.d; pts.push(s === n ? best.q : [x + nlx * bend, z + nlz * bend]); }
+      let wet = 0; for (const p of pts) { const s = this.mcell(p[0], p[1]); if (s >= 0 && this.Wm[s]) wet++; }
+      if (wet > 1) continue;
+      this.data.roads.push({ pts, w: 4, cls: 0, paved: 0, bridge: false, name: '', kind: 'track', link: true });
+      added++;
+    }
+    this.linkRoads = added;
+    return added;
+  }
   // open land: no house, water or road within r metres
   open(x, z, r) {
     for (let dz = -r; dz <= r; dz += 2) for (let dx = -r; dx <= r; dx += 2) { if (dx * dx + dz * dz > r * r) continue; const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Bm[s] || this.Rm[s]) return false; }
@@ -432,11 +575,17 @@ export class RealWorld {
   // ---------- meshes ----------
   build() {
     const t0 = performance.now();
+    // land round the user's models first (a hill over the tunnel, banks under the raised road),
+    // then dirt roads from both ends of their road to the nearest real road
+    this.buildModelLand();
+    const linked = this.linkModelRoads();
+    if (linked) { this.buildMasks(); }
     // homesteads go in after the user's models are placed, so none lands on the tunnel road
     if (this.realBuildings < 400) { this.addVillages(); this.buildMasks(); this.buildHash(); }
     this.makeBridges();
     this.paint();
     this.buildGround();
+    this.buildModelLandMesh();
     this.buildWater();
     this.buildRoads();
     this.buildBuildings();
@@ -479,6 +628,17 @@ export class RealWorld {
     for (const rd of roads) line(rd.pts, rd.w + 1.2, rd.paved >= 1 ? '#5b5a55' : '#a08667');
     for (const rd of roads) line(rd.pts, rd.w, rd.paved >= 1 ? '#77756f' : rd.paved > 0 ? '#9a8a76' : '#bda27c');
     for (const b of this.data.buildings) poly([b.ring], null, '#5f554a');
+    // the hill over the tunnel and the road banks: rough grass and bushes, not paddy or old road lines
+    if (this.land) {
+      const L = this.land, px = L.C * k * 1.6;
+      for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
+        const q = L.raise[j * L.nx + i]; if (q < 0.5) continue;
+        const [x, y] = P([L.X0 + i * L.C, L.Z0 + j * L.C]), a = Math.min(1, (q - 0.5) / 1.5);
+        g.fillStyle = `hsla(${86 + r() * 18},${30 + r() * 14}%,${30 + r() * 12}%,${0.85 * a})`; g.fillRect(x - px / 2, y - px / 2, px, px);
+        if (r() < 0.12 * a) { g.fillStyle = 'rgba(48,74,34,0.7)'; g.beginPath(); g.arc(x, y, (1.5 + r() * 2.5) * k, 0, 7); g.fill(); }
+      }
+      for (const rd of this.data.roads) if (rd.link) { line(rd.pts, rd.w + 1.2, '#a08667'); line(rd.pts, rd.w, '#bda27c'); }
+    }
     this.canvas = c;
     this.tex = new THREE.CanvasTexture(c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = this.q.low ? 2 : 8;
   }
@@ -503,12 +663,33 @@ export class RealWorld {
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const x = x0 + (i / SEG) * CH, z = z0 + (j / SEG) * CH, v = j * n + i;
         let y = this.terrain(x, z); const mh = this.modelH(x, z); if (mh != null) y = Math.min(y, mh - 0.6);
+        if (this.land) { const L = this.land, ex = Math.min(x - L.X0, L.X0 + (L.nx - 1) * L.C - x, z - L.Z0, L.Z0 + (L.nz - 1) * L.C - z); if (ex > 0) { const gl = this.landAt(x, z); y = Math.min(y, (gl ?? y)) - Math.min(1, ex / 24) * 4; } }
         pos.set([x, y, z], v * 3); uv.set([(x + HALF) / (2 * HALF), 1 - (z + HALF) / (2 * HALF)], v * 2);
       }
       for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'land'; this.scene.add(m); this.groundMeshes.push(m);
     }
+  }
+
+  // the land round the user's models as one mesh, painted like the ground; it leaves the mouths of
+  // the tunnel open where the hill would otherwise drop straight across them
+  buildModelLandMesh() {
+    const L = this.land; if (!L) return;
+    const { nx, nz, C, X0, Z0, G, covered } = L, pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = X0 + i * C, z = Z0 + j * C; pos.set([x, G[k], z], k * 3); uv.set([(x + HALF) / (2 * HALF), 1 - (z + HALF) / (2 * HALF)], k * 2); }
+    let cut = 0;
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      for (const t of [[a, c, b], [b, c, d]]) {
+        const ys = t.map((q) => G[q]);
+        if (Math.max(...ys) - Math.min(...ys) > 4 && t.some((q) => covered[q])) { cut++; continue; }
+        idx.push(...t);
+      }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, this.groundMat()); m.material.side = THREE.DoubleSide; m.receiveShadow = true; m.name = 'land-round-models'; this.scene.add(m);
+    this.landStats.cutTris = cut; this.landStats.tris = idx.length / 3;
   }
 
   buildWater() {
@@ -540,12 +721,12 @@ export class RealWorld {
       const pts0 = [];
       for (let i = 0; i < rd.pts.length - 1; i++) { const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 6)); for (let s = 0; s < n; s++) pts0.push([ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n]); }
       pts0.push(rd.pts[rd.pts.length - 1]);
-      const pts = pts0.filter((p) => !this.inModel(p[0], p[1], 2));
+      const pts = pts0.filter((p) => !this.inModel(p[0], p[1], 2) && (rd.link || this.landRaise(p[0], p[1]) < 0.8));
       if (pts.length < 2 || pts.length < pts0.length) { if (pts.length < 2) continue; }
       const mid = rd.pts[rd.pts.length >> 1], key = Math.min(NC - 1, Math.max(0, Math.floor((mid[0] + HALF) / CH))) + ',' + Math.min(NC - 1, Math.max(0, Math.floor((mid[1] + HALF) / CH)));
       const G = groups.get(key) || groups.set(key, { pos: [], col: [] }).get(key);
       const c = rd.bridge ? cBr : col[rd.paved], hw = rd.w / 2;
-      const Y = (x, z) => (rd.deck != null ? rd.deck : Math.max(this.terrain(x, z), (this.surface(x, z) ?? -1e9) + 0.05)) + (rd.cls === 2 ? 0.1 : 0.07);
+      const Y = (x, z) => (rd.deck != null ? rd.deck : Math.max(this.base(x, z), (this.surface(x, z) ?? -1e9) + 0.05)) + (rd.cls === 2 ? 0.1 : 0.07);
       let prev = null;
       for (let i = 0; i < pts.length; i++) {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
@@ -635,16 +816,25 @@ export class RealWorld {
     const free = (x, z) => {
       if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10 || Math.hypot(x, z) > maxR) return false;
       for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Bm[s] || this.Rm[s]) return false; }
-      if (this.model && x > this.model.x0 - 6 && x < this.model.x1 + 6 && z > this.model.z0 - 6 && z < this.model.z1 + 6) return false;
+      if (this.model && x > this.model.x0 - 6 && x < this.model.x1 + 6 && z > this.model.z0 - 6 && z < this.model.z1 + 6 && !(this.landRaise(x, z) > 1.2 && !this.nearModelMesh(x, z, 7))) return false;
       return !avoid.some(([ax, az, ar]) => Math.hypot(ax - x, az - z) < ar);
     };
     const add = (x, z, s) => {
       if (out.length >= cap || !free(x, z) || near(x, z, s)) return;
       const k = key(x, z), L = grid.get(k) || grid.set(k, []).get(k);
       if (r() < gap) { L.push({ x, z, sp: s }); return; }
-      const t = { x, z, y: this.terrain(x, z) - 0.15, sp: s, s: sc[0] + r() * (sc[1] - sc[0]), rot: r() * Math.PI * 2, lean: (r() - 0.5) * 0.06 };
+      const t = { x, z, y: this.base(x, z) - 0.15, sp: s, s: sc[0] + r() * (sc[1] - sc[0]), rot: r() * Math.PI * 2, lean: (r() - 0.5) * 0.06 };
       L.push(t); out.push(t);
     };
+    // trees and scrub on the hill over the tunnel and on the road banks, so the land looks grown over
+    if (this.land) {
+      const L = this.land;
+      for (let j = 2; j < L.nz - 2; j += 2) for (let i = 2; i < L.nx - 2; i += 2) {
+        const k = j * L.nx + i; if (L.raise[k] < 1.2 || r() > 0.5) continue;
+        const x = L.X0 + (i + (r() - 0.5) * 2) * L.C, z = L.Z0 + (j + (r() - 0.5) * 2) * L.C;
+        if (!this.nearModelMesh(x, z, 7)) add(x, z, 6 + r() * 6);
+      }
+    }
     // roads nearest the village first, so the cap trims the far edge
     const roads = this.data.roads.filter((rd) => rd.w >= 2.5 && !rd.bridge).map((rd) => ({ rd, d: Math.min(...rd.pts.map((p) => Math.hypot(p[0], p[1]))) })).filter((o) => o.d < maxR).sort((a, b) => a.d - b.d);
     for (const { rd } of roads) {

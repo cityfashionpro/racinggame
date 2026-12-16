@@ -2,7 +2,7 @@
 // When the model has no named houses, the homes and places are spread over its walkable ground:
 // the widest open spots get the playground, the market, the school and the banyan, the rest follow
 // the shape of the walkable area. Every activity spot is moved onto walkable ground.
-import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js?v=10';
+import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js?v=11';
 
 export function fitLayout(F, opts = {}) {
   const { nx, nz } = F;

@@ -1,12 +1,12 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=10';
-import { Stage } from './stage.js?v=10';
-import { fitLayout, fitReal } from './layout.js?v=10';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=10';
-import { Trees } from './trees.js?v=10';
-import { People, makeBody } from './people.js?v=10';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=10';
+import { Sim, clockText, toBn, gen } from './sim.js?v=11';
+import { Stage } from './stage.js?v=11';
+import { fitLayout, fitReal } from './layout.js?v=11';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=11';
+import { Trees } from './trees.js?v=11';
+import { People, makeBody } from './people.js?v=11';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=11';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -45,7 +45,7 @@ scene.add(hemi);
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const stage = new Stage(scene, quality);
-const groundY = (x, z) => stage.groundY(x, z);
+const groundY = (x, z, y) => stage.groundY(x, z, y);
 const base = params.get('models') || 'models/';
 $('#load').style.display = 'block';
 const say = (t) => { $('#load').textContent = t; };
@@ -129,7 +129,10 @@ if (world) {
   $('#start .sub').textContent = `আসল ম্যাপের ওপর বানানো গ্রাম: ${area}, চারপাশে প্রায় ৫ কিমি। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।`;
   $('#map h3').textContent = `${area}: আসল ম্যাপ`;
   window.__realSummary = S;
-  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), synthHouses: world.synthHouses || 0, realBuildings: world.realBuildings, trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, mid: [world.cx, world.cz], modelBox: world.model && [world.model.x0, world.model.z0, world.model.x1, world.model.z1].map(Math.round), housesInModel: world.data.buildings.filter((b) => world.inModel(b.c[0], b.c[1], 0)).length, homesFar: HOMES.map((h) => Math.round(Math.hypot(h.x - world.cx, h.z - world.cz))), placesAt: Object.fromEntries(Object.keys(PLACES).map((k) => [k, [Math.round(PLACES[k].x), Math.round(PLACES[k].z)]])), coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
+  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), synthHouses: world.synthHouses || 0, realBuildings: world.realBuildings, trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, mid: [world.cx, world.cz], modelBox: world.model && [world.model.x0, world.model.z0, world.model.x1, world.model.z1].map(Math.round), housesInModel: world.data.buildings.filter((b) => world.inModel(b.c[0], b.c[1], 0)).length, homesFar: HOMES.map((h) => Math.round(Math.hypot(h.x - world.cx, h.z - world.cz))), placesAt: Object.fromEntries(Object.keys(PLACES).map((k) => [k, [Math.round(PLACES[k].x), Math.round(PLACES[k].z)]])), coreMain: Math.round(world.core.mainArea), land: world.landStats, linkRoads: world.linkRoads }, null, 1); document.body.appendChild(d);
+    if (params.has('land') && world.land) { const L = world.land, cv = document.createElement('canvas'); cv.width = L.nx; cv.height = L.nz; cv.id = 'landdbg'; cv.style.cssText = 'position:fixed;right:0;top:0;height:96vh;z-index:99;image-rendering:pixelated;background:#000'; const g2 = cv.getContext('2d'), im = g2.createImageData(L.nx, L.nz);
+      for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) { const k = j * L.nx + i, gx = (L.G[Math.min(k + 1, L.G.length - 1)] - L.G[Math.max(k - 1, 0)]), gz = (L.G[Math.min(k + L.nx, L.G.length - 1)] - L.G[Math.max(k - L.nx, 0)]), sh = Math.max(0, Math.min(1, 0.6 - (gx * 0.6 + gz * 0.4) / (2 * L.C))), hgt = Math.max(0, Math.min(1, L.raise[k] / 16)); const o = k * 4; im.data[o] = L.covered[k] ? 255 : sh * 200 * (1 - hgt) + hgt * 120; im.data[o + 1] = L.known[k] ? 60 : sh * 200; im.data[o + 2] = L.known[k] ? 220 : sh * 120; im.data[o + 3] = 255; }
+      g2.putImageData(im, 0, 0); document.body.appendChild(cv); } }
   if (params.has('mapall')) bigAll = true;
 }
 if (!loaded.ready && !world) $('#wait3d').style.display = 'block';
@@ -259,7 +262,7 @@ function stepPlayer(dt) {
   // accelerate toward the wanted velocity; friction when there is no input
   const k = Math.min(1, (mag > 0.05 ? acc : (P.ground ? 14 : 1.5)) * dt / Math.max(0.5, maxV) * 2.2);
   P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
-  const floor = groundY(P.x, P.z), wy = stage.waterY(P.x, P.z);
+  const floor = groundY(P.x, P.z, P.y + 0.6), wy = stage.waterY(P.x, P.z);
   const deep = wy != null && wy - floor > 0.75;
   const swimY = (wy ?? 0) - 1.05;
   if (wantJump && (P.ground || P.swim)) { P.vy = P.swim ? 4.2 : 6.8; P.ground = false; P.swim = false; }
@@ -270,10 +273,10 @@ function stepPlayer(dt) {
   P.y += P.vy * dt;
   let [nx, nz] = collide(P.x + P.vx * dt, P.z + P.vz * dt, P.y);
   // steep step check: cannot walk up more than a knee at once (river banks are climbable but slow)
-  const nf = groundY(nx, nz);
+  const nf = groundY(nx, nz, P.y + 0.6);
   if (P.ground && nf - P.y > 0.55) { nx = P.x; nz = P.z; P.vx *= 0.3; P.vz *= 0.3; }
   P.x = nx; P.z = nz;
-  const g = groundY(P.x, P.z);
+  const g = groundY(P.x, P.z, P.y + 0.6);
   if (P.y <= g) {
     if (P.vy < -9) { addNews('আপনি ধপাস করে পড়লেন! একটু সাবধানে।'); }
     P.y = g; P.vy = 0; P.ground = true;
@@ -515,7 +518,7 @@ function frame() {
   cam.tx += (tgt.x - cam.tx) * ease; cam.ty += (tgt.y - cam.ty) * ease; cam.tz += (tgt.z - cam.tz) * ease;
   const cp = Math.cos(cam.pitch);
   camPos.set(cam.tx - Math.sin(cam.yaw) * cam.dist * cp, cam.ty + Math.sin(cam.pitch) * cam.dist, cam.tz - Math.cos(cam.yaw) * cam.dist * cp);
-  const gy = Math.max(stage.camFloor(camPos.x, camPos.z), stage.waterY(camPos.x, camPos.z) ?? -99) + 0.4; if (camPos.y < gy) camPos.y = gy;
+  const gy = Math.max(stage.camFloor(camPos.x, camPos.z, camPos.y), stage.waterY(camPos.x, camPos.z) ?? -99) + 0.4; if (camPos.y < gy) camPos.y = gy;
   camera.position.copy(camPos); camera.lookAt(cam.tx, cam.ty, cam.tz);
   sun.target.position.set(cam.tx, 0, cam.tz);
   stage.update(dt, sim, camPos, sun, hemi, scene, renderer);

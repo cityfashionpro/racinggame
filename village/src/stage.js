@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { loadField } from './nav.js?v=10';
-import { HOMES, PLACES } from './data.js?v=10';
+import { loadField } from './nav.js?v=11';
+import { HOMES, PLACES } from './data.js?v=11';
 
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const LAMP = /window|lamp|lantern|light|bulb|glow|janala|batti/i;
@@ -107,8 +107,8 @@ export class Stage {
     for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond', 'fishing']) { const p = PLACES[id]; put(p.x, p.z, p.name, '#d8c38f'); }
   }
 
-  groundY(x, z) { return this.world ? this.world.h(x, z) : this.field ? this.field.h(x, z) : 0; }
-  camFloor(x, z) { return this.world ? this.world.camFloor(x, z) : this.field ? this.field.camFloor(x, z) : 0; }
+  groundY(x, z, y) { return this.world ? this.world.h(x, z, y) : this.field ? this.field.h(x, z) : 0; }
+  camFloor(x, z, y) { return this.world ? this.world.camFloor(x, z, y) : this.field ? this.field.camFloor(x, z) : 0; }
   waterY(x, z) { return this.world ? this.world.water(x, z) : this.field ? this.field.water(x, z) : null; }
 
   buildSky() {
