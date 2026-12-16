@@ -330,11 +330,12 @@ function drawBase(ctx, S, labels) {
   if (f) {
     // shade the baked height grid: water blue, high places (roofs) brown, ground green
     const img = ctx.createImageData(f.nx, f.nz); let lo = 1e9, hi = -1e9;
-    for (let i = 0; i < f.g.length; i++) { const h = f.g[i] / 100; if (h < lo) lo = h; if (h > hi) hi = h; }
+    for (let i = 0; i < f.g.length; i++) { const h = f.g[i] / 100; if (h > 300) continue; if (h < lo) lo = h; if (h > hi) hi = h; }
     for (let j = 0; j < f.nz; j++) for (let i = 0; i < f.nx; i++) {
       const h = f.gh(i, j), w = f.wh(i, j), o = (j * f.nx + i) * 4;
       let c;
-      if (w != null && w > h + 0.1) c = [63, 127, 176];
+      if (h > 300) c = [38, 51, 43];
+      else if (w != null && w > h + 0.1) c = [63, 127, 176];
       else if (!f.ok(i, j) && h > lo + 1.5) c = [150, 105, 70];
       else { const t = Math.min(1, (h - lo) / Math.max(1, hi - lo)); c = [110 + t * 60, 160 + t * 30, 85]; }
       img.data.set([...c, 255], o);
