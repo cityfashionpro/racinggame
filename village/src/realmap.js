@@ -6,7 +6,7 @@
 // data (2021) processed by ESA WorldCover consortium), CC BY 4.0.
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=18';
+import { Field } from './nav.js?v=19';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -160,7 +160,7 @@ async function loadLite() {
 const CC = 10, NCV = (2 * HALF) / CC;
 async function loadCover() {
   try {
-    const r = await fetch(new URL('../data/cover.png?v=18', import.meta.url)); if (!r.ok) return null;
+    const r = await fetch(new URL('../data/cover.png?v=19', import.meta.url)); if (!r.ok) return null;
     const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = NCV; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
     const d = g.getImageData(0, 0, NCV, NCV).data, out = new Uint8Array(NCV * NCV);
@@ -374,6 +374,55 @@ export class RealWorld {
     return this;
   }
 
+  // a small canal (khal) along one side of every road, as beside most village roads here: a few metres
+  // off the road's edge, with earth crossings every 30 to 45 m so people can get across, broken where
+  // it meets another road, a house or the user's models, and running into the real rivers where it meets them
+  makeKhals() {
+    const r = rng(53), out = [], W = 2.6;
+    this.data.roads.forEach((rd, ri) => {
+      if (rd.w < 2.5 || rd.bridge || rd.link) return;
+      const side = (ri * 7 + 3) % 2 ? 1 : -1, off = rd.w / 2 + 1.4 + W / 2; rd.khalSide = side;
+      let cur = [], run = 0, gapAt = 30 + r() * 15, gap = 0;
+      const flush = () => { if (cur.length > 2) out.push({ pts: cur, w: W }); cur = []; };
+      for (let i = 0; i < rd.pts.length - 1; i++) {
+        const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.5) continue;
+        const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side, n = Math.max(1, Math.ceil(L / 4));
+        for (let q = 0; q < n; q++) {
+          const t = (q / n) * L, x = ax + ux * t + nx * off, z = az + uz * t + nz * off;
+          run += L / n;
+          if (gap > 0) { gap -= L / n; flush(); continue; }
+          if (run > gapAt) { run = 0; gapAt = 30 + r() * 15; gap = 4; flush(); continue; }
+          const s = this.mcell(x, z);
+          const bad = s < 0 || Math.abs(x) > HALF - 8 || Math.abs(z) > HALF - 8 || this.inModel(x, z, 30) || this.Bm[s] || this.Rm[s] || this.Wm[s];
+          if (bad) { if (s >= 0 && this.Wm[s] && cur.length) cur.push([x, z]); flush(); continue; }
+          cur.push([x, z]);
+        }
+      }
+      flush();
+    });
+    this.khals = out;
+  }
+  // the canals as water laid on the land, just under the roads, with muddy banks painted on the ground
+  buildKhals() {
+    if (!this.khals || !this.khals.length) return;
+    const pos = [];
+    for (const kh of this.khals) {
+      const hw = kh.w / 2, P = kh.pts; let prev = null;
+      for (let i = 0; i < P.length; i++) {
+        const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+        let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const [x, z] = P[i], l = [x - dz * hw, z + dx * hw], rr = [x + dz * hw, z - dx * hw];
+        const Y = (px, pz) => Math.max(this.base(px, pz), (this.surface(px, pz) ?? -1e9)) + 0.045;
+        const cur = [l[0], Y(l[0], l[1]), l[1], rr[0], Y(rr[0], rr[1]), rr[1]];
+        if (prev) pos.push(prev[0], prev[1], prev[2], cur[0], cur[1], cur[2], prev[3], prev[4], prev[5], prev[3], prev[4], prev[5], cur[0], cur[1], cur[2], cur[3], cur[4], cur[5]);
+        prev = cur;
+      }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color: '#6aa3a8', roughness: 0.15, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const m = new THREE.Mesh(geo, mat); m.name = 'khal water'; m.receiveShadow = true; this.scene.add(m); this.khalMesh = m;
+  }
+
   // land cover here: 0 open, 1 trees, 2 water, 3 built-up (-1 without the cover file)
   coverAt(x, z) {
     if (!this.cover) return -1;
@@ -401,6 +450,14 @@ export class RealWorld {
     for (const r of this.data.roads) if (r.w >= 2.5) line(r.pts, r.w + 2, '#00ff00');
     for (const b of this.data.buildings) poly([b.ring], null, '#0000ff');
     const d = g.getImageData(0, 0, NR, NR).data;
+    // the small canals beside the roads, in a mask of their own
+    const K = new Uint8Array(NR * NR);
+    if (this.khals && this.khals.length) {
+      g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, NR, NR);
+      for (const kh of this.khals) line(kh.pts, kh.w + 1, '#ff0000');
+      const dk = g.getImageData(0, 0, NR, NR).data; for (let i = 0; i < NR * NR; i++) K[i] = dk[i * 4] > 90 ? 1 : 0;
+    }
+    this.Km = K;
     const W = new Uint8Array(NR * NR), Rd = new Uint8Array(NR * NR), B = new Uint8Array(NR * NR);
     for (let i = 0; i < NR * NR; i++) { W[i] = d[i * 4] > 110 ? 1 : 0; Rd[i] = d[i * 4 + 1] > 90 ? 1 : 0; B[i] = d[i * 4 + 2] > 90 ? 1 : 0; }
     // a road over water is a bridge or a causeway: keep the water under it, but do not count it as shore
@@ -433,7 +490,7 @@ export class RealWorld {
   inModel(x, z, m) { const M = this.model; return !!M && x > M.x0 - m && x < M.x1 + m && z > M.z0 - m && z < M.z1 + m; }
   freeAt(x, z, r) {
     if (Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30 || this.inModel(x, z, r + 25)) return false;
-    for (let dz = -r; dz <= r; dz += 3) for (let dx = -r; dx <= r; dx += 3) { if (dx * dx + dz * dz > r * r) continue; const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Rm[s] || this.Bm[s]) return false; }
+    for (let dz = -r; dz <= r; dz += 3) for (let dx = -r; dx <= r; dx += 3) { if (dx * dx + dz * dz > r * r) continue; const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Rm[s] || this.Bm[s] || this.Km[s]) return false; }
     return true;
   }
   addVillages() {
@@ -463,7 +520,7 @@ export class RealWorld {
           const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side, ang = Math.atan2(uz, ux);
           for (let s = s0; s < L; ) {
             const mid = Math.hypot(ax + ux * s - this.cx, az + uz * s - this.cz), step = mid < 500 ? 30 + r() * 26 : 46 + r() * 60;
-            const off = rd.w / 2 + 12 + r() * 8, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+            const off = rd.w / 2 + (rd.khalSide === side ? 18.5 : 13.5) + r() * 6, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
             const grove = this.cover ? this.treesNear(cx, cz, 20) : 1;
             if (r() < (mid < 900 ? 0.9 : 0.7) * (0.3 + 0.7 * Math.min(1, grove * 2.2))) {
               if (this.freeAt(cx, cz, 13) && !crowded(cx, cz, 34)) {
@@ -677,6 +734,15 @@ export class RealWorld {
         if (!edge) S2[k] = m - 0.15;
       }
       S.set(S2); }
+    // at the scan's own edge the land comes up to meet it (no step, no hard edge to see)
+    for (let j = 2; j < nz - 2; j++) for (let i = 2; i < nx - 2; i++) {
+      const k = j * nx + i; if (!known[k] || covered[k] || isNaN(S[k]) || !isNaN(crest[j])) continue;
+      let de = 9; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (!known[k + dj * nx + di]) de = Math.min(de, Math.max(Math.abs(di), Math.abs(dj)));
+      if (de > 2) continue;
+      const g = topG[k] > -1e8 ? topG[k] : floor[k]; if (isNaN(g)) continue;
+      const flush = (isNaN(floor[k]) ? g : Math.max(floor[k], Math.min(g, top[k] - 0.3))) - (de === 1 ? 0.06 : 0.16);
+      S[k] = Math.max(S[k], flush);
+    }
     // nearest scanned spot for every other point (two-pass chamfer)
     const dist = new Float32Array(N).fill(1e9), src = new Int32Array(N).fill(-1);
     for (let k = 0; k < N; k++) if (known[k] && !isNaN(S[k])) { dist[k] = 0; src[k] = k; }
@@ -696,7 +762,19 @@ export class RealWorld {
       }
       G[k] = y; raise[k] = y - t;
     }
-    this.land = { X0, Z0, C, nx, nz, G, raise, known, covered, top };
+    // smooth the made-up banks and slopes (the scanned spots stay as they are), so they read as earth and
+    // not as steps
+    for (let pass = 0; pass < 3; pass++) {
+      const G2 = Float32Array.from(G);
+      for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i; if (known[k] || raise[k] < 0.05) continue;
+        let sm = 0, wt = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = k + dj * nx + di, ww = di || dj ? (di && dj ? 0.5 : 1) : 2; sm += G[q] * ww; wt += ww; }
+        G2[k] = Math.max(this.terrain(X0 + i * C, Z0 + j * C), sm / wt);
+      }
+      G.set(G2);
+    }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; raise[k] = G[k] - this.terrain(X0 + i * C, Z0 + j * C); }
+    this.land = { X0, Z0, C, nx, nz, G, raise, known, covered, top, dist };
     this.landStats = { hillTop: +Math.max(...crest.filter((c) => !isNaN(c))).toFixed(1), tubeRows: crest.filter((c) => !isNaN(c)).length, cell: C };
   }
 
@@ -836,7 +914,8 @@ export class RealWorld {
     // then dirt roads from both ends of their road to the nearest real road
     this.buildModelLand();
     const linked = this.linkModelRoads();
-    if (linked) { this.buildMasks(); }
+    // the canals beside the roads go in once the models are placed, so none runs through them
+    this.makeKhals(); this.buildMasks();
     // homesteads go in after the user's models are placed, so none lands on the tunnel road
     if (this.realBuildings < 400) { this.addVillages(); this.buildMasks(); this.buildHash(); }
     this.makeBridges();
@@ -846,6 +925,7 @@ export class RealWorld {
     this.buildSeams(this.seams);
     this.buildWater();
     this.buildRoads();
+    this.buildKhals();
     this.buildBuildings();
     this.buildCore();
     this.spawn = this.findSpawn();
@@ -898,7 +978,14 @@ export class RealWorld {
     for (const w of this.data.water) poly(w.rings, w.holes, '#4c86a6');
     for (const rv of this.data.rivers) line(rv.pts, rv.w, '#4c86a6');
     if (this.cover) coverLayer(2, () => [76, 134, 166, 255]);
+    // the canals: wet muddy banks, then the water
+    for (const kh of this.khals || []) line(kh.pts, kh.w + 3.2, 'rgba(84,96,58,0.9)');
+    for (const kh of this.khals || []) line(kh.pts, kh.w + 1.2, '#5b6a4a');
+    for (const kh of this.khals || []) line(kh.pts, kh.w, '#47727a');
     const roads = [...this.data.roads].sort((a, b) => a.w - b.w);
+    // a soft worn verge either side of each road, so the road fades into the grass
+    for (const rd of roads) line(rd.pts, rd.w + 5, rd.paved >= 1 ? 'rgba(128,124,98,0.35)' : 'rgba(160,138,100,0.4)');
+    for (const rd of roads) line(rd.pts, rd.w + 2.4, rd.paved >= 1 ? 'rgba(112,108,92,0.55)' : 'rgba(168,142,104,0.6)');
     for (const rd of roads) line(rd.pts, rd.w + 1.2, rd.paved >= 1 ? '#5b5a55' : '#a08667');
     for (const rd of roads) line(rd.pts, rd.w, rd.paved >= 1 ? '#77756f' : rd.paved > 0 ? '#9a8a76' : '#bda27c');
     for (const b of this.data.buildings) poly([b.ring], null, '#5f554a');
@@ -910,6 +997,12 @@ export class RealWorld {
         const [x, y] = P([L.X0 + i * L.C, L.Z0 + j * L.C]), a = Math.min(1, (q - 0.5) / 1.5);
         g.fillStyle = `hsla(${86 + r() * 18},${30 + r() * 14}%,${30 + r() * 12}%,${0.85 * a})`; g.fillRect(x - px / 2, y - px / 2, px, px);
         if (r() < 0.12 * a) { g.fillStyle = 'rgba(48,74,34,0.7)'; g.beginPath(); g.arc(x, y, (1.5 + r() * 2.5) * k, 0, 7); g.fill(); }
+      }
+      // worn earth and short grass fading out from the scan's edge into the field
+      for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
+        const dd = L.dist[j * L.nx + i]; if (!(dd > 0 && dd < 9)) continue;
+        const [x, y] = P([L.X0 + i * L.C, L.Z0 + j * L.C]), a = (1 - dd / 9) * 0.75;
+        g.fillStyle = `hsla(${52 + r() * 22},${22 + r() * 12}%,${34 + r() * 10}%,${a})`; g.fillRect(x - px / 2, y - px / 2, px, px);
       }
       for (const rd of this.data.roads) if (rd.link) { line(rd.pts, rd.w + 1.2, '#a08667'); line(rd.pts, rd.w, '#bda27c'); }
     }
@@ -1089,7 +1182,7 @@ export class RealWorld {
     const near = (x, z, d) => { const gi = Math.floor(x / cellSz), gj = Math.floor(z / cellSz); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of grid.get((gi + a) * 100003 + gj + b) || []) if (Math.hypot(t.x - x, t.z - z) < Math.max(d, t.sp)) return true; return false; };
     const free = (x, z) => {
       if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10 || Math.hypot(x, z) > maxR) return false;
-      for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Bm[s] || this.Rm[s]) return false; }
+      for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Bm[s] || this.Rm[s] || this.Km[s]) return false; }
       if (this.model && x > this.model.x0 - 6 && x < this.model.x1 + 6 && z > this.model.z0 - 6 && z < this.model.z1 + 6 && !(this.landRaise(x, z) > 1.2 && !this.nearModelMesh(x, z, 7))) return false;
       return !avoid.some(([ax, az, ar]) => Math.hypot(ax - x, az - z) < ar);
     };
@@ -1117,7 +1210,7 @@ export class RealWorld {
         for (let i = 0; i < rd.pts.length - 1; i++) {
           const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue;
           const dx = (bx - ax) / L, dz = (bz - az) / L;
-          for (let s = carry; s < L; ) { const step = sp[0] + r() * (sp[1] - sp[0]); const off = rd.w / 2 + 2.2 + r() * 2.5; add(ax + dx * s - dz * off * side, az + dz * s + dx * off * side, step); s += step; carry = s - L; }
+          for (let s = carry; s < L; ) { const step = sp[0] + r() * (sp[1] - sp[0]); const off = rd.w / 2 + (rd.khalSide === side ? 6.8 + r() * 2 : 2.2 + r() * 2.5); add(ax + dx * s - dz * off * side, az + dz * s + dx * off * side, step); s += step; carry = s - L; }
         }
       }
     }
