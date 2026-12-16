@@ -50,7 +50,7 @@ const base = params.get('models') || 'models/';
 $('#load').style.display = 'block';
 const say = (t) => { $('#load').textContent = t; };
 // the real map: the place the user chose, about 5 km across (OpenStreetMap and open height data)
-let world = null;
+let world = null, bigAll = false;
 if (params.get('real') !== '0') {
   try { world = await new RealWorld(scene, quality).load(say); }
   catch (e) { console.error(e); world = null; $('#err').style.display = 'block'; $('#err').textContent += 'আসল ম্যাপ আনা গেল না, তাই শুধু আপনার 3D মডেল দেখাচ্ছি: ' + e.message + '\n'; }
@@ -100,6 +100,8 @@ if (world) {
   $('#start .sub').textContent = `আসল ম্যাপের ওপর বানানো গ্রাম: ${area}, চারপাশে প্রায় ৫ কিমি। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।`;
   $('#map h3').textContent = `${area}: আসল ম্যাপ`;
   window.__realSummary = S;
+  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), trees: trees ? trees.list.length : 0, coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
+  if (params.has('mapall')) bigAll = true;
 }
 if (!loaded.ready && !world) $('#wait3d').style.display = 'block';
 const B = world ? world.bounds : stage.field ? { x0: stage.field.minX, z0: stage.field.minZ, x1: stage.field.minX + stage.field.nx * stage.field.cell, z1: stage.field.minZ + stage.field.nz * stage.field.cell } : { x0: -MAP, z0: -MAP, x1: MAP, z1: MAP };
@@ -393,7 +395,6 @@ if (world) {
   $('#mapView').onclick = () => { bigAll = !bigAll; $('#mapView').textContent = bigAll ? 'গ্রামের কাছে দেখুন' : 'পুরো ৫ কিমি দেখুন'; drawBig(); };
 }
 // real map: crop of the painted ground, at any zoom
-let bigAll = false;
 const bigBox = () => (!world ? SB : bigAll ? SB : { x0: -620, z0: -620, L: 1240 });
 function drawWorld(ctx, S, box, labels) {
   const c = world.canvas, W = c.width, k = W / (world.bounds.x1 - world.bounds.x0);
