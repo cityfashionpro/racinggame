@@ -53,7 +53,7 @@ for (const [name, m, r] of lods) {
 await doc.transform(prune());
 // textures: max size, bark as JPEG, leaf keeps its alpha as PNG
 const py = 'import sys,io\nfrom PIL import Image\nm=int(sys.argv[1]);im=Image.open(io.BytesIO(sys.stdin.buffer.read()))\nif max(im.size)>m: im.thumbnail((m,m),Image.LANCZOS)\nb=io.BytesIO()\na=im.mode in("RGBA","LA","P") and im.convert("RGBA").getchannel("A").getextrema()[0]<255\nif a: im.convert("RGBA").save(b,"PNG",optimize=True);t="image/png"\nelse: im.convert("RGB").save(b,"JPEG",quality=82,optimize=True);t="image/jpeg"\nsys.stdout.write(t+"\\n");sys.stdout.flush();sys.stdout.buffer.write(b.getvalue())';
-for (const t of root.listTextures()) { const o = execFileSync('python3', ['-I', '-c', py, String(opt.tex)], { input: Buffer.from(t.getImage()) }); const nl = o.indexOf(10); t.setImage(new Uint8Array(o.subarray(nl + 1))).setMimeType(o.subarray(0, nl).toString()); t.setURI(''); }
+for (const t of root.listTextures()) { const o = execFileSync('python3', ['-I', '-c', py, String(opt.tex)], { input: Buffer.from(t.getImage()), maxBuffer: 1 << 27 }); const nl = o.indexOf(10); t.setImage(new Uint8Array(o.subarray(nl + 1))).setMimeType(o.subarray(0, nl).toString()); t.setURI(''); }
 await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize());
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
 const tri = (m) => m.listPrimitives().reduce((s, p) => s + (p.getIndices() ? p.getIndices().getCount() : p.getAttribute('POSITION').getCount()) / 3, 0);

@@ -1,47 +1,68 @@
 {
-  "tunnel_road": {
-    "pos": [
-      0,
-      0,
-      0
-    ]
-  },
-  "american_road": {
-    "pos": [
-      19,
-      -1.15,
-      -339.0
-    ],
-    "scale": 0.0254
-  },
-  "spawn": [
-    0,
-    -212
-  ],
-  "props": [
-    {
-      "model": "maple.glb",
-      "spacing": [
-        7,
-        12
-      ],
-      "scale": [
-        0.42,
-        0.62
-      ],
-      "gap": 0.2,
-      "clearings": 4,
-      "edge": [
-        1,
-        4
-      ],
-      "seed": 11,
-      "credit": {
-        "title": "Maple tree",
-        "author": "atrodler (https://sketchfab.com/atrodler)",
-        "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
-        "source": "https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399"
-      }
-    }
+ "tunnel_road": {
+  "pos": [
+   0,
+   0,
+   0
   ]
+ },
+ "american_road": {
+  "pos": [
+   19,
+   -1.15,
+   -339.0
+  ],
+  "scale": 0.0254
+ },
+ "spawn": [
+  0,
+  -212
+ ],
+ "props": [
+  {
+   "model": "banyan.glb",
+   "at": [
+    "banyan",
+    "hat",
+    "fishing"
+   ],
+   "scale": [
+    0.8,
+    0.9
+   ],
+   "near": 110,
+   "far": 900,
+   "block": 3,
+   "credit": {
+    "title": "Big banyan tree 3d model free",
+    "author": "iGauravRajput (https://sketchfab.com/iGauravRajput)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/big-banyan-tree-3d-model-free-730023dc312a45668e0734bf6c66c265"
+   }
+  },
+  {
+   "model": "maple.glb",
+   "spacing": [
+    7,
+    12
+   ],
+   "scale": [
+    0.42,
+    0.62
+   ],
+   "gap": 0.2,
+   "clearings": 4,
+   "edge": [
+    1,
+    4
+   ],
+   "seed": 11,
+   "credit": {
+    "title": "Maple tree",
+    "author": "atrodler (https://sketchfab.com/atrodler)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399"
+   }
+  }
+ ]
 }

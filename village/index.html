@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#24352b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>নীলপুর: জীবন্ত গ্রাম</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <title>স্নানঘাটা: জীবন্ত গ্রাম</title>
+  <link rel="stylesheet" href="style.css?v=7" />
   <script>
     // show any error on the page itself, since phones have no console
     window.addEventListener('error', (e) => { const b = document.getElementById('err'); if (b) { b.style.display = 'block'; b.textContent += (e.message || e) + ' @ ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '') + '\n'; } });
@@ -42,12 +42,12 @@
   <button id="run">দৌড়</button>
 
   <div id="info" class="panel"><button class="close">✕</button><div class="body"></div></div>
-  <div id="list" class="panel"><button class="close">✕</button><h3>নীলপুরের মানুষ</h3><div class="grid"></div></div>
-  <div id="map" class="panel"><button class="close">✕</button><h3>নীলপুর গ্রামের মানচিত্র</h3><button id="mapView" style="display:none">পুরো ৫ কিমি দেখুন</button><canvas id="bigmap" width="900" height="900"></canvas><p class="hint" id="mapHint">কারও বিন্দুতে চাপলে তাঁকে অনুসরণ করবেন। কমলা তীর আপনি।</p><p class="credit" id="mapcredits"></p></div>
+  <div id="list" class="panel"><button class="close">✕</button><h3>স্নানঘাটাের মানুষ</h3><div class="grid"></div></div>
+  <div id="map" class="panel"><button class="close">✕</button><h3>স্নানঘাটা গ্রামের মানচিত্র</h3><button id="mapView" style="display:none">পুরো ৫ কিমি দেখুন</button><canvas id="bigmap" width="900" height="900"></canvas><p class="hint" id="mapHint">কারও বিন্দুতে চাপলে তাঁকে অনুসরণ করবেন। কমলা তীর আপনি।</p><p class="credit" id="mapcredits"></p></div>
 
   <div id="start">
     <div class="card">
-      <h1>নীলপুর</h1>
+      <h1>স্নানঘাটা</h1>
       <p class="sub">ছোট একটি কাল্পনিক গ্রাম। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।</p>
       <p>কেউ ধান কাটে, কেউ মাছ ধরে, কেউ হাটে দোকান চালায়, বাচ্চারা স্কুলে যায় আর মাঠে খেলে। ক্ষুধা পেলে খায়, ক্লান্ত হলে ঘুমায়, আজান হলে নামাজে যায়, বন্ধুর সাথে আড্ডা দেয়, কখনো ঝগড়াও করে। সবকিছু চলে নিজে নিজে, লাইভ।</p>
       <ul>
@@ -65,6 +65,6 @@
   <div id="wait3d">আপনার 3D গ্রামের ফাইল এখনো বসানো হয়নি। ততক্ষণ গ্রামবাসীরা ফাঁকা মাঠে নিজেদের জীবন চালাচ্ছে।</div>
   <div id="no3d">এই ব্রাউজারে 3D গ্রাফিক্স চালু নেই, তাই গ্রামটা মানচিত্রে দেখাচ্ছে। Chrome বা অন্য ব্রাউজারে খুললে পুরো 3D গ্রাম দেখবেন।</div>
   <pre id="err"></pre>
-  <script type="module" src="./src/main.js?v=6"></script>
+  <script type="module" src="./src/main.js?v=7"></script>
 </body>
 </html>

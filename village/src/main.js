@@ -1,12 +1,12 @@
-// নীলপুর: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
+// স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=6';
-import { Stage } from './stage.js?v=6';
-import { fitLayout, fitReal } from './layout.js?v=6';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=6';
-import { Trees } from './trees.js?v=6';
-import { People, makeBody } from './people.js?v=6';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=6';
+import { Sim, clockText, toBn, gen } from './sim.js?v=7';
+import { Stage } from './stage.js?v=7';
+import { fitLayout, fitReal } from './layout.js?v=7';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=7';
+import { Trees } from './trees.js?v=7';
+import { People, makeBody } from './people.js?v=7';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=7';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -69,8 +69,23 @@ const fit = world ? fitReal(world.core, world, CORE) : stage.field && !(stage.me
 const sim = new Sim(Number(params.get('seed') || 7));
 if (stage.field) sim.useNav(stage.field);
 if (world) sim.noRiver = true;
-// trees along the roads (the user's tree model), kept off homes and the places villagers use
+// trees: the user's big banyan at the village's gathering spots, maples along the roads
+const forest = [];
 let trees = null;
+// a spot near a place where a big tree fits: open ground, clear of homes and the places villagers use
+function bigTreeSpot(id, taken) {
+  const P = PLACES[id]; if (!P) return null;
+  if (id === 'banyan') return [P.x, P.z];
+  const F = stage.field, ok = (x, z) => {
+    if (taken.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 30)) return false;
+    if (HOMES.some((h) => Math.hypot(h.x - x, h.z - z) < 16)) return false;
+    for (const k in PLACES) { const q = PLACES[k]; if (Math.hypot(q.x - x, q.z - z) < 10) return false; }
+    if (world) return world.open(x, z, 4);
+    if (!F) return true; const c = F.cellOf(x, z); return F.okMain(c[0], c[1]);
+  };
+  for (const r of [14, 18, 22, 27, 33, 40]) for (let a = 0; a < 16; a++) { const x = P.x + Math.cos(a * 0.3927) * r, z = P.z + Math.sin(a * 0.3927) * r; if (ok(x, z)) return [x, z]; }
+  return null;
+}
 if (stage.field && stage.meta && stage.meta.props) {
   const avoid = [];
   for (const id in sim.homes) { const h = sim.homes[id]; avoid.push([h.x, h.z, 6]); const f = h.f; for (const k of ['door', 'stove', 'work', 'yard', 'tulsi']) avoid.push([f[k][0], f[k][1], 2.5]); f.mats.forEach((m) => avoid.push([m[0], m[1], 2])); }
@@ -79,9 +94,23 @@ if (stage.field && stage.meta && stage.meta.props) {
   if (world) avoid.push([world.spawn[0], world.spawn[1], 4]);
   for (const prop of stage.meta.props) {
     try {
-      trees = new Trees(scene, quality);
-      if (world) { trees.far = quality.low ? 260 : 420; await trees.load(base, { ...prop, list: world.treeSpots(prop, avoid, quality.low ? 1100 : 1700, quality.low ? 1800 : 3600) }, stage.field, avoid); }
-      else await trees.load(base, prop, stage.field, avoid);
+      const t = new Trees(scene, quality);
+      if (prop.near) t.near = prop.near;
+      if (prop.at) {
+        // a few big trees at named places
+        const taken = [], list = [], r = (n) => { const x = Math.sin(n * 91.7) * 43758.5; return x - Math.floor(x); };
+        prop.at.forEach((id, i) => {
+          const p = bigTreeSpot(id, taken); if (!p) return; taken.push(p);
+          const sc = prop.scale || [1, 1], s = sc[0] + r(i + 1) * (sc[1] - sc[0]);
+          list.push({ x: p[0], z: p[1], y: groundY(p[0], p[1]) - 0.2, s, rot: r(i + 7) * 6.28, lean: 0, at: id });
+          avoid.push([p[0], p[1], 12 * s]);
+          if (stage.field) stage.field.block(p[0], p[1], (prop.block || 2) * s);
+        });
+        t.far = prop.far || 600;
+        await t.load(base, { ...prop, list }, stage.field, avoid);
+      } else if (world) { t.far = quality.low ? 260 : 420; await t.load(base, { ...prop, list: world.treeSpots(prop, avoid, quality.low ? 1100 : 1700, quality.low ? 1800 : 3600) }, stage.field, avoid); }
+      else await t.load(base, prop, stage.field, avoid);
+      forest.push(t); if (!prop.at) trees = t;
     } catch (e) { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += 'গাছ লোড হলো না: ' + e.message + '\n'; }
   }
 }
@@ -100,7 +129,7 @@ if (world) {
   $('#start .sub').textContent = `আসল ম্যাপের ওপর বানানো গ্রাম: ${area}, চারপাশে প্রায় ৫ কিমি। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।`;
   $('#map h3').textContent = `${area}: আসল ম্যাপ`;
   window.__realSummary = S;
-  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), trees: trees ? trees.list.length : 0, coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
+  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
   if (params.has('mapall')) bigAll = true;
 }
 if (!loaded.ready && !world) $('#wait3d').style.display = 'block';
@@ -382,7 +411,7 @@ function drawBase(ctx, S, labels) {
   if (labels) {
     ctx.font = `bold ${Math.round(S / 46)}px "Noto Sans Bengali", sans-serif`; ctx.textAlign = 'center';
     const lab = (t, x, z) => { ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 3; ctx.strokeText(t, X(x), Z(z)); ctx.fillStyle = '#fff'; ctx.fillText(t, X(x), Z(z)); };
-    for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond']) { const p = PLACES[id]; lab(p.name.replace('নীলপুর প্রাথমিক বিদ্যালয়', 'স্কুল').replace('কাশেমের চায়ের দোকান', 'চায়ের দোকান'), p.x, p.z - 5); }
+    for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond']) { const p = PLACES[id]; lab(p.name.replace('স্নানঘাটা প্রাথমিক বিদ্যালয়', 'স্কুল').replace('কাশেমের চায়ের দোকান', 'চায়ের দোকান'), p.x, p.z - 5); }
     for (const h of HOMES) lab(h.name.replace(' বাড়ি', '').replace('র বাড়ি', ''), h.x, h.z + 9);
   }
 }
@@ -402,6 +431,7 @@ function drawWorld(ctx, S, box, labels) {
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(c, (box.x0 - world.bounds.x0) * k, (box.z0 - world.bounds.z0) * k, box.L * k, box.L * k, 0, 0, S, S);
   const q = S / box.L, X = (x) => (x - box.x0) * q, Z = (z) => (z - box.z0) * q;
+  for (const t of forest) if (t.list[0] && t.list[0].at) for (const b of t.list) { ctx.fillStyle = 'rgba(40,90,30,0.85)'; ctx.beginPath(); ctx.arc(X(b.x), Z(b.z), Math.max(3, 10 * b.s * q), 0, 7); ctx.fill(); }
   if (world.model) { const m = world.model; ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.strokeRect(X(m.x0), Z(m.z0), (m.x1 - m.x0) * q, (m.z1 - m.z0) * q); }
   if (!labels) return;
   ctx.font = `bold ${Math.round(S / 50)}px "Noto Sans Bengali", sans-serif`; ctx.textAlign = 'center';
@@ -409,7 +439,7 @@ function drawWorld(ctx, S, box, labels) {
   for (const p of world.data.places) if (p.name) lab(p.name, p.x, p.z, '#ffe9a8');
   if (world.model) lab('আপনার টানেল আর রাস্তা', world.model.cx, world.model.z0 - 12, '#ffd166');
   if (box.L < 2000) {
-    for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond']) { const p = PLACES[id]; lab(p.name.replace('নীলপুর প্রাথমিক বিদ্যালয়', 'স্কুল').replace('কাশেমের চায়ের দোকান', 'চায়ের দোকান'), p.x, p.z - 6); }
+    for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond']) { const p = PLACES[id]; lab(p.name.replace('স্নানঘাটা প্রাথমিক বিদ্যালয়', 'স্কুল').replace('কাশেমের চায়ের দোকান', 'চায়ের দোকান'), p.x, p.z - 6); }
     for (const h of HOMES) lab(h.name.replace(' বাড়ি', '').replace('র বাড়ি', ''), h.x, h.z + 10);
   }
 }
@@ -486,7 +516,7 @@ function frame() {
   sun.target.position.set(cam.tx, 0, cam.tz);
   stage.update(dt, sim, camPos, sun, hemi, scene, renderer);
   people.update(dt, speed, camPos, selected);
-  if (trees) trees.update(dt, camPos);
+  for (const t of forest) t.update(dt, camPos);
   playerBody.root.visible = !(following && cam.dist < 2);
   // HUD
   hudT -= dt; mapT -= dt;

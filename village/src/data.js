@@ -1,4 +1,4 @@
-// নীলপুর: গ্রামের নকশা আর গ্রামবাসীদের তথ্য। সব নাম আর জায়গা কাল্পনিক।
+// স্নানঘাটা: গ্রামের নকশা আর গ্রামবাসীদের তথ্য। সব নাম আর জায়গা কাল্পনিক।
 // Coordinates in metres: x east, z south. The river runs north-south east of the village.
 
 export const MAP = 170; // half size of the playable square
@@ -74,7 +74,7 @@ export const PLACES = {
   banyan: { name: 'বটতলা', x: -24, z: -24, node: 's1',
     spots: { sit: ring(-24, -24, 5.6, 10) } },
   mosque: { name: 'মসজিদ', x: -42, z: 34, node: 'm1', inside: true, spots: { yard: ring(-50, 34, 3, 6) } },
-  school: { name: 'নীলপুর প্রাথমিক বিদ্যালয়', x: -52, z: -62, node: 's5',
+  school: { name: 'স্নানঘাটা প্রাথমিক বিদ্যালয়', x: -52, z: -62, node: 's5',
     spots: { teacher: [-52, -64.4, 0], seat: Array.from({ length: 12 }, (_, i) => [-60 + (i % 6) * 3.2, -62.6 + Math.floor(i / 6) * 1.6, Math.PI]) } },
   field: { name: 'খেলার মাঠ', x: -8, z: -52, node: 's2', w: 34, d: 22 },
   pond: { name: 'পুকুরঘাট', x: POND.x, z: POND.z - POND.r - 1, node: 'p1',

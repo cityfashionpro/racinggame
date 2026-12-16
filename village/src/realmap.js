@@ -4,7 +4,7 @@
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=6';
+import { Field } from './nav.js?v=7';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -326,6 +326,11 @@ export class RealWorld {
     return this.surface(x, z);
   }
   camFloor(x, z) { return this.h(x, z); }
+  // open land: no house, water or road within r metres
+  open(x, z, r) {
+    for (let dz = -r; dz <= r; dz += 2) for (let dx = -r; dx <= r; dx += 2) { if (dx * dx + dz * dz > r * r) continue; const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Bm[s] || this.Rm[s]) return false; }
+    return true;
+  }
 
   // ---------- the user's 3D models: an open stretch of land away from the village ----------
   placeModel(root, F) {

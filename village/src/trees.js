@@ -97,7 +97,7 @@ export class Trees {
     this.uTime.value += dt; this.timer -= dt;
     if (this.timer > 0 || !this.lods.length) return;
     this.timer = 0.25;
-    const near = this.q.low ? 30 : 55, far = this.far || (this.q.low ? 150 : 230), c = [0, 0];
+    const near = this.near || (this.q.low ? 30 : 55), far = this.far || (this.q.low ? 150 : 230), c = [0, 0];
     for (const t of this.list) {
       const d = Math.hypot(t.x - camPos.x, t.z - camPos.z);
       const l = d < near ? 0 : d < far ? 1 : -1;

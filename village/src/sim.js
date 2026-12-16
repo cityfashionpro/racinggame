@@ -3,7 +3,7 @@
 import {
   NODES, EDGES, HOMES, PLACES, PLOTS, PLOT_OWNER, JOBS, VILLAGERS, FAMILY, FRIENDS, COURTSHIP,
   DAY_NAMES, HAT_DAYS, PRAYERS, riverX, RIVER_W, BRIDGES,
-} from './data.js?v=6';
+} from './data.js?v=7';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -116,7 +116,7 @@ export class Sim {
     this.buildGraph();
     this.buildPeople();
     this.lastHour = Math.floor(this.hour());
-    this.log(`নীলপুর গ্রামে নতুন দিন শুরু, ${DAY_NAMES[this.dow()]}। ঘুম ভাঙছে সবার।`);
+    this.log(`স্নানঘাটা গ্রামে নতুন দিন শুরু, ${DAY_NAMES[this.dow()]}। ঘুম ভাঙছে সবার।`);
   }
 
   // ---------- time helpers ----------
