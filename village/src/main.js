@@ -1,12 +1,12 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=16';
-import { Stage } from './stage.js?v=16';
-import { fitLayout, fitReal } from './layout.js?v=16';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=16';
-import { Trees } from './trees.js?v=16';
-import { People, makeBody } from './people.js?v=16';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=16';
+import { Sim, clockText, toBn, gen } from './sim.js?v=17';
+import { Stage } from './stage.js?v=17';
+import { fitLayout, fitReal } from './layout.js?v=17';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=17';
+import { Trees } from './trees.js?v=17';
+import { People, makeBody } from './people.js?v=17';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=17';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -110,7 +110,11 @@ if (stage.field && stage.meta && stage.meta.props) {
         });
         t.far = prop.far || 600;
         await t.load(base, { ...prop, list }, stage.field, avoid);
-      } else if (world) { t.far = quality.low ? 260 : 420; await t.load(base, { ...prop, list: world.treeSpots(prop, avoid, quality.low ? 1100 : 1700, quality.low ? 1800 : 3600) }, stage.field, avoid); }
+      } else if (world) {
+        // the full tree up close, a lighter one a little further, then a simple crown out to the haze
+        t.far = quality.low ? 80 : 140; t.far2 = quality.low ? 520 : 820;
+        await t.load(base, { ...prop, list: world.treeSpots(prop, avoid, quality.low ? 1200 : 1900, quality.low ? 7000 : 24000) }, stage.field, avoid);
+      }
       else await t.load(base, prop, stage.field, avoid);
       forest.push(t); if (!prop.at) trees = t;
     } catch (e) { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += 'গাছ লোড হলো না: ' + e.message + '\n'; }
@@ -407,7 +411,7 @@ function drawBase(ctx, S, labels) {
     const tmp = document.createElement('canvas'); tmp.width = f.nx; tmp.height = f.nz; tmp.getContext('2d').putImageData(img, 0, 0);
     ctx.fillStyle = '#26332b'; ctx.fillRect(0, 0, S, S);
     ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, X(f.minX), Z(f.minZ), f.nx * f.cell * k, f.nz * f.cell * k);
-    if (trees) { ctx.fillStyle = '#2f6b2a'; for (const t of trees.list) { ctx.beginPath(); ctx.arc(X(t.x), Z(t.z), Math.max(1.2, 3.5 * t.s * k * 2), 0, 7); ctx.fill(); } }
+    if (trees) { ctx.fillStyle = '#2f6b2a'; for (const t of trees.list) { if (t.x < f.minX || t.z < f.minZ || t.x > f.minX + f.nx * f.cell || t.z > f.minZ + f.nz * f.cell) continue; ctx.beginPath(); ctx.arc(X(t.x), Z(t.z), Math.max(1.2, 3.5 * t.s * k * 2), 0, 7); ctx.fill(); } }
   } else {
     ctx.fillStyle = '#7fae5a'; ctx.fillRect(0, 0, S, S);
     for (const h of HOMES) { ctx.fillStyle = '#9a6b45'; ctx.save(); ctx.translate(X(h.x), Z(h.z)); ctx.rotate(-h.rot); const w = (h.big ? 10 : 8) * k, d = (h.big ? 7 : 6) * k; ctx.fillRect(-w / 2, -d / 2, w, d); ctx.restore(); }

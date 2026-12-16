@@ -2,9 +2,11 @@
 // Roads, rivers and canals, ponds, buildings and land use: © OpenStreetMap contributors, ODbL 1.0
 // (fetched from the Overpass API in the player's browser and kept in the browser's cache).
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
+// Trees and water: ESA WorldCover 2021 (© ESA WorldCover project / Contains modified Copernicus Sentinel
+// data (2021) processed by ESA WorldCover consortium), CC BY 4.0.
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=16';
+import { Field } from './nav.js?v=17';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -20,7 +22,7 @@ const MIRRORS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
 ];
-export const CREDIT_HTML = 'ম্যাপ ডেটা © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL) · মাটির উচ্চতা: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>, Mapzen ও AWS Open Data (SRTM সহ)';
+export const CREDIT_HTML = 'ম্যাপ ডেটা © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL) · মাটির উচ্চতা: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>, Mapzen ও AWS Open Data (SRTM সহ) · গাছপালা আর জলাশয়: <a href="https://esa-worldcover.org/" target="_blank" rel="noopener">ESA WorldCover 2021</a> © ESA WorldCover project, Copernicus Sentinel ডেটা থেকে, CC BY 4.0';
 
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const bboxDeg = () => [CENTER.lat - HALF / R_LAT, CENTER.lon - HALF / R_LON, CENTER.lat + HALF / R_LAT, CENTER.lon + HALF / R_LON];
@@ -123,13 +125,26 @@ async function osmApi(status) {
   }
   return new TextEncoder().encode(JSON.stringify({ elements: out })).buffer;
 }
+// a river cut off at the map's edge can come as two bank lines, each open: join them end to end into
+// one shape, so it is not filled as two wedges reaching across the fields
+function joinOpen(rings) {
+  const open = rings.filter((r) => r.length > 2 && Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1]) > 30);
+  if (open.length < 2) return rings;
+  const shut = rings.filter((r) => !open.includes(r)), left = open.slice(1); let ring = [...open[0]];
+  while (left.length) {
+    const e = ring[ring.length - 1]; let bi = 0, rev = false, bd = 1e18;
+    left.forEach((r, i) => { const a = Math.hypot(r[0][0] - e[0], r[0][1] - e[1]), z = Math.hypot(r[r.length - 1][0] - e[0], r[r.length - 1][1] - e[1]); if (a < bd) { bd = a; bi = i; rev = false; } if (z < bd) { bd = z; bi = i; rev = true; } });
+    const r = left.splice(bi, 1)[0]; ring = ring.concat(rev ? [...r].reverse() : r);
+  }
+  return [...shut, ring];
+}
 // the real map kept with the game (data/osm-lite.json), so it never depends on a map server
 function fromLite(L) {
   const P = (f) => { const o = []; for (let i = 0; i + 1 < f.length; i += 2) o.push([f[i], f[i + 1]]); return o; };
   const d = { roads: [], rivers: [], water: [], buildings: [], land: [], pois: [], places: [] };
   for (const [w, cls, paved, br, name, kind, f] of L.r) d.roads.push({ pts: P(f), w, cls, paved, bridge: !!br, name, kind });
   for (const [w, kind, name, f] of L.v) d.rivers.push({ pts: P(f), w, kind, name });
-  for (const [name, rings, holes] of L.w) { const R2 = rings.map(P); d.water.push({ rings: R2, holes: holes.map(P), area: R2.reduce((a, r) => a + Math.abs(ringArea(r)), 0), name }); }
+  for (const [name, rings, holes] of L.w) { const R2 = joinOpen(rings.map(P)); d.water.push({ rings: R2, holes: holes.map(P), area: R2.reduce((a, r) => a + Math.abs(ringArea(r)), 0), name }); }
   for (const [h, big, kind, mosque, name, f] of L.b) { const ring = P(f); d.buildings.push({ ring, area: Math.abs(ringArea(ring)), h, big: !!big, kind, mosque: !!mosque, name, c: centroid(ring) }); }
   for (const [kind, rings, holes] of L.l) d.land.push({ rings: rings.map(P), holes: holes.map(P), kind, col: LAND[kind] });
   for (const [x, z, kind, name, religion] of L.p) d.pois.push({ x, z, kind, name, religion: religion || undefined });
@@ -138,6 +153,20 @@ function fromLite(L) {
 }
 async function loadLite() {
   try { const r = await fetch(new URL('../data/osm-lite.json', import.meta.url), { cache: 'no-cache' }); if (!r.ok) return null; return fromLite(await r.json()); } catch (e) { return null; }
+}
+
+// what covers the land (trees, water, open fields), from ESA WorldCover 2021 at 10 m, kept with the
+// game in data/cover.png: 0 open land, 85 trees or shrubs, 170 water or wetland, 255 built-up
+const CC = 10, NCV = (2 * HALF) / CC;
+async function loadCover() {
+  try {
+    const r = await fetch(new URL('../data/cover.png?v=17', import.meta.url)); if (!r.ok) return null;
+    const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = document.createElement('canvas'); c.width = c.height = NCV; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, NCV, NCV).data, out = new Uint8Array(NCV * NCV);
+    for (let i = 0; i < out.length; i++) out[i] = Math.round(d[i * 4] / 85);
+    return out;
+  } catch (e) { console.warn('cover', e); return null; }
 }
 
 // ---------- ground height ----------
@@ -324,8 +353,8 @@ export class RealWorld {
 
   async load(status) {
     const fresh = new URLSearchParams(location.search).has('exportosm');
-    const [lite, dem] = await Promise.all([fresh ? null : loadLite(), loadElevation(status).catch(() => ({ E: new Float32Array(NE * NE), ok: false }))]);
-    this.fromFile = !!lite;
+    const [lite, dem, cover] = await Promise.all([fresh ? null : loadLite(), loadElevation(status).catch(() => ({ E: new Float32Array(NE * NE), ok: false })), loadCover()]);
+    this.fromFile = !!lite; this.cover = cover;
     const osm = lite ? null : await loadOSM(status);
     status('ম্যাপ সাজাচ্ছি...');
     await new Promise((r) => setTimeout(r, 0));
@@ -345,6 +374,19 @@ export class RealWorld {
     return this;
   }
 
+  // land cover here: 0 open, 1 trees, 2 water, 3 built-up (-1 without the cover file)
+  coverAt(x, z) {
+    if (!this.cover) return -1;
+    const i = Math.floor((x + HALF) / CC), j = Math.floor((z + HALF) / CC);
+    return i < 0 || j < 0 || i >= NCV || j >= NCV ? 0 : this.cover[j * NCV + i];
+  }
+  // share of tree cover within r metres
+  treesNear(x, z, r) {
+    if (!this.cover) return 0;
+    let n = 0, t = 0; for (let dz = -r; dz <= r; dz += CC) for (let dx = -r; dx <= r; dx += CC) { if (dx * dx + dz * dz > r * r) continue; n++; if (this.coverAt(x + dx, z + dz) === 1) t++; }
+    return n ? t / n : 0;
+  }
+
   // masks at 4 m: red = water, green = road, blue = building
   buildMasks() {
     const c = document.createElement('canvas'); c.width = c.height = NR; const g = c.getContext('2d', { willReadFrequently: true });
@@ -354,6 +396,8 @@ export class RealWorld {
     const line = (pts, w, col) => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = col; g.lineWidth = Math.max(1, w * k); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); };
     for (const w of this.data.water) poly(w.rings, w.holes, '#ff0000');
     for (const r of this.data.rivers) line(r.pts, r.w, '#ff0000');
+    // ponds, river edges and wet land that the cover map shows as water
+    if (this.cover) { g.fillStyle = '#ff0000'; const s = CC * k; for (let j = 0; j < NCV; j++) for (let i = 0; i < NCV; i++) if (this.cover[j * NCV + i] === 2) g.fillRect(i * s, j * s, s, s); }
     for (const r of this.data.roads) if (r.w >= 2.5) line(r.pts, r.w + 2, '#00ff00');
     for (const b of this.data.buildings) poly([b.ring], null, '#0000ff');
     const d = g.getImageData(0, 0, NR, NR).data;
@@ -408,18 +452,8 @@ export class RealWorld {
       put(-55, -1, (x, z) => { house(x, z, 12, 10, best.ang, { mosque: true, big: true, h: 4.2, kind: 'mosque' }); d.pois.push({ x, z, kind: 'place_of_worship', religion: 'muslim', name: '', synth: true }); });
       put(70, 1, (x, z) => { house(x, z, 22, 7, best.ang, { big: true, h: 3.8, kind: 'school' }); d.pois.push({ x, z, kind: 'school', name: '', synth: true }); });
     }
-    const homestead = (cx, cz, ang) => {
-      mark(cx, cz);
-      const n = 2 + Math.floor(r() * 3), sides = [0, 1, 2, 3].sort(() => r() - 0.5).slice(0, n);
-      for (const k of sides) { const a = ang + (k * Math.PI) / 2 + (r() - 0.5) * 0.12, dist = 7.5 + r() * 1.5; house(cx + Math.cos(a + Math.PI / 2) * dist, cz + Math.sin(a + Math.PI / 2) * dist, 7 + r() * 3, 4.6 + r() * 1.4, a); }
-    };
-    // the village's own neighbourhoods (para) round the bazaar, off the road too
-    for (let gz = -CORE + 50; gz <= CORE - 50; gz += 46) for (let gx = -CORE + 50; gx <= CORE - 50; gx += 46) {
-      const x = this.cx + gx + (r() - 0.5) * 22, z = this.cz + gz + (r() - 0.5) * 22, dd = Math.hypot(gx, gz);
-      if (r() > (dd < 200 ? 0.8 : dd < 330 ? 0.5 : 0.25)) continue;
-      if (this.freeAt(x, z, 14) && !crowded(x, z, 36)) { homestead(x, z, best.ang + (r() - 0.5) * 0.5); if (r() < 0.25) { const px = x + 24, pz = z + 4; if (this.freeAt(px, pz, 10) && !crowded(px, pz, 14)) { d.water.push({ rings: [rect(px, pz, 16 + r() * 6, 12 + r() * 5, best.ang)], holes: [], area: 220, name: '', synth: true }); mark(px, pz); } } }
-    }
-    // homesteads: two to four houses round a yard, set back from the road, some with a pond behind
+    // homesteads only along the roads, as on the ground here: two to four houses round a yard, just
+    // off the road, most of them inside the tree belts that line the roads, some with a pond behind
     const roads = d.roads.filter((rd) => rd.w >= 2.5 && !rd.bridge);
     for (const rd of roads) {
       for (const side of [-1, 1]) {
@@ -428,9 +462,10 @@ export class RealWorld {
           const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
           const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side, ang = Math.atan2(uz, ux);
           for (let s = s0; s < L; ) {
-            const mid = Math.hypot(ax + ux * s, az + uz * s), step = mid < 500 ? 34 + r() * 30 : 55 + r() * 80;
-            if (r() < (mid < 900 ? 0.88 : 0.62)) {
-              const off = rd.w / 2 + 15 + r() * 10, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+            const mid = Math.hypot(ax + ux * s - this.cx, az + uz * s - this.cz), step = mid < 500 ? 30 + r() * 26 : 46 + r() * 60;
+            const off = rd.w / 2 + 12 + r() * 8, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+            const grove = this.cover ? this.treesNear(cx, cz, 20) : 1;
+            if (r() < (mid < 900 ? 0.9 : 0.7) * (0.3 + 0.7 * Math.min(1, grove * 2.2))) {
               if (this.freeAt(cx, cz, 13) && !crowded(cx, cz, 34)) {
                 mark(cx, cz);
                 const n = 2 + Math.floor(r() * 3), sides = [0, 1, 2, 3].sort(() => r() - 0.5).slice(0, n);
@@ -795,12 +830,28 @@ export class RealWorld {
     const line = (pts, w, col) => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = col; g.lineWidth = Math.max(0.8, w * k); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); };
     const land = [...this.data.land].sort((a, b) => (a.kind === 'residential' ? -1 : 0) - (b.kind === 'residential' ? -1 : 0));
     for (const a of land) poly(a.rings, a.holes, a.col);
+    // the tree belts and groves where the cover map shows trees: shaded ground under dark crowns,
+    // so from far off the land looks as it does from the air, before the trees themselves show
+    const coverLayer = (want, col) => {
+      const t = document.createElement('canvas'); t.width = t.height = NCV; const tg = t.getContext('2d'), im = tg.createImageData(NCV, NCV);
+      for (let i = 0; i < NCV * NCV; i++) if (this.cover[i] === want) { const v = col(); im.data.set(v, i * 4); }
+      tg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(t, 0, 0, S, S);
+    };
+    if (this.cover) {
+      coverLayer(1, () => { const l = 0.75 + r() * 0.35; return [Math.round(66 * l), Math.round(96 * l), Math.round(44 * l), 235]; });
+      const n = this.q.low ? 14000 : 42000;
+      for (let a = 0; a < n; a++) {
+        const i = Math.floor(r() * NCV), j = Math.floor(r() * NCV); if (this.cover[j * NCV + i] !== 1) continue;
+        const x = (i + r()) * CC * k, y = (j + r()) * CC * k; g.fillStyle = `hsla(${92 + r() * 22},${30 + r() * 16}%,${18 + r() * 14}%,0.55)`; g.beginPath(); g.arc(x, y, (2.5 + r() * 4) * k, 0, 7); g.fill();
+      }
+    }
     // homestead groves: dark tree crowns around houses
     for (const b of this.data.buildings) { if (r() < 0.6) { const [x, y] = P(b.c); g.fillStyle = 'rgba(58,92,40,0.45)'; g.beginPath(); g.arc(x + (r() - 0.5) * 14 * k, y + (r() - 0.5) * 14 * k, (8 + r() * 10) * k, 0, 7); g.fill(); } }
     for (const w of this.data.water) poly(w.rings, w.holes, '#6d8f6a');
     for (const rv of this.data.rivers) line(rv.pts, rv.w + 4, '#6d8f6a');
     for (const w of this.data.water) poly(w.rings, w.holes, '#4c86a6');
     for (const rv of this.data.rivers) line(rv.pts, rv.w, '#4c86a6');
+    if (this.cover) coverLayer(2, () => [76, 134, 166, 255]);
     const roads = [...this.data.roads].sort((a, b) => a.w - b.w);
     for (const rd of roads) line(rd.pts, rd.w + 1.2, rd.paved >= 1 ? '#5b5a55' : '#a08667');
     for (const rd of roads) line(rd.pts, rd.w, rd.paved >= 1 ? '#77756f' : rd.paved > 0 ? '#9a8a76' : '#bda27c');
@@ -1034,6 +1085,18 @@ export class RealWorld {
         const N = Math.min(600, Math.abs(ringArea(ring)) * dens);
         for (let i = 0; i < N; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); if (inRing(ring, x, z)) add(x, z, 6 + r() * 5); }
       }
+    }
+    // the real tree belts and groves (ESA WorldCover), nearest the village first so the cap trims the
+    // far edge; one tree to roughly every 10 m square of tree cover, a little thinner on slow phones
+    if (this.cover) {
+      const cells = [], keep = this.q.low ? 0.55 : 0.9;
+      for (let j = 0; j < NCV; j++) for (let i = 0; i < NCV; i++) {
+        if (this.cover[j * NCV + i] !== 1) continue;
+        const x = -HALF + (i + 0.5) * CC, z = -HALF + (j + 0.5) * CC; if (Math.hypot(x, z) > maxR) continue;
+        cells.push([x, z, Math.hypot(x - this.cx, z - this.cz)]);
+      }
+      cells.sort((a, b) => a[2] - b[2]);
+      for (const [x, z] of cells) { if (out.length >= cap) break; if (r() < keep) add(x + (r() - 0.5) * CC, z + (r() - 0.5) * CC, 7 + r() * 3.5); }
     }
     // a ring of trees round many houses, as in every Bengal homestead
     const houses = this.data.buildings.filter((b) => !b.big && Math.hypot(b.c[0], b.c[1]) < maxR).sort((a, b) => Math.hypot(a.c[0], a.c[1]) - Math.hypot(b.c[0], b.c[1]));

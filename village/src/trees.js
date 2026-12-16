@@ -6,6 +6,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
 
+function mergeGeos(list) {
+  let n = 0; for (const g of list) n += g.index ? g.index.count : g.attributes.position.count;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0;
+  for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; pos.set(g.attributes.position.array, o * 3); col.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); return out;
+}
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 
 export function placeTrees(F, prop, avoid, seed = 11) {
@@ -89,22 +95,40 @@ export class Trees {
       });
       this.lods.push(parts);
     }
-    const q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-    for (const t of this.list) { e.set(t.lean, t.rot, t.lean * 0.5); q.setFromEuler(e); p.set(t.x, t.y, t.z); s.setScalar(t.s); t.m = new THREE.Matrix4().compose(p, q, s); }
+    // far off: a few-sided crown on a stick, so thousands of trees in the groves stay light on phones
+    if (this.far2) {
+      const parts = [], crown = new THREE.IcosahedronGeometry(1, 0), trunk = new THREE.CylinderGeometry(0.5, 0.7, 1, 5, 1, true);
+      const piece = (g, sx, sy, sz, x, y, z, col) => { const c = g.clone(); c.scale(sx, sy, sz); c.translate(x, y, z); const n = c.attributes.position.count, cols = new Float32Array(n * 3); for (let i = 0; i < n; i++) cols.set(col, i * 3); c.setAttribute('color', new THREE.BufferAttribute(cols, 3)); c.deleteAttribute('uv'); return c; };
+      const leaf = new THREE.Color('#40652c').toArray(), leaf2 = new THREE.Color('#4d7533').toArray(), bark = new THREE.Color('#4a3b2c').toArray();
+      const geo = mergeGeos([piece(trunk, 0.9, 8, 0.9, 0, 4, 0, bark), piece(crown, 7.5, 5.6, 7.5, 0, 11, 0, leaf), piece(crown, 5.4, 4.4, 5.4, 1.6, 14.2, -1, leaf2), piece(crown, 5, 4, 5, -2.2, 13.4, 1.8, leaf)]);
+      geo.computeVertexNormals();
+      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), Math.max(1, n));
+      im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(im); parts.push(im); this.lods.push(parts);
+    }
+    // every tree's place, turn and size in one flat array (no object per tree: there can be thousands)
+    const q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), M = new THREE.Matrix4();
+    this.mats = new Float32Array(n * 16); this.xz = new Float32Array(n * 2);
+    this.list.forEach((t, i) => { e.set(t.lean, t.rot, t.lean * 0.5); q.setFromEuler(e); p.set(t.x, t.y, t.z); s.setScalar(t.s); M.compose(p, q, s); M.toArray(this.mats, i * 16); this.xz[i * 2] = t.x; this.xz[i * 2 + 1] = t.z; });
     return this.list.length;
   }
   update(dt, camPos) {
     this.uTime.value += dt; this.timer -= dt;
-    if (this.timer > 0 || !this.lods.length) return;
+    if (this.timer > 0 || !this.lods.length || !this.mats) return;
     this.timer = 0.25;
-    const near = this.near || (this.q.low ? 30 : 55), far = this.far || (this.q.low ? 150 : 230), c = [0, 0];
-    for (const t of this.list) {
-      const d = Math.hypot(t.x - camPos.x, t.z - camPos.z);
-      const l = d < near ? 0 : d < far ? 1 : -1;
-      if (l < 0 || !this.lods[l]) continue;
-      for (const im of this.lods[l]) im.setMatrixAt(c[l], t.m);
+    // only sort the trees again once the camera has moved a little
+    if (this.last && Math.hypot(camPos.x - this.last[0], camPos.z - this.last[1]) < 3) return;
+    this.last = [camPos.x, camPos.z];
+    const near = this.near || (this.q.low ? 30 : 55), far = this.far || (this.q.low ? 150 : 230), far2 = this.far2 || 0, c = [0, 0, 0];
+    const L = this.lods, n = this.xz.length / 2, cx = camPos.x, cz = camPos.z, mats = this.mats;
+    for (let i = 0; i < n; i++) {
+      const dx = this.xz[i * 2] - cx, dz = this.xz[i * 2 + 1] - cz, d2 = dx * dx + dz * dz;
+      const l = d2 < near * near ? 0 : d2 < far * far ? 1 : d2 < far2 * far2 ? 2 : -1;
+      if (l < 0 || !L[l]) continue;
+      const src = mats.subarray(i * 16, i * 16 + 16);
+      for (const im of L[l]) im.instanceMatrix.array.set(src, c[l] * 16);
       c[l]++;
     }
-    this.lods.forEach((parts, l) => { for (const im of parts) { im.count = c[l]; im.instanceMatrix.needsUpdate = true; } });
+    L.forEach((parts, l) => { for (const im of parts) { im.count = c[l]; im.instanceMatrix.needsUpdate = true; } });
   }
 }
