@@ -13,7 +13,14 @@ const quality = { low: isTouch || small, shadow: isTouch ? 1024 : 2048 };
 
 // ---------- renderer & scene ----------
 const canvas = $('#c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !quality.low, powerPreference: 'high-performance' });
+let renderer, no3d = false;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !quality.low, powerPreference: 'high-performance' }); }
+catch (e) {
+  // no 3D on this device or browser: keep the village alive on the map instead
+  no3d = true;
+  renderer = { setPixelRatio() {}, setSize() {}, render() {}, shadowMap: {}, toneMappingExposure: 1 };
+  document.body.classList.add('no3d');
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, quality.low ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -343,6 +350,7 @@ mini.onclick = () => toggleMap();
 $('#go').onclick = () => { $('#start').classList.add('gone'); };
 if (params.has('nostart')) $('#start').classList.add('gone');
 if (params.get('follow')) select(params.get('follow'), true);
+if (no3d) { $('#no3d').style.display = 'block'; $('#start').classList.add('gone'); $('#map').classList.add('open'); }
 
 // ---------- main loop ----------
 const clock = new THREE.Clock();
