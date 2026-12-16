@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { loadField } from './nav.js?v=5';
-import { HOMES, PLACES } from './data.js?v=5';
+import { loadField } from './nav.js?v=6';
+import { HOMES, PLACES } from './data.js?v=6';
 
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const LAMP = /window|lamp|lantern|light|bulb|glow|janala|batti/i;
@@ -16,7 +16,7 @@ export class Stage {
     this.buildSky(); this.buildRain();
   }
 
-  async load(base, onProgress) {
+  async load(base, onProgress, opts = {}) {
     let meta = null;
     try { const r = await fetch(base + 'village.json', { cache: 'no-cache' }); if (r.ok) meta = await r.json(); } catch (e) { /* no village yet */ }
     if (!meta) { this.placeholder(); return { ready: false }; }
@@ -37,7 +37,7 @@ export class Stage {
     this.scene.add(this.model);
     this.field = await loadField(base, meta.field);
     this.meta = meta;
-    if (meta.skirt !== false) this.buildSkirt(this.field);
+    if (meta.skirt !== false && !opts.noSkirt) this.buildSkirt(this.field);
     return { ready: true, meta };
   }
 
@@ -95,21 +95,21 @@ export class Stage {
   }
   // The user's model has no houses yet: mark each home and place with a sign and a round patch on the ground
   addLabels(fit) {
-    if (!this.field || !fit) return;
+    if (!this.field || (!fit && !this.world)) return;
     const disc = new THREE.CircleGeometry(1.6, 20).rotateX(-Math.PI / 2);
     const put = (x, z, text, col) => {
       const y = this.groundY(x, z);
       const m = new THREE.Mesh(disc, new THREE.MeshStandardMaterial({ color: col, roughness: 1, transparent: true, opacity: 0.75, depthWrite: false }));
-      m.position.set(x, y + 0.04, z); m.receiveShadow = true; this.scene.add(m);
+      if (!this.world) { m.position.set(x, y + 0.04, z); m.receiveShadow = true; this.scene.add(m); }
       this.sign(x, y + 3.2, z, text);
     };
     for (const h of HOMES) put(h.x, h.z, h.name, '#b99773');
     for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond', 'fishing']) { const p = PLACES[id]; put(p.x, p.z, p.name, '#d8c38f'); }
   }
 
-  groundY(x, z) { return this.field ? this.field.h(x, z) : 0; }
-  camFloor(x, z) { return this.field ? this.field.camFloor(x, z) : 0; }
-  waterY(x, z) { return this.field ? this.field.water(x, z) : null; }
+  groundY(x, z) { return this.world ? this.world.h(x, z) : this.field ? this.field.h(x, z) : 0; }
+  camFloor(x, z) { return this.world ? this.world.camFloor(x, z) : this.field ? this.field.camFloor(x, z) : 0; }
+  waterY(x, z) { return this.world ? this.world.water(x, z) : this.field ? this.field.water(x, z) : null; }
 
   buildSky() {
     const geo = new THREE.SphereGeometry(900, 24, 12);
@@ -157,7 +157,7 @@ export class Stage {
     this.starMat.opacity = nightT * (1 - rain);
     const moonDir = sunDir.clone().negate(); moonDir.y = Math.abs(moonDir.y) * 0.8 + 0.25; moonDir.normalize();
     this.moon.position.copy(camPos).addScaledVector(moonDir, 700); this.moon.material.opacity = nightT * (1 - rain);
-    scene.fog.color.copy(hor); scene.fog.near = 60 - rain * 30; scene.fog.far = (this.q.low ? 240 : 320) - rain * 140;
+    scene.fog.color.copy(hor); scene.fog.near = (this.world ? 90 : 60) - rain * 30; scene.fog.far = (this.world ? (this.q.low ? 520 : 820) : this.q.low ? 240 : 320) - rain * (this.world ? 260 : 140);
     const sunUp = Math.max(0, sunDir.y);
     light.intensity = (sunUp > 0 ? 0.4 + Math.min(1, sunUp * 3) * 2.4 : 0) * (1 - rain * 0.7);
     light.color.set(twi > 0.25 ? '#ffc58a' : '#fff4e0');

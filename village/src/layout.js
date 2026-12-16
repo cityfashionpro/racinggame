@@ -2,7 +2,7 @@
 // When the model has no named houses, the homes and places are spread over its walkable ground:
 // the widest open spots get the playground, the market, the school and the banyan, the rest follow
 // the shape of the walkable area. Every activity spot is moved onto walkable ground.
-import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js?v=5';
+import { HOMES, PLACES, PLOTS, PLOT_OWNER } from './data.js?v=6';
 
 export function fitLayout(F, opts = {}) {
   const { nx, nz } = F;
@@ -63,4 +63,72 @@ export function fitLayout(F, opts = {}) {
   big.forEach((p, i) => put({ kind: 'place', id: p }, bigPts[i]));
   restAnchors.forEach((a, i) => put(a, rest[i]));
   return { axis: [ax, az], walkable: bestN * F.cell * F.cell };
+}
+
+// On the real map: run the spread above first, then move each family into a real house near its
+// spot, and the mosque, school, market and pond onto the real ones when the map has them nearby.
+export function fitReal(F, world, core) {
+  const fit = fitLayout(F);
+  const inCore = (x, z, m) => Math.abs(x) < core - m && Math.abs(z) < core - m;
+  const snap = (x, z) => { const c = F.nearestWalkable(...F.cellOf(x, z), 40); return c ? F.center(...c) : null; };
+  const open = (x, z) => { const c = F.cellOf(x, z); return F.okMain(c[0], c[1]) ? 1 : 0; };
+  // families: ordinary homes, not too big, spread out
+  const cands = world.data.buildings.filter((b) => !b.big && b.area >= 18 && b.area <= 260 && inCore(b.c[0], b.c[1], 70));
+  const used = [];
+  for (const h of HOMES) {
+    let best = null, bd = 1e18;
+    for (const b of cands) {
+      if (used.some((u) => Math.hypot(u.c[0] - b.c[0], u.c[1] - b.c[1]) < 24)) continue;
+      const d = (b.c[0] - h.x) ** 2 + (b.c[1] - h.z) ** 2; if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) continue;
+    used.push(best);
+    h.x = best.c[0]; h.z = best.c[1]; h.big = false; h.real = true;
+    // face the door to the side with the most open ground
+    let br = h.rot, bs = -1;
+    for (let i = 0; i < best.ring.length; i++) {
+      const p = best.ring[i], q = best.ring[(i + 1) % best.ring.length];
+      const base = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      for (const rot of [base, base + Math.PI]) {
+        const c = Math.cos(rot), s = Math.sin(rot), at = (lx, lz) => [h.x + lx * c + lz * s, h.z - lx * s + lz * c];
+        const D = Math.sqrt(best.area) / 2;
+        const sc = [[0, D + 2.2], [0, D + 5], [-3.6, D + 3.2], [3.2, D + 4.5], [0, D + 7]].reduce((a, [lx, lz]) => a + open(...at(lx, lz)), 0);
+        if (sc > bs) { bs = sc; br = rot; }
+      }
+    }
+    h.rot = br;
+  }
+  // real places of the same kind, when there is one in the villagers' area
+  const move = (id, x, z) => {
+    const P = PLACES[id]; if (!P) return;
+    const c = snap(x, z); if (!c) return;
+    const dx = c[0] - P.x, dz = c[1] - P.z; P.x = c[0]; P.z = c[1]; P.real = true;
+    for (const key in P.spots || {}) {
+      const fix = (s) => { const q = snap(s[0] + dx, s[1] + dz); if (q) { s[0] = q[0]; s[1] = q[1]; } };
+      const L = P.spots[key]; if (Array.isArray(L[0])) L.forEach(fix); else fix(L);
+    }
+  };
+  const nearest = (L) => L.filter((p) => inCore(p.x, p.z, 40)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+  const pois = world.data.pois;
+  const mosque = nearest(pois.filter((p) => p.kind === 'place_of_worship' && (!p.religion || p.religion === 'muslim')));
+  if (mosque) move('mosque', mosque.x, mosque.z);
+  const school = nearest(pois.filter((p) => /school|college|kindergarten/.test(p.kind)));
+  if (school) move('school', school.x, school.z);
+  const market = nearest(pois.filter((p) => p.kind === 'marketplace'));
+  if (market) { move('hat', market.x, market.z); move('tea', market.x + 14, market.z + 6); }
+  const pitch = nearest(pois.filter((p) => p.kind === 'pitch' || p.kind === 'playground'));
+  if (pitch) move('field', pitch.x, pitch.z);
+  // pond and the fishing spot: real water nearest the middle
+  const ponds = world.data.water.filter((w) => w.area < 8000).map((w) => { let x = 0, z = 0; for (const p of w.rings[0]) { x += p[0]; z += p[1]; } return { x: x / w.rings[0].length, z: z / w.rings[0].length }; });
+  const pond = nearest(ponds);
+  if (pond) move('pond', pond.x, pond.z);
+  // fishing: the water's edge nearest the old spot
+  let fx = null, fd = 1e18;
+  for (let j = 0; j < F.nz; j += 2) for (let i = 0; i < F.nx; i += 2) {
+    if (F.wh(i, j) == null) continue;
+    const [x, z] = F.center(i, j); if (pond && Math.hypot(x - pond.x, z - pond.z) < 30) continue;
+    const d = (x - PLACES.fishing.x) ** 2 + (z - PLACES.fishing.z) ** 2; if (d < fd) { fd = d; fx = [x, z]; }
+  }
+  if (fx) move('fishing', fx[0], fx[1]);
+  return fit;
 }

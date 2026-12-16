@@ -1,11 +1,12 @@
 // নীলপুর: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=5';
-import { Stage } from './stage.js?v=5';
-import { fitLayout } from './layout.js?v=5';
-import { Trees } from './trees.js?v=5';
-import { People, makeBody } from './people.js?v=5';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=5';
+import { Sim, clockText, toBn, gen } from './sim.js?v=6';
+import { Stage } from './stage.js?v=6';
+import { fitLayout, fitReal } from './layout.js?v=6';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=6';
+import { Trees } from './trees.js?v=6';
+import { People, makeBody } from './people.js?v=6';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=6';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -31,7 +32,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#cfe0ea', 60, 320);
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.15, 1500);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, 1600);
 const sun = new THREE.DirectionalLight('#fff4e0', 2.5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(quality.shadow, quality.shadow);
@@ -47,22 +48,41 @@ const stage = new Stage(scene, quality);
 const groundY = (x, z) => stage.groundY(x, z);
 const base = params.get('models') || 'models/';
 $('#load').style.display = 'block';
-const loaded = await stage.load(base, (f) => { $('#load').textContent = `আপনার 3D গ্রাম আসছে... ${toBn(Math.round(f * 100))}%`; })
-  .catch((e) => { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += '3D গ্রাম লোড হলো না: ' + e.message + '\n'; stage.placeholder(); return { ready: false }; });
+const say = (t) => { $('#load').textContent = t; };
+// the real map: the place the user chose, about 5 km across (OpenStreetMap and open height data)
+let world = null;
+if (params.get('real') !== '0') {
+  try { world = await new RealWorld(scene, quality).load(say); }
+  catch (e) { console.error(e); world = null; $('#err').style.display = 'block'; $('#err').textContent += 'আসল ম্যাপ আনা গেল না, তাই শুধু আপনার 3D মডেল দেখাচ্ছি: ' + e.message + '\n'; }
+}
+const loaded = await stage.load(base, (f) => { say(`আপনার 3D মডেল আসছে... ${toBn(Math.round(f * 100))}%`); }, { noSkirt: !!world })
+  .catch((e) => { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += '3D গ্রাম লোড হলো না: ' + e.message + '\n'; if (!world) stage.placeholder(); return { ready: false }; });
+if (world) {
+  say('গ্রাম সাজাচ্ছি...'); await new Promise((r) => setTimeout(r, 30));
+  if (stage.model && stage.field) world.placeModel(stage.model, stage.field);
+  world.build();
+  stage.modelField = stage.field; stage.field = world.core; stage.world = world;
+}
 $('#load').style.display = 'none';
-// fit homes and places onto the user's model before the villagers are created
-const fit = stage.field && !(stage.meta && stage.meta.layout) ? fitLayout(stage.field) : null;
+// fit homes and places onto the user's model (or the real map) before the villagers are created
+const fit = world ? fitReal(world.core, world, CORE) : stage.field && !(stage.meta && stage.meta.layout) ? fitLayout(stage.field) : null;
 const sim = new Sim(Number(params.get('seed') || 7));
 if (stage.field) sim.useNav(stage.field);
+if (world) sim.noRiver = true;
 // trees along the roads (the user's tree model), kept off homes and the places villagers use
 let trees = null;
 if (stage.field && stage.meta && stage.meta.props) {
   const avoid = [];
   for (const id in sim.homes) { const h = sim.homes[id]; avoid.push([h.x, h.z, 6]); const f = h.f; for (const k of ['door', 'stove', 'work', 'yard', 'tulsi']) avoid.push([f[k][0], f[k][1], 2.5]); f.mats.forEach((m) => avoid.push([m[0], m[1], 2])); }
   for (const id in PLACES) { const p = PLACES[id]; avoid.push([p.x, p.z, p.w ? Math.max(p.w, p.d) / 2 + 2 : 6]); for (const k in p.spots || {}) { const L = Array.isArray(p.spots[k][0]) ? p.spots[k] : [p.spots[k]]; for (const sp of L) avoid.push([sp[0], sp[1], 2]); } }
-  if (stage.meta.spawn) avoid.push([stage.meta.spawn[0], stage.meta.spawn[1], 4]);
+  if (stage.meta.spawn && !world) avoid.push([stage.meta.spawn[0], stage.meta.spawn[1], 4]);
+  if (world) avoid.push([world.spawn[0], world.spawn[1], 4]);
   for (const prop of stage.meta.props) {
-    try { trees = new Trees(scene, quality); await trees.load(base, prop, stage.field, avoid); } catch (e) { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += 'গাছ লোড হলো না: ' + e.message + '\n'; }
+    try {
+      trees = new Trees(scene, quality);
+      if (world) { trees.far = quality.low ? 260 : 420; await trees.load(base, { ...prop, list: world.treeSpots(prop, avoid, quality.low ? 1100 : 1700, quality.low ? 1800 : 3600) }, stage.field, avoid); }
+      else await trees.load(base, prop, stage.field, avoid);
+    } catch (e) { console.error(e); $('#err').style.display = 'block'; $('#err').textContent += 'গাছ লোড হলো না: ' + e.message + '\n'; }
   }
 }
 stage.addLabels && stage.addLabels(fit);
@@ -73,8 +93,16 @@ if (allCredits.length) {
   const html = '3D মডেল: ' + allCredits.map((c) => `"${link(c.title || '')}"${c.author ? ' by ' + link(c.author) : ''}${c.source ? ' (' + link(c.source) + ')' : ''}${c.license ? ', ' + link(c.license) : ''}`).join('; ');
   $('#credits').innerHTML = html; $('#mapcredits').innerHTML = html;
 }
-if (!loaded.ready) $('#wait3d').style.display = 'block';
-const B = stage.field ? { x0: stage.field.minX, z0: stage.field.minZ, x1: stage.field.minX + stage.field.nx * stage.field.cell, z1: stage.field.minZ + stage.field.nz * stage.field.cell } : { x0: -MAP, z0: -MAP, x1: MAP, z1: MAP };
+if (world) {
+  for (const id of ['#credits', '#mapcredits']) $(id).innerHTML = CREDIT_HTML + ($(id).innerHTML ? '<br>' + $(id).innerHTML : '');
+  const S = world.summary();
+  const area = S.centre ? S.centre + ' এলাকা' : 'আপনার বাছাই করা জায়গা';
+  $('#start .sub').textContent = `আসল ম্যাপের ওপর বানানো গ্রাম: ${area}, চারপাশে প্রায় ৫ কিমি। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।`;
+  $('#map h3').textContent = `${area}: আসল ম্যাপ`;
+  window.__realSummary = S;
+}
+if (!loaded.ready && !world) $('#wait3d').style.display = 'block';
+const B = world ? world.bounds : stage.field ? { x0: stage.field.minX, z0: stage.field.minZ, x1: stage.field.minX + stage.field.nx * stage.field.cell, z1: stage.field.minZ + stage.field.nz * stage.field.cell } : { x0: -MAP, z0: -MAP, x1: MAP, z1: MAP };
 // square box around the whole world, for the maps (the world can be long and thin)
 const SB = (() => { const L = Math.max(B.x1 - B.x0, B.z1 - B.z0); return { x0: (B.x0 + B.x1) / 2 - L / 2, z0: (B.z0 + B.z1) / 2 - L / 2, L }; })();
 const people = new People(scene, sim, groundY, { labelDist: quality.low ? 18 : 26, farDist: quality.low ? 85 : 120, waterY: (x, z) => stage.waterY(x, z) });
@@ -92,7 +120,7 @@ const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.16), new THREE.Mes
 bag.position.set(0, 0.25, -0.2); bag.castShadow = true; playerBody.chest.add(bag);
 const P = { x: -20, z: -10, y: 0, vx: 0, vz: 0, vy: 0, h: Math.PI * 0.75, ground: true, swim: false, ph: 0, run: false, r: 0.32 };
 P.x = 6; P.z = -4;
-if (stage.meta && stage.meta.spawn) { [P.x, P.z] = stage.meta.spawn; }
+if (world) { [P.x, P.z] = world.spawn; } else if (stage.meta && stage.meta.spawn) { [P.x, P.z] = stage.meta.spawn; }
 P.y = groundY(P.x, P.z);
 
 // ---------- input ----------
@@ -358,10 +386,34 @@ function drawBase(ctx, S, labels) {
 }
 const mini = $('#mini'), mctx = mini.getContext('2d');
 const big = $('#bigmap'), bctx = big.getContext('2d');
-const miniBase = document.createElement('canvas'); miniBase.width = miniBase.height = 300; drawBase(miniBase.getContext('2d'), 300, false);
-const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height = 900; drawBase(bigBase.getContext('2d'), 900, true);
-function drawDots(ctx, S, scale) {
-  const k = S / SB.L, X = (x) => (x - SB.x0) * k, Z = (z) => (z - SB.z0) * k;
+const miniBase = document.createElement('canvas'); miniBase.width = miniBase.height = 300; if (!world) drawBase(miniBase.getContext('2d'), 300, false);
+const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height = 900; if (!world) drawBase(bigBase.getContext('2d'), 900, true);
+if (world) {
+  $('#mapView').style.display = 'inline-block'; $('#mapHint').textContent = 'কারও বিন্দুতে চাপলে তাঁকে অনুসরণ করবেন। ফাঁকা জায়গায় চাপলে সেখানে চলে যাবেন। কমলা তীর আপনি, হলুদ দাগ আপনার টানেলের রাস্তা।';
+  $('#mapView').onclick = () => { bigAll = !bigAll; $('#mapView').textContent = bigAll ? 'গ্রামের কাছে দেখুন' : 'পুরো ৫ কিমি দেখুন'; drawBig(); };
+}
+// real map: crop of the painted ground, at any zoom
+let bigAll = false;
+const bigBox = () => (!world ? SB : bigAll ? SB : { x0: -620, z0: -620, L: 1240 });
+function drawWorld(ctx, S, box, labels) {
+  const c = world.canvas, W = c.width, k = W / (world.bounds.x1 - world.bounds.x0);
+  ctx.fillStyle = '#26332b'; ctx.fillRect(0, 0, S, S);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(c, (box.x0 - world.bounds.x0) * k, (box.z0 - world.bounds.z0) * k, box.L * k, box.L * k, 0, 0, S, S);
+  const q = S / box.L, X = (x) => (x - box.x0) * q, Z = (z) => (z - box.z0) * q;
+  if (world.model) { const m = world.model; ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.strokeRect(X(m.x0), Z(m.z0), (m.x1 - m.x0) * q, (m.z1 - m.z0) * q); }
+  if (!labels) return;
+  ctx.font = `bold ${Math.round(S / 50)}px "Noto Sans Bengali", sans-serif`; ctx.textAlign = 'center';
+  const lab = (t, x, z, col = '#fff') => { if (x < box.x0 || z < box.z0 || x > box.x0 + box.L || z > box.z0 + box.L) return; ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 3; ctx.strokeText(t, X(x), Z(z)); ctx.fillStyle = col; ctx.fillText(t, X(x), Z(z)); };
+  for (const p of world.data.places) if (p.name) lab(p.name, p.x, p.z, '#ffe9a8');
+  if (world.model) lab('আপনার টানেল আর রাস্তা', world.model.cx, world.model.z0 - 12, '#ffd166');
+  if (box.L < 2000) {
+    for (const id of ['hat', 'tea', 'mosque', 'school', 'banyan', 'field', 'pond']) { const p = PLACES[id]; lab(p.name.replace('নীলপুর প্রাথমিক বিদ্যালয়', 'স্কুল').replace('কাশেমের চায়ের দোকান', 'চায়ের দোকান'), p.x, p.z - 6); }
+    for (const h of HOMES) lab(h.name.replace(' বাড়ি', '').replace('র বাড়ি', ''), h.x, h.z + 10);
+  }
+}
+function drawDots(ctx, S, scale, box = SB) {
+  const k = S / box.L, X = (x) => (x - box.x0) * k, Z = (z) => (z - box.z0) * k;
   for (const v of sim.v) {
     if (v.hidden) continue;
     ctx.fillStyle = v.id === selected ? '#ffd166' : v.child ? '#7fd4ff' : v.g === 'f' ? '#ff8fb1' : '#ffffff';
@@ -373,6 +425,13 @@ function drawDots(ctx, S, scale) {
 }
 function drawMini() {
   const S = mini.width; mctx.clearRect(0, 0, S, S);
+  if (world) {
+    const box = { x0: P.x - 130, z0: P.z - 130, L: 260 };
+    mctx.save(); mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.clip();
+    drawWorld(mctx, S, box, false); drawDots(mctx, S, 0.8, box); mctx.restore();
+    mctx.strokeStyle = 'rgba(255,255,255,0.85)'; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.stroke();
+    return;
+  }
   // centred on the player, zoomed
   const zoom = 2.6 * SB.L / (MAP * 2), k = 300 / SB.L;
   mctx.save(); mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.clip();
@@ -380,12 +439,17 @@ function drawMini() {
   mctx.drawImage(miniBase, 0, 0); drawDots(mctx, 300, 0.45); mctx.restore();
   mctx.strokeStyle = 'rgba(255,255,255,0.85)'; mctx.lineWidth = 3; mctx.beginPath(); mctx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mctx.stroke();
 }
-function drawBig() { bctx.drawImage(bigBase, 0, 0); drawDots(bctx, 900, 2.2); }
+function drawBig() { if (world) { const b = bigBox(); drawWorld(bctx, 900, b, true); drawDots(bctx, 900, bigAll ? 1.2 : 2.2, b); return; } bctx.drawImage(bigBase, 0, 0); drawDots(bctx, 900, 2.2); }
 big.addEventListener('click', (e) => {
-  const r = big.getBoundingClientRect(), x = SB.x0 + (e.clientX - r.left) / r.width * SB.L, z = SB.z0 + (e.clientY - r.top) / r.height * SB.L;
-  let best = null, bd = 64;
+  const box = bigBox(), r = big.getBoundingClientRect(), x = box.x0 + (e.clientX - r.left) / r.width * box.L, z = box.z0 + (e.clientY - r.top) / r.height * box.L;
+  let best = null, bd = (box.L / 900 * 14) ** 2;
   for (const v of sim.v) { if (v.hidden) continue; const d = (v.x - x) ** 2 + (v.z - z) ** 2; if (d < bd) { bd = d; best = v; } }
-  if (best) { $('#map').classList.remove('open'); select(best.id, true); }
+  if (best) { $('#map').classList.remove('open'); select(best.id, true); return; }
+  // real map: tap anywhere else to go there
+  if (world && x > B.x0 + 5 && x < B.x1 - 5 && z > B.z0 + 5 && z < B.z1 - 5) {
+    const [cx, cz] = collide(x, z, groundY(x, z)); P.x = cx; P.z = cz; P.y = groundY(cx, cz) + 0.3; P.vx = P.vz = P.vy = 0; following = false;
+    cam.tx = P.x; cam.tz = P.z; cam.ty = P.y + 1.4; $('#map').classList.remove('open');
+  }
 });
 mini.onclick = () => toggleMap();
 

@@ -92,3 +92,4 @@ body.no3d #map .close { display: none; }
 
 .credit { font-size: 11px; opacity: 0.75; line-height: 1.45; margin: 8px 0; word-break: break-word; }
 .credit a { color: inherit; }
+#mapView { margin: 0 0 8px; padding: 7px 14px; border-radius: 10px; border: 0; background: #3a5a44; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }

@@ -1,0 +1,610 @@
+// আসল ম্যাপের গ্রাম: ব্যবহারকারীর দেওয়া জায়গাকে মাঝখানে রেখে চারপাশে প্রায় ৫ কিমি।
+// Roads, rivers and canals, ponds, buildings and land use: © OpenStreetMap contributors, ODbL 1.0
+// (fetched from the Overpass API in the player's browser and kept in the browser's cache).
+// Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
+// No Google map content is used anywhere.
+import * as THREE from 'three';
+import { Field } from './nav.js?v=6';
+
+export const CENTER = { lat: 23.127664, lon: 90.337887 };
+export const HALF = 2600; // metres from the centre to each edge: about 5 km across
+export const CORE = 420; // the villagers live inside this square (half size)
+const R_LAT = 110574, R_LON = 111320 * Math.cos((CENTER.lat * Math.PI) / 180);
+export const project = (lat, lon) => [(lon - CENTER.lon) * R_LON, -(lat - CENTER.lat) * R_LAT];
+const RES = 4, NR = (2 * HALF) / RES; // land masks: 4 m cells
+const ES = 20, NE = (2 * HALF) / ES + 1; // ground height grid: 20 m
+
+const MIRRORS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+export const CREDIT_HTML = 'ম্যাপ ডেটা © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL) · মাটির উচ্চতা: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>, Mapzen ও AWS Open Data (SRTM সহ)';
+
+function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+const bboxDeg = () => [CENTER.lat - HALF / R_LAT, CENTER.lon - HALF / R_LON, CENTER.lat + HALF / R_LAT, CENTER.lon + HALF / R_LON];
+
+async function cached(key, make) {
+  let cache = null;
+  const req = new Request(new URL('./__real/' + key, location.href).href);
+  try { cache = await caches.open('village-real-v1'); const hit = await cache.match(req); if (hit) return await hit.arrayBuffer(); } catch (e) { cache = null; }
+  const buf = await make();
+  try { if (cache) await cache.put(req, new Response(buf)); } catch (e) { /* cache full: fine */ }
+  return buf;
+}
+async function fetchT(url, opts, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: c.signal }); } finally { clearTimeout(t); }
+}
+
+// ---------- OpenStreetMap ----------
+async function loadOSM(status) {
+  const bb = bboxDeg().map((v) => v.toFixed(5)).join(',');
+  const q = `[out:json][timeout:150][maxsize:536870912];
+(
+  way[highway](${bb}); way[building](${bb}); way[waterway](${bb});
+  way[natural](${bb}); way[landuse](${bb}); way[leisure](${bb}); way[amenity](${bb});
+  relation[type=multipolygon][natural](${bb}); relation[type=multipolygon][landuse](${bb});
+  relation[type=multipolygon][water](${bb}); relation[type=multipolygon][waterway](${bb});
+  relation[type=multipolygon][building](${bb}); relation[type=multipolygon][amenity](${bb});
+  node[place][name](${bb}); node[amenity][name](${bb});
+);
+out geom(${bb});`;
+  const key = `osm-${CENTER.lat}-${CENTER.lon}-${HALF}-v1.json`;
+  const buf = await cached(key, async () => {
+    let last;
+    const good = localStorage.getItem('village-overpass');
+    const order = good && MIRRORS.includes(good) ? [good, ...MIRRORS.filter((m) => m !== good)] : MIRRORS;
+    for (const url of order) {
+      try {
+        status(`আসল ম্যাপ আনছি: রাস্তা, নদী, বাড়ি... (${new URL(url).host})`);
+        const r = await fetchT(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) }, 170000);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const b = await r.arrayBuffer();
+        const head = new TextDecoder().decode(b.slice(0, 400));
+        if (!head.includes('"elements"')) throw new Error('bad reply');
+        localStorage.setItem('village-overpass', url);
+        return b;
+      } catch (e) { last = e; }
+    }
+    throw last || new Error('no map server');
+  });
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+
+// ---------- ground height ----------
+async function loadElevation(status) {
+  const Z = 13, n = 2 ** Z;
+  const tx = (lon) => ((lon + 180) / 360) * n;
+  const ty = (lat) => { const r = (lat * Math.PI) / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n; };
+  const [s, w, nn, e] = bboxDeg();
+  const x0 = Math.floor(tx(w)), x1 = Math.floor(tx(e)), y0 = Math.floor(ty(nn)), y1 = Math.floor(ty(s));
+  const tiles = new Map();
+  status('মাটির উঁচু-নিচু আনছি...');
+  const jobs = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    jobs.push((async () => {
+      try {
+        const buf = await cached(`dem-${Z}-${x}-${y}.png`, async () => { const r = await fetchT(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${Z}/${x}/${y}.png`, { mode: 'cors' }, 30000); if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+        const bmp = await createImageBitmap(new Blob([buf], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+        const d = g.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
+        for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+        tiles.set(x + ',' + y, h);
+      } catch (err) { console.warn('elevation tile', x, y, err); }
+    })());
+  }
+  await Promise.all(jobs);
+  const E = new Float32Array(NE * NE);
+  if (!tiles.size) return { E, ok: false };
+  const px = (gx, gy) => { const t = tiles.get(Math.floor(gx / 256) + ',' + Math.floor(gy / 256)); if (!t) return NaN; return t[(Math.min(255, Math.floor(gy) & 255)) * 256 + (Math.floor(gx) & 255)]; };
+  let sum = 0, cnt = 0;
+  for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) {
+    const x = -HALF + i * ES, z = -HALF + j * ES;
+    const lat = CENTER.lat - z / R_LAT, lon = CENTER.lon + x / R_LON;
+    const gx = tx(lon) * 256 - 0.5, gy = ty(lat) * 256 - 0.5, fx = Math.floor(gx), fy = Math.floor(gy), ax = gx - fx, ay = gy - fy;
+    const a = px(fx, fy), b = px(fx + 1, fy), c = px(fx, fy + 1), d = px(fx + 1, fy + 1);
+    const v = (a * (1 - ax) + b * ax) * (1 - ay) + (c * (1 - ax) + d * ax) * ay;
+    E[j * NE + i] = v; if (v === v) { sum += v; cnt++; }
+  }
+  const mean = cnt ? sum / cnt : 0;
+  for (let k = 0; k < E.length; k++) if (E[k] !== E[k]) E[k] = mean;
+  // the radar sees treetops and roofs as bumps: smooth it into gentle land
+  const tmp = new Float32Array(E.length), R = 3;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) { let s2 = 0, c2 = 0; for (let d = -R; d <= R; d++) { const ii = i + d; if (ii < 0 || ii >= NE) continue; s2 += E[j * NE + ii]; c2++; } tmp[j * NE + i] = s2 / c2; }
+    for (let j = 0; j < NE; j++) for (let i = 0; i < NE; i++) { let s2 = 0, c2 = 0; for (let d = -R; d <= R; d++) { const jj = j + d; if (jj < 0 || jj >= NE) continue; s2 += tmp[jj * NE + i]; c2++; } E[j * NE + i] = s2 / c2; }
+  }
+  const sorted = Float32Array.from(E).sort(), base = sorted[Math.floor(sorted.length * 0.1)];
+  for (let k = 0; k < E.length; k++) E[k] -= base;
+  return { E, ok: true, range: [sorted[0] - base, sorted[sorted.length - 1] - base] };
+}
+
+// ---------- parsing ----------
+const ROAD = {
+  motorway: [12, 2], trunk: [10, 2], primary: [8, 2], secondary: [7, 2], tertiary: [6, 2], unclassified: [4.5, 1], residential: [4, 1],
+  living_street: [3.5, 1], service: [3, 0], road: [4, 1], track: [3, 0], pedestrian: [3, 1], path: [1.6, 0], footway: [1.6, 0], cycleway: [2, 0], bridleway: [2, 0], steps: [1.5, 1],
+};
+const PAVED = /asphalt|paved|concrete|paving|sett|brick|cobble|chipseal/i, UNPAVED = /unpaved|dirt|earth|ground|grass|sand|mud|gravel|compacted/i;
+const WATERWAY_W = { river: 35, canal: 10, stream: 5, drain: 2.5, ditch: 2, tidal_channel: 12 };
+const LAND = {
+  farmland: '#97b85a', meadow: '#8cbf5c', grass: '#86b957', village_green: '#7fb655', recreation_ground: '#7dbb55', greenfield: '#93b85f', allotments: '#8fae55',
+  residential: '#7f9b55', farmyard: '#9a9c62', orchard: '#5e8a3c', forest: '#4b7232', wood: '#4b7232', scrub: '#6b8c45', plant_nursery: '#6f9a48', grassland: '#8cbf5c',
+  wetland: '#6e9986', sand: '#cdbb8c', beach: '#d4c391', bare_rock: '#b8ad98', industrial: '#a5958a', commercial: '#b09a8c', retail: '#b09a8c', brownfield: '#a39a83',
+  cemetery: '#88a679', religious: '#a7a585', construction: '#b5a487', quarry: '#b0a38d', pitch: '#79bd54', park: '#7cbb57', playground: '#a9b56e', garden: '#76ab4e',
+};
+const ROOFS = [['#a9b2b5', 45], ['#8d5d3f', 25], ['#7d878c', 15], ['#5f8a8b', 8], ['#a24d3c', 7]];
+const WALLS = { tin: '#98a0a2', brick: '#a3573a', plaster: '#d9cfb8', mud: '#a9845a', bamboo: '#b9a271' };
+
+function runs(geom) {
+  const out = []; let cur = [];
+  for (const p of geom || []) { if (!p) { if (cur.length > 1) out.push(cur); cur = []; continue; } cur.push(project(p.lat, p.lon)); }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+const near2 = (a, b) => Math.abs(a[0] - b[0]) < 0.5 && Math.abs(a[1] - b[1]) < 0.5;
+function joinRings(lines) {
+  const pool = lines.map((l) => l.slice()), rings = [];
+  while (pool.length) {
+    let r = pool.pop(), grew = true;
+    while (grew && !near2(r[0], r[r.length - 1])) {
+      grew = false;
+      for (let i = 0; i < pool.length; i++) {
+        const l = pool[i], a = r[0], b = r[r.length - 1];
+        if (near2(b, l[0])) r = r.concat(l.slice(1)); else if (near2(b, l[l.length - 1])) r = r.concat(l.slice().reverse().slice(1));
+        else if (near2(a, l[l.length - 1])) r = l.concat(r.slice(1)); else if (near2(a, l[0])) r = l.slice().reverse().concat(r.slice(1));
+        else continue;
+        pool.splice(i, 1); grew = true; break;
+      }
+    }
+    if (r.length > 2) rings.push(r);
+  }
+  return rings;
+}
+const ringArea = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]); return a / 2; };
+const centroid = (r) => { let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } return [x / r.length, z / r.length]; };
+function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+const nameOf = (t) => t['name:bn'] || t.name || t['name:en'] || '';
+
+function parse(osm) {
+  const out = { roads: [], buildings: [], water: [], rivers: [], land: [], pois: [], places: [] };
+  const water = (t) => t.natural === 'water' || t.water || t.waterway === 'riverbank' || t.landuse === 'reservoir' || t.landuse === 'basin' || t.landuse === 'aquaculture' || t.natural === 'bay';
+  const addArea = (rings, t, holes = []) => {
+    if (water(t)) { out.water.push({ rings, holes, area: rings.reduce((s, r) => s + Math.abs(ringArea(r)), 0), name: nameOf(t) }); return; }
+    if (t.building) { for (const r of rings) addBuilding(r, t); return; }
+    const kind = t.landuse || t.leisure || t.natural || '';
+    if (LAND[kind]) out.land.push({ rings, holes, kind, col: LAND[kind] });
+    if (t.amenity) { const c = centroid(rings[0]); out.pois.push({ x: c[0], z: c[1], kind: t.amenity, name: nameOf(t), ring: rings[0], religion: t.religion }); }
+    if (t.leisure === 'pitch' || t.leisure === 'playground') { const c = centroid(rings[0]); out.pois.push({ x: c[0], z: c[1], kind: t.leisure, ring: rings[0], area: Math.abs(ringArea(rings[0])) }); }
+  };
+  const addBuilding = (r, t) => {
+    if (near2(r[0], r[r.length - 1])) r = r.slice(0, -1);
+    if (r.length < 3) return;
+    const area = Math.abs(ringArea(r)); if (area < 4) return;
+    const lv = parseFloat(t['building:levels']), hh = parseFloat(t.height);
+    const big = lv >= 2 || /school|college|apartments|commercial|mosque|hospital|office|public|government|retail|industrial|university/i.test(t.building) || t.amenity === 'place_of_worship';
+    const h = hh > 1 ? hh : lv > 0 ? lv * 3.1 + 0.4 : area < 60 ? 2.9 : area < 200 ? 3.4 : 4.6;
+    out.buildings.push({ ring: r, area, h, big, kind: t.building, mosque: t.amenity === 'place_of_worship' || t.building === 'mosque', name: nameOf(t), c: centroid(r) });
+    if (t.amenity) { const c = centroid(r); out.pois.push({ x: c[0], z: c[1], kind: t.amenity, name: nameOf(t), ring: r, religion: t.religion }); }
+  };
+  for (const el of osm.elements || []) {
+    const t = el.tags || {};
+    if (el.type === 'node') {
+      const [x, z] = project(el.lat, el.lon);
+      if (t.place) out.places.push({ x, z, name: nameOf(t), kind: t.place });
+      if (t.amenity) out.pois.push({ x, z, kind: t.amenity, name: nameOf(t), religion: t.religion });
+      continue;
+    }
+    if (el.type === 'way') {
+      const geom = el.geometry || [], closed = geom.length > 3 && geom[0] && geom[geom.length - 1] && geom[0].lat === geom[geom.length - 1].lat && geom[0].lon === geom[geom.length - 1].lon && !geom.includes(null);
+      const R = runs(geom);
+      if (!R.length) continue;
+      if (t.highway && ROAD[t.highway.replace('_link', '')] && t.area !== 'yes') {
+        const [w, cls] = ROAD[t.highway.replace('_link', '')], s = t.surface || '';
+        const paved = PAVED.test(s) ? 1 : UNPAVED.test(s) ? 0 : cls === 2 ? 1 : cls === 1 ? 0.5 : 0;
+        for (const pts of R) out.roads.push({ pts, w: parseFloat(t.width) > 1 ? Math.min(14, parseFloat(t.width)) : w, cls, paved, bridge: t.bridge && t.bridge !== 'no', name: nameOf(t), kind: t.highway });
+      } else if (t.waterway && WATERWAY_W[t.waterway] && !closed) {
+        const w = parseFloat(t.width) > 0.5 ? parseFloat(t.width) : WATERWAY_W[t.waterway];
+        for (const pts of R) out.rivers.push({ pts, w, kind: t.waterway, name: nameOf(t) });
+      } else if (closed) addArea([R[0]], t);
+      else if (water(t) || t.building) addArea(joinRings(R), t);
+      continue;
+    }
+    if (el.type === 'relation') {
+      const outer = [], inner = [];
+      for (const m of el.members || []) { if (m.type !== 'way') continue; (m.role === 'inner' ? inner : outer).push(...runs(m.geometry)); }
+      if (!outer.length) continue;
+      addArea(joinRings(outer), t, joinRings(inner));
+    }
+  }
+  return out;
+}
+
+// ---------- the world ----------
+export class RealWorld {
+  constructor(scene, quality) {
+    this.scene = scene; this.q = quality; this.bounds = { x0: -HALF, z0: -HALF, x1: HALF, z1: HALF };
+    this.model = null; this.bridges = [];
+  }
+
+  async load(status) {
+    const [osm, dem] = await Promise.all([loadOSM(status), loadElevation(status).catch(() => ({ E: new Float32Array(NE * NE), ok: false }))]);
+    status('ম্যাপ সাজাচ্ছি...');
+    await new Promise((r) => setTimeout(r, 0));
+    this.data = parse(osm); this.E = dem.E; this.demOk = dem.ok; this.demRange = dem.range;
+    if (this.data.roads.length + this.data.buildings.length < 5) throw new Error('এই জায়গার ম্যাপে প্রায় কিছুই নেই');
+    this.buildMasks();
+    this.buildHash();
+    return this;
+  }
+
+  // masks at 4 m: red = water, green = road, blue = building
+  buildMasks() {
+    const c = document.createElement('canvas'); c.width = c.height = NR; const g = c.getContext('2d', { willReadFrequently: true });
+    const k = 1 / RES, P = (p) => [(p[0] + HALF) * k, (p[1] + HALF) * k];
+    g.fillStyle = '#000'; g.fillRect(0, 0, NR, NR); g.globalCompositeOperation = 'lighter';
+    const poly = (rings, holes, col) => { g.beginPath(); for (const r of [...rings, ...(holes || [])]) { r.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); } g.fillStyle = col; g.fill('evenodd'); };
+    const line = (pts, w, col) => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = col; g.lineWidth = Math.max(1, w * k); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); };
+    for (const w of this.data.water) poly(w.rings, w.holes, '#ff0000');
+    for (const r of this.data.rivers) line(r.pts, r.w, '#ff0000');
+    for (const r of this.data.roads) if (r.w >= 2.5) line(r.pts, r.w + 2, '#00ff00');
+    for (const b of this.data.buildings) poly([b.ring], null, '#0000ff');
+    const d = g.getImageData(0, 0, NR, NR).data;
+    const W = new Uint8Array(NR * NR), Rd = new Uint8Array(NR * NR), B = new Uint8Array(NR * NR);
+    for (let i = 0; i < NR * NR; i++) { W[i] = d[i * 4] > 110 ? 1 : 0; Rd[i] = d[i * 4 + 1] > 90 ? 1 : 0; B[i] = d[i * 4 + 2] > 90 ? 1 : 0; }
+    // a road over water is a bridge or a causeway: keep the water under it, but do not count it as shore
+    // distance from the shore inside water (cells), for the river bed
+    const D = new Uint8Array(NR * NR), q = [];
+    for (let j = 0; j < NR; j++) for (let i = 0; i < NR; i++) { const s = j * NR + i; if (!W[s]) continue; let edge = i === 0 || j === 0 || i === NR - 1 || j === NR - 1; if (!edge) edge = !W[s - 1] || !W[s + 1] || !W[s - NR] || !W[s + NR]; if (edge) { D[s] = 1; q.push(s); } }
+    for (let h = 0; h < q.length; h++) { const s = q[h], i = s % NR, j = (s / NR) | 0; for (const n of [s - 1, s + 1, s - NR, s + NR]) { if (n < 0 || n >= NR * NR || !W[n] || D[n]) continue; if ((n === s - 1 && i === 0) || (n === s + 1 && i === NR - 1)) continue; D[n] = Math.min(250, D[s] + 1); q.push(n); } }
+    this.Wm = W; this.Dm = D; this.Rm = Rd; this.Bm = B;
+    this.waterArea = q.length * RES * RES;
+  }
+
+  buildHash() {
+    this.hash = new Map(); const C = 40;
+    this.data.buildings.forEach((b, i) => {
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of b.ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+      b.bb = [x0, z0, x1, z1];
+      let base = 1e9; for (const p of b.ring) base = Math.min(base, this.terrain(p[0], p[1]));
+      b.base = base; b.top = base + b.h;
+      for (let gj = Math.floor(z0 / C); gj <= Math.floor(z1 / C); gj++) for (let gi = Math.floor(x0 / C); gi <= Math.floor(x1 / C); gi++) { const key = gi * 100003 + gj; (this.hash.get(key) || this.hash.set(key, []).get(key)).push(i); }
+    });
+    this.hashC = C;
+  }
+  buildingAt(x, z) {
+    const L = this.hash.get(Math.floor(x / this.hashC) * 100003 + Math.floor(z / this.hashC)); if (!L) return null;
+    for (const i of L) { const b = this.data.buildings[i]; if (x < b.bb[0] || x > b.bb[2] || z < b.bb[1] || z > b.bb[3]) continue; if (inRing(b.ring, x, z)) return b; }
+    return null;
+  }
+
+  // ---------- heights ----------
+  elev(x, z) {
+    const fx = Math.min(NE - 1.001, Math.max(0, (x + HALF) / ES)), fz = Math.min(NE - 1.001, Math.max(0, (z + HALF) / ES));
+    const i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j, E = this.E;
+    return (E[j * NE + i] * (1 - a) + E[j * NE + i + 1] * a) * (1 - b) + (E[(j + 1) * NE + i] * (1 - a) + E[(j + 1) * NE + i + 1] * a) * b;
+  }
+  mcell(x, z) { const i = Math.floor((x + HALF) / RES), j = Math.floor((z + HALF) / RES); return i < 0 || j < 0 || i >= NR || j >= NR ? -1 : j * NR + i; }
+  depthCells(x, z) {
+    const fx = (x + HALF) / RES - 0.5, fz = (z + HALF) / RES - 0.5, i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j;
+    const D = (ii, jj) => (ii < 0 || jj < 0 || ii >= NR || jj >= NR ? 0 : this.Dm[jj * NR + ii]);
+    return (D(i, j) * (1 - a) + D(i + 1, j) * a) * (1 - b) + (D(i, j + 1) * (1 - a) + D(i + 1, j + 1) * a) * b;
+  }
+  // bare land and river bed, without buildings or the user's models
+  terrain(x, z) {
+    const d = this.depthCells(x, z);
+    return this.elev(x, z) - (d > 0 ? Math.min(2.6, d * 0.75) : 0);
+  }
+  surface(x, z) { const s = this.mcell(x, z); return s >= 0 && this.Wm[s] ? this.elev(x, z) - 0.3 : null; }
+  bridgeAt(x, z) {
+    for (const b of this.bridges) {
+      if (x < b.bb[0] || x > b.bb[2] || z < b.bb[1] || z > b.bb[3]) continue;
+      for (let i = 0; i < b.pts.length - 1; i++) { const [ax, az] = b.pts[i], [bx, bz] = b.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < b.w / 2 + 0.3) return b.y; }
+    }
+    return null;
+  }
+  modelH(x, z) {
+    const m = this.model; if (!m) return null;
+    const lx = x - m.ox, lz = z - m.oz, F = m.F;
+    if (lx < F.minX || lz < F.minZ || lx > F.minX + F.nx * F.cell || lz > F.minZ + F.nz * F.cell) return null;
+    const h = F.h(lx, lz); return h > 300 ? null : h + m.oy;
+  }
+  // ground under the visitor's feet: models first, then roofs and bridges, then the land
+  h(x, z) {
+    if (this.core && Math.abs(x) < CORE - 1 && Math.abs(z) < CORE - 1) return this.core.h(x, z);
+    const mh = this.modelH(x, z); if (mh != null) return mh;
+    const t = this.terrain(x, z), s = this.mcell(x, z);
+    if (s >= 0 && this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x - 2, z)]) { const b = this.buildingAt(x, z); if (b) return b.top; }
+    if (s >= 0 && this.Wm[s]) { const by = this.bridgeAt(x, z); if (by != null) return by; }
+    return t;
+  }
+  water(x, z) {
+    if (this.core && Math.abs(x) < CORE - 1 && Math.abs(z) < CORE - 1) return this.core.water(x, z);
+    if (this.modelH(x, z) != null) return this.model.F.water(x - this.model.ox, z - this.model.oz);
+    if (this.bridgeAt(x, z) != null) return null;
+    return this.surface(x, z);
+  }
+  camFloor(x, z) { return this.h(x, z); }
+
+  // ---------- the user's 3D models: an open stretch of land away from the village ----------
+  placeModel(root, F) {
+    const W = F.nx * F.cell, D = F.nz * F.cell;
+    let hs = []; for (let j = 0; j < F.nz; j += 4) for (let i = 0; i < F.nx; i += 4) { if (i > 3 && j > 3 && i < F.nx - 4 && j < F.nz - 4) continue; const g = F.gh(i, j); if (g < 300) hs.push(g); }
+    hs.sort((a, b) => a - b); const edge = hs.length ? hs[hs.length >> 1] : 0;
+    let best = null;
+    for (let oz = -HALF + 60 - F.minZ; oz + F.minZ + D < HALF - 60; oz += 80) for (let ox = -HALF + 60 - F.minX; ox + F.minX + W < HALF - 60; ox += 80) {
+      const x0 = ox + F.minX, z0 = oz + F.minZ, x1 = x0 + W, z1 = z0 + D;
+      if (x1 > -CORE - 120 && x0 < CORE + 120 && z1 > -CORE - 120 && z0 < CORE + 120) continue;
+      let bad = 0;
+      for (let z = z0; z < z1; z += 12) for (let x = x0; x < x1; x += 12) { const s = this.mcell(x, z); if (s < 0) continue; bad += this.Bm[s] * 6 + this.Wm[s] * 4 + this.Rm[s] * 1; }
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sc = bad + Math.hypot(cx, cz) * 0.02;
+      if (!best || sc < best.sc) best = { sc, ox, oz };
+    }
+    if (!best) return null;
+    const { ox, oz } = best;
+    let s = 0, n = 0; for (let z = oz + F.minZ; z < oz + F.minZ + D; z += 20) for (let x = ox + F.minX; x < ox + F.minX + W; x += 20) { s += this.terrain(x, z); n++; }
+    const oy = s / Math.max(1, n) - edge;
+    root.position.set(ox, oy, oz);
+    this.model = { root, F, ox, oy, oz, x0: ox + F.minX, z0: oz + F.minZ, x1: ox + F.minX + W, z1: oz + F.minZ + D, cx: ox + F.minX + W / 2, cz: oz + F.minZ + D / 2 };
+    return this.model;
+  }
+
+  // ---------- meshes ----------
+  build() {
+    const t0 = performance.now();
+    this.makeBridges();
+    this.paint();
+    this.buildGround();
+    this.buildWater();
+    this.buildRoads();
+    this.buildBuildings();
+    this.buildCore();
+    this.spawn = this.findSpawn();
+    this.buildMs = Math.round(performance.now() - t0);
+  }
+
+  makeBridges() {
+    for (const r of this.data.roads) {
+      if (!r.bridge) continue;
+      const a = r.pts[0], b = r.pts[r.pts.length - 1];
+      let top = -1e9; for (const p of r.pts) { const s = this.surface(p[0], p[1]); if (s != null) top = Math.max(top, s + 1.2); }
+      const y = Math.max(this.elev(a[0], a[1]), this.elev(b[0], b[1]), top) + 0.15;
+      let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of r.pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+      this.bridges.push({ pts: r.pts, w: Math.max(3, r.w), y, bb: [x0 - r.w, z0 - r.w, x1 + r.w, z1 + r.w] });
+      r.deck = y;
+    }
+  }
+
+  // the ground picture: land use, water, roads and the dark patch under each house; also the map
+  paint() {
+    const S = this.q.low ? 2048 : 4096, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+    const k = S / (2 * HALF), P = (p) => [(p[0] + HALF) * k, (p[1] + HALF) * k];
+    const r = rng(3);
+    g.fillStyle = '#93b35a'; g.fillRect(0, 0, S, S);
+    // paddy plots: a soft patchwork so farmland is not one flat green
+    for (let i = 0; i < (this.q.low ? 9000 : 26000); i++) { const x = r() * S, y = r() * S, w = (10 + r() * 30) * k * 2, h = (8 + r() * 24) * k * 2; g.fillStyle = `hsla(${78 + r() * 22},${35 + r() * 20}%,${44 + r() * 12}%,0.35)`; g.fillRect(x, y, w, h); }
+    const poly = (rings, holes, col) => { g.beginPath(); for (const rr of [...rings, ...(holes || [])]) { rr.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); } g.fillStyle = col; g.fill('evenodd'); };
+    const line = (pts, w, col) => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = col; g.lineWidth = Math.max(0.8, w * k); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); };
+    const land = [...this.data.land].sort((a, b) => (a.kind === 'residential' ? -1 : 0) - (b.kind === 'residential' ? -1 : 0));
+    for (const a of land) poly(a.rings, a.holes, a.col);
+    // homestead groves: dark tree crowns around houses
+    for (const b of this.data.buildings) { if (r() < 0.6) { const [x, y] = P(b.c); g.fillStyle = 'rgba(58,92,40,0.45)'; g.beginPath(); g.arc(x + (r() - 0.5) * 14 * k, y + (r() - 0.5) * 14 * k, (8 + r() * 10) * k, 0, 7); g.fill(); } }
+    for (const w of this.data.water) poly(w.rings, w.holes, '#6d8f6a');
+    for (const rv of this.data.rivers) line(rv.pts, rv.w + 4, '#6d8f6a');
+    for (const w of this.data.water) poly(w.rings, w.holes, '#4c86a6');
+    for (const rv of this.data.rivers) line(rv.pts, rv.w, '#4c86a6');
+    const roads = [...this.data.roads].sort((a, b) => a.w - b.w);
+    for (const rd of roads) line(rd.pts, rd.w + 1.2, rd.paved >= 1 ? '#5b5a55' : '#a08667');
+    for (const rd of roads) line(rd.pts, rd.w, rd.paved >= 1 ? '#77756f' : rd.paved > 0 ? '#9a8a76' : '#bda27c');
+    for (const b of this.data.buildings) poly([b.ring], null, '#5f554a');
+    this.canvas = c;
+    this.tex = new THREE.CanvasTexture(c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = this.q.low ? 2 : 8;
+  }
+
+  groundMat() {
+    const m = new THREE.MeshStandardMaterial({ map: this.tex, roughness: 1 });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec2 vWxz;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = position.xz;');
+      sh.fragmentShader = 'varying vec2 vWxz;\nfloat hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }\n'
+        + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  float nz = vn(vWxz * 0.9) * 0.5 + vn(vWxz * 3.1) * 0.3 + vn(vWxz * 0.17) * 0.2;\n  diffuseColor.rgb *= 0.86 + nz * 0.26;');
+    };
+    return m;
+  }
+
+  // land in square pieces, so the far ones are skipped when out of sight
+  buildGround() {
+    const NC = 16, CH = (2 * HALF) / NC, SEG = this.q.low ? 20 : 32, mat = this.groundMat();
+    this.groundMeshes = [];
+    for (let cj = 0; cj < NC; cj++) for (let ci = 0; ci < NC; ci++) {
+      const x0 = -HALF + ci * CH, z0 = -HALF + cj * CH, n = SEG + 1;
+      const pos = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), idx = [];
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const x = x0 + (i / SEG) * CH, z = z0 + (j / SEG) * CH, v = j * n + i;
+        let y = this.terrain(x, z); const mh = this.modelH(x, z); if (mh != null) y = Math.min(y, mh - 0.6);
+        pos.set([x, y, z], v * 3); uv.set([(x + HALF) / (2 * HALF), 1 - (z + HALF) / (2 * HALF)], v * 2);
+      }
+      for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'land'; this.scene.add(m); this.groundMeshes.push(m);
+    }
+  }
+
+  buildWater() {
+    const NC = 8, CH = (2 * HALF) / NC, S = this.q.low ? 10 : 6;
+    const mat = new THREE.MeshStandardMaterial({ color: '#3d7c9c', roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.86 });
+    this.waterMat = mat;
+    for (let cj = 0; cj < NC; cj++) for (let ci = 0; ci < NC; ci++) {
+      const x0 = -HALF + ci * CH, z0 = -HALF + cj * CH, n = Math.round(CH / S), pos = [];
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const xa = x0 + i * S, za = z0 + j * S, xb = xa + S, zb = za + S;
+        let any = false; for (const [x, z] of [[xa, za], [xb, za], [xa, zb], [xb, zb], [xa + S / 2, za + S / 2]]) { const s = this.mcell(x, z); if (s >= 0 && this.Wm[s]) { any = true; break; } }
+        if (!any) continue;
+        const y = (x, z) => this.elev(x, z) - 0.3;
+        pos.push(xa, y(xa, za), za, xa, y(xa, zb), zb, xb, y(xb, za), za, xb, y(xb, za), za, xa, y(xa, zb), zb, xb, y(xb, zb), zb);
+      }
+      if (!pos.length) continue;
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat); m.name = 'water'; m.receiveShadow = true; this.scene.add(m);
+    }
+  }
+
+  // roads as flat strips laid on the land, so they stay sharp up close
+  buildRoads() {
+    const NC = 4, CH = (2 * HALF) / NC, groups = new Map();
+    const col = { 1: new THREE.Color('#6f6d67'), 0.5: new THREE.Color('#8d7f6c'), 0: new THREE.Color('#b39a76') };
+    const cBr = new THREE.Color('#8a8a86');
+    for (const rd of this.data.roads) {
+      if (rd.w < 2.5) continue;
+      const pts = [];
+      for (let i = 0; i < rd.pts.length - 1; i++) { const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 6)); for (let s = 0; s < n; s++) pts.push([ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n]); }
+      pts.push(rd.pts[rd.pts.length - 1]);
+      if (pts.length < 2) continue;
+      const mid = rd.pts[rd.pts.length >> 1], key = Math.min(NC - 1, Math.max(0, Math.floor((mid[0] + HALF) / CH))) + ',' + Math.min(NC - 1, Math.max(0, Math.floor((mid[1] + HALF) / CH)));
+      const G = groups.get(key) || groups.set(key, { pos: [], col: [] }).get(key);
+      const c = rd.bridge ? cBr : col[rd.paved], hw = rd.w / 2;
+      const Y = (x, z) => (rd.deck != null ? rd.deck : Math.max(this.terrain(x, z), (this.surface(x, z) ?? -1e9) + 0.05)) + (rd.cls === 2 ? 0.1 : 0.07);
+      let prev = null;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const [x, z] = pts[i], l = [x - dz * hw, z + dx * hw], r = [x + dz * hw, z - dx * hw];
+        const cur = [l[0], Y(l[0], l[1]), l[1], r[0], Y(r[0], r[1]), r[1]];
+        if (prev) { G.pos.push(prev[0], prev[1], prev[2], cur[0], cur[1], cur[2], prev[3], prev[4], prev[5], prev[3], prev[4], prev[5], cur[0], cur[1], cur[2], cur[3], cur[4], cur[5]); for (let q = 0; q < 6; q++) G.col.push(c.r, c.g, c.b); }
+        prev = cur;
+      }
+    }
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    for (const G of groups.values()) {
+      if (!G.pos.length) continue;
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3)); geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'roads'; this.scene.add(m);
+    }
+  }
+
+  // houses: tin-roofed homes with a sloped roof, bigger brick or plaster buildings with a flat roof
+  buildBuildings() {
+    const NC = 8, CH = (2 * HALF) / NC, groups = new Map(), r = rng(17);
+    const pick = (L) => { let t = r() * 100; for (const [c, w] of L) { if ((t -= w) <= 0) return c; } return L[0][0]; };
+    for (const b of this.data.buildings) {
+      const key = Math.min(NC - 1, Math.max(0, Math.floor((b.c[0] + HALF) / CH))) + ',' + Math.min(NC - 1, Math.max(0, Math.floor((b.c[1] + HALF) / CH)));
+      const G = groups.get(key) || groups.set(key, { pos: [], col: [] }).get(key);
+      const ring = ringArea(b.ring) < 0 ? b.ring.slice().reverse() : b.ring;
+      const y0 = b.base - 0.4, y1 = b.base + b.h;
+      const wall = new THREE.Color(b.mosque ? '#eeeae0' : b.big ? (r() < 0.5 ? WALLS.plaster : WALLS.brick) : pick([[WALLS.tin, 45], [WALLS.mud, 20], [WALLS.brick, 15], [WALLS.bamboo, 12], [WALLS.plaster, 8]]));
+      const roof = new THREE.Color(b.mosque ? '#4f8f6a' : b.big ? '#b7b0a3' : pick(ROOFS));
+      wall.offsetHSL(0, 0, (r() - 0.5) * 0.06); roof.offsetHSL(0, 0, (r() - 0.5) * 0.06);
+      const tri = (a, bb, c, col) => { G.pos.push(...a, ...bb, ...c); for (let q = 0; q < 3; q++) G.col.push(col.r, col.g, col.b); };
+      const quad = (a, bb, c, d, col) => { tri(a, bb, c, col); tri(a, c, d, col); };
+      for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], wall); }
+      const rect = ring.length === 4 && !b.big && b.area < 400;
+      if (rect) {
+        // gable roof along the long side, with a little overhang
+        const [c0, c1] = b.c ? [b.c[0], b.c[1]] : centroid(ring);
+        const o = ring.map((p) => { const dx = p[0] - c0, dz = p[1] - c1, L = Math.hypot(dx, dz) || 1, e = 0.45 / L + 1; return [c0 + dx * e, c1 + dz * e]; });
+        const L01 = Math.hypot(o[1][0] - o[0][0], o[1][1] - o[0][1]), L12 = Math.hypot(o[2][0] - o[1][0], o[2][1] - o[1][1]);
+        const s = L01 >= L12 ? 0 : 1, A = o[s], B = o[(s + 1) % 4], C = o[(s + 2) % 4], D = o[(s + 3) % 4];
+        const rise = Math.min(L01, L12) * 0.28, ye = y1 - 0.15, yr = y1 + rise;
+        const m1 = [(B[0] + C[0]) / 2, yr, (B[1] + C[1]) / 2], m2 = [(D[0] + A[0]) / 2, yr, (D[1] + A[1]) / 2];
+        const a3 = [A[0], ye, A[1]], b3 = [B[0], ye, B[1]], c3 = [C[0], ye, C[1]], d3 = [D[0], ye, D[1]];
+        quad(a3, b3, m1, m2, roof); quad(c3, d3, m2, m1, roof);
+        const gab = wall.clone().multiplyScalar(0.92);
+        tri([B[0], y1, B[1]], [C[0], y1, C[1]], m1, gab); tri([D[0], y1, D[1]], [A[0], y1, A[1]], m2, gab);
+        b.top = y1 + rise * 0.5;
+      } else {
+        const tris = THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p[0], p[1])), []);
+        for (const [a, bb, c] of tris) tri([ring[a][0], y1, ring[a][1]], [ring[bb][0], y1, ring[bb][1]], [ring[c][0], y1, ring[c][1]], roof);
+        if (b.mosque && b.area > 30) { const [cx, cz] = b.c, R = Math.min(4, Math.sqrt(b.area) * 0.22); const seg = 10; for (let i = 0; i < seg; i++) { const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2; for (let k = 0; k < 3; k++) { const t0 = (k / 3) * Math.PI / 2, t1 = ((k + 1) / 3) * Math.PI / 2; const P = (a, t) => [cx + Math.cos(a) * Math.cos(t) * R, y1 + Math.sin(t) * R, cz + Math.sin(a) * Math.cos(t) * R]; quad(P(a0, t0), P(a1, t0), P(a1, t1), P(a0, t1), roof); } } }
+      }
+    }
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+    for (const G of groups.values()) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3)); geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; m.name = 'buildings'; this.scene.add(m);
+    }
+  }
+
+  // the villagers' walking grid: 1 m cells, houses stand up as walls, water as water
+  buildCore() {
+    const n = CORE * 2, g = new Int16Array(n * n), w = new Int16Array(n * n).fill(-32768);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = -CORE + i + 0.5, z = -CORE + j + 0.5, k = j * n + i, s = this.mcell(x, z);
+      let y = this.terrain(x, z);
+      if (this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x, z + 2)]) { const b = this.buildingAt(x, z); if (b) y = b.top; }
+      if (this.Wm[s]) { const by = this.bridgeAt(x, z); if (by != null) y = by; else w[k] = Math.round(this.surface(x, z) * 100); }
+      g[k] = Math.round(Math.max(-300, Math.min(290, y)) * 100);
+    }
+    this.core = new Field({ minX: -CORE, minZ: -CORE, cell: 1, nx: n, nz: n }, g, w);
+  }
+
+  findSpawn() {
+    let best = null;
+    for (const rd of this.data.roads) for (const p of rd.pts) { if (Math.abs(p[0]) > CORE - 40 || Math.abs(p[1]) > CORE - 40) continue; const d = Math.hypot(p[0], p[1]) - rd.w * 3; if (!best || d < best.d) best = { d, p }; }
+    const p = best ? best.p : [0, 0];
+    const c = this.core.nearestWalkable(...this.core.cellOf(p[0], p[1]), 60);
+    return c ? this.core.center(...c) : p;
+  }
+
+  // ---------- trees along the real roads and in the homestead groves ----------
+  treeSpots(prop, avoid, maxR, cap) {
+    const r = rng(prop.seed || 11), sp = prop.spacing || [7, 12], gap = prop.gap ?? 0.2, sc = prop.scale || [0.45, 0.62];
+    const cellSz = 16, grid = new Map(), out = [];
+    const key = (x, z) => Math.floor(x / cellSz) * 100003 + Math.floor(z / cellSz);
+    const near = (x, z, d) => { const gi = Math.floor(x / cellSz), gj = Math.floor(z / cellSz); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of grid.get((gi + a) * 100003 + gj + b) || []) if (Math.hypot(t.x - x, t.z - z) < Math.max(d, t.sp)) return true; return false; };
+    const free = (x, z) => {
+      if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10 || Math.hypot(x, z) > maxR) return false;
+      for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Bm[s] || this.Rm[s]) return false; }
+      if (this.model && x > this.model.x0 - 6 && x < this.model.x1 + 6 && z > this.model.z0 - 6 && z < this.model.z1 + 6) return false;
+      return !avoid.some(([ax, az, ar]) => Math.hypot(ax - x, az - z) < ar);
+    };
+    const add = (x, z, s) => {
+      if (out.length >= cap || !free(x, z) || near(x, z, s)) return;
+      const k = key(x, z), L = grid.get(k) || grid.set(k, []).get(k);
+      if (r() < gap) { L.push({ x, z, sp: s }); return; }
+      const t = { x, z, y: this.terrain(x, z) - 0.15, sp: s, s: sc[0] + r() * (sc[1] - sc[0]), rot: r() * Math.PI * 2, lean: (r() - 0.5) * 0.06 };
+      L.push(t); out.push(t);
+    };
+    // roads nearest the village first, so the cap trims the far edge
+    const roads = this.data.roads.filter((rd) => rd.w >= 2.5 && !rd.bridge).map((rd) => ({ rd, d: Math.min(...rd.pts.map((p) => Math.hypot(p[0], p[1]))) })).filter((o) => o.d < maxR).sort((a, b) => a.d - b.d);
+    for (const { rd } of roads) {
+      for (const side of [-1, 1]) {
+        let carry = r() * 6;
+        for (let i = 0; i < rd.pts.length - 1; i++) {
+          const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue;
+          const dx = (bx - ax) / L, dz = (bz - az) / L;
+          for (let s = carry; s < L; ) { const step = sp[0] + r() * (sp[1] - sp[0]); const off = rd.w / 2 + 2.2 + r() * 2.5; add(ax + dx * s - dz * off * side, az + dz * s + dx * off * side, step); s += step; carry = s - L; }
+        }
+      }
+    }
+    // groves round the homes and in woods and orchards
+    for (const a of this.data.land) {
+      const dens = a.kind === 'wood' || a.kind === 'forest' || a.kind === 'orchard' ? 1 / 140 : a.kind === 'residential' ? 1 / 420 : 0;
+      if (!dens) continue;
+      for (const ring of a.rings) {
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of ring) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+        if (Math.hypot((x0 + x1) / 2, (z0 + z1) / 2) > maxR + Math.hypot(x1 - x0, z1 - z0) / 2) continue;
+        const N = Math.min(600, Math.abs(ringArea(ring)) * dens);
+        for (let i = 0; i < N; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); if (inRing(ring, x, z)) add(x, z, 6 + r() * 5); }
+      }
+    }
+    // a ring of trees round many houses, as in every Bengal homestead
+    const houses = this.data.buildings.filter((b) => !b.big && Math.hypot(b.c[0], b.c[1]) < maxR).sort((a, b) => Math.hypot(a.c[0], a.c[1]) - Math.hypot(b.c[0], b.c[1]));
+    for (const b of houses) { if (r() < 0.45) continue; for (let i = 0; i < 2; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(b.area) * 0.7 + 4 + r() * 5; add(b.c[0] + Math.cos(a) * d, b.c[1] + Math.sin(a) * d, 7 + r() * 4); } }
+    if (this.core) for (const t of out) if (Math.abs(t.x) < CORE && Math.abs(t.z) < CORE) this.core.block(t.x, t.z, 0.5 * t.s + 0.2);
+    return out;
+  }
+
+  // ---------- what is here ----------
+  summary() {
+    const d = this.data, nearPlaces = d.places.filter((p) => p.name).map((p) => ({ ...p, d: Math.hypot(p.x, p.z) })).sort((a, b) => a.d - b.d);
+    const named = (L) => [...new Set(L.filter((x) => x.name).map((x) => x.name))];
+    return {
+      buildings: d.buildings.length, roadKm: d.roads.reduce((s, r) => s + r.pts.reduce((a, p, i) => a + (i ? Math.hypot(p[0] - r.pts[i - 1][0], p[1] - r.pts[i - 1][1]) : 0), 0), 0) / 1000,
+      waterHa: this.waterArea / 10000, rivers: named(d.rivers), places: nearPlaces.slice(0, 8).map((p) => p.name), centre: nearPlaces[0] && nearPlaces[0].name,
+      mosques: d.pois.filter((p) => p.kind === 'place_of_worship').length, schools: d.pois.filter((p) => /school|college/.test(p.kind)).length, markets: d.pois.filter((p) => p.kind === 'marketplace').length,
+      demOk: this.demOk, demRange: this.demRange,
+    };
+  }
+}
+
+export { inRing, ringArea };

@@ -57,7 +57,7 @@ export function placeTrees(F, prop, avoid, seed = 11) {
 export class Trees {
   constructor(scene, quality) { this.scene = scene; this.q = quality; this.list = []; this.lods = []; this.t = 0; this.timer = 0; this.uTime = { value: 0 }; }
   async load(base, prop, F, avoid) {
-    this.list = placeTrees(F, prop, avoid, prop.seed || 11);
+    this.list = prop.list || placeTrees(F, prop, avoid, prop.seed || 11);
     const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + prop.model);
     const n = this.list.length, uTime = this.uTime;
     for (const name of ['lod0', 'lod1']) {
@@ -97,7 +97,7 @@ export class Trees {
     this.uTime.value += dt; this.timer -= dt;
     if (this.timer > 0 || !this.lods.length) return;
     this.timer = 0.25;
-    const near = this.q.low ? 30 : 55, far = this.q.low ? 150 : 230, c = [0, 0];
+    const near = this.q.low ? 30 : 55, far = this.far || (this.q.low ? 150 : 230), c = [0, 0];
     for (const t of this.list) {
       const d = Math.hypot(t.x - camPos.x, t.z - camPos.z);
       const l = d < near ? 0 : d < far ? 1 : -1;
