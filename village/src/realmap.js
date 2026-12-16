@@ -6,7 +6,7 @@
 // data (2021) processed by ESA WorldCover consortium), CC BY 4.0.
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=17';
+import { Field } from './nav.js?v=18';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -160,7 +160,7 @@ async function loadLite() {
 const CC = 10, NCV = (2 * HALF) / CC;
 async function loadCover() {
   try {
-    const r = await fetch(new URL('../data/cover.png?v=17', import.meta.url)); if (!r.ok) return null;
+    const r = await fetch(new URL('../data/cover.png?v=18', import.meta.url)); if (!r.ok) return null;
     const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = NCV; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
     const d = g.getImageData(0, 0, NCV, NCV).data, out = new Uint8Array(NCV * NCV);
@@ -549,6 +549,52 @@ export class RealWorld {
     const i = Math.round((x - L.X0) / L.C), j = Math.round((z - L.Z0) / L.C);
     if (i < 0 || j < 0 || i >= L.nx || j >= L.nz) return 0;
     return L.raise[j * L.nx + i];
+  }
+  // the height of a roof over this spot (the tunnel's arch, a house, a shed), or null under open sky
+  // the tunnel's roof per land cell, with small gaps in the scan's roof closed up (along the tunnel
+  // and across it), so rain does not fall through a missing patch
+  roofCells() {
+    const L = this.land; if (this._roof || !L) return this._roof;
+    const { nx, nz, covered, top } = L, R = new Float32Array(nx * nz).fill(NaN);
+    for (let k = 0; k < nx * nz; k++) if (covered[k]) R[k] = top[k];
+    const out = R.slice();
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (!isNaN(R[k])) continue;
+      for (const [a, b] of [[0, 1], [1, 0]]) {
+        let lo = NaN, hi = NaN;
+        for (let d = 1; d <= 4 && isNaN(lo); d++) { const ii = i - a * d, jj = j - b * d; if (ii >= 0 && jj >= 0) lo = R[jj * nx + ii]; }
+        for (let d = 1; d <= 4 && isNaN(hi); d++) { const ii = i + a * d, jj = j + b * d; if (ii < nx && jj < nz) hi = R[jj * nx + ii]; }
+        if (!isNaN(lo) && !isNaN(hi)) { out[k] = Math.max(lo, hi); break; }
+      }
+    }
+    return (this._roof = out);
+  }
+  roofAt(x, z) {
+    const L = this.land, R = this.roofCells();
+    if (L) { const i = Math.round((x - L.X0) / L.C), j = Math.round((z - L.Z0) / L.C); if (i >= 0 && j >= 0 && i < L.nx && j < L.nz) { const v = R[j * L.nx + i]; if (!isNaN(v)) return v; } }
+    const s = this.mcell(x, z); if (s >= 0 && this.Bm[s]) { const b = this.buildingAt(x, z); if (b) return b.top; }
+    return null;
+  }
+  // inside the tunnel: under the arch and over its floor (for keeping the camera out of the walls)
+  inTube(x, z) {
+    const L = this.land; if (!L) return false;
+    const i = Math.round((x - L.X0) / L.C), j = Math.round((z - L.Z0) / L.C);
+    return i >= 0 && j >= 0 && i < L.nx && j < L.nz && !isNaN(this.roofCells()[j * L.nx + i]);
+  }
+  // would a camera here be inside rock: a tunnel wall or roof, or the hill over it
+  camSolid(x, y, z) {
+    const L = this.land, m = this.model; if (!L || !m) return false;
+    const i = Math.round((x - L.X0) / L.C), j = Math.round((z - L.Z0) / L.C);
+    if (i < 0 || j < 0 || i >= L.nx || j >= L.nz) return false;
+    const k = j * L.nx + i, roof = this.roofCells()[k];
+    if (!isNaN(roof)) {
+      if (y > roof - 0.5) return true;
+      const F = m.F, [fi, fj] = F.cellOf(x - m.ox, z - m.oz);
+      // a wall has no floor under it (or one at the camera's height); rubble on the floor is fine
+      for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { if (fi + a < 0 || fj + b < 0 || fi + a >= F.nx || fj + b >= F.nz) return true; const g = F.gh(fi + a, fj + b); if (g > 300 || y < g + 0.4) return true; }
+      return false;
+    }
+    const g = this.landAt(x, z); return g != null && y < g + 0.3;
   }
   nearModelMesh(x, z, r) {
     const L = this.land; if (!L) return false;

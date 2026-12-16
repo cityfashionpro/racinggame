@@ -1,12 +1,12 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=17';
-import { Stage } from './stage.js?v=17';
-import { fitLayout, fitReal } from './layout.js?v=17';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=17';
-import { Trees } from './trees.js?v=17';
-import { People, makeBody } from './people.js?v=17';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=17';
+import { Sim, clockText, toBn, gen } from './sim.js?v=18';
+import { Stage } from './stage.js?v=18';
+import { fitLayout, fitReal } from './layout.js?v=18';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=18';
+import { Trees } from './trees.js?v=18';
+import { People, makeBody } from './people.js?v=18';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=18';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -524,6 +524,11 @@ function frame() {
   cam.tx += (tgt.x - cam.tx) * ease; cam.ty += (tgt.y - cam.ty) * ease; cam.tz += (tgt.z - cam.tz) * ease;
   const cp = Math.cos(cam.pitch);
   camPos.set(cam.tx - Math.sin(cam.yaw) * cam.dist * cp, cam.ty + Math.sin(cam.pitch) * cam.dist, cam.tz - Math.cos(cam.yaw) * cam.dist * cp);
+  // in the tunnel the camera stays inside it: it comes closer rather than go into a wall or the roof
+  if (world && world.inTube(cam.tx, cam.tz)) {
+    const dx = camPos.x - cam.tx, dy = camPos.y - cam.ty, dz = camPos.z - cam.tz, D = Math.hypot(dx, dy, dz);
+    for (let s = 0.3; s <= D; s += 0.3) { const f = s / D; if (world.camSolid(cam.tx + dx * f, cam.ty + dy * f, cam.tz + dz * f)) { const t = Math.max(0.6 / D, (s - 0.7) / D); camPos.set(cam.tx + dx * t, cam.ty + dy * t, cam.tz + dz * t); break; } }
+  }
   const gy = Math.max(stage.camFloor(camPos.x, camPos.z, camPos.y), stage.waterY(camPos.x, camPos.z) ?? -99) + 0.4; if (camPos.y < gy) camPos.y = gy;
   camera.position.copy(camPos); camera.lookAt(cam.tx, cam.ty, cam.tz);
   sun.target.position.set(cam.tx, 0, cam.tz);

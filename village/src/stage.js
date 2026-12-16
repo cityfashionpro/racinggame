@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { loadField } from './nav.js?v=17';
-import { HOMES, PLACES } from './data.js?v=17';
+import { loadField } from './nav.js?v=18';
+import { HOMES, PLACES } from './data.js?v=18';
 
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const LAMP = /window|lamp|lantern|light|bulb|glow|janala|batti/i;
@@ -137,6 +137,13 @@ export class Stage {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     this.rainMat = new THREE.LineBasicMaterial({ color: '#b8c8d8', transparent: true, opacity: 0 });
     this.rain = new THREE.LineSegments(g, this.rainMat); this.rain.frustumCulled = false; this.scene.add(this.rain);
+    this.rainBase = p.slice(); this.roofs = null;
+  }
+  // roof heights round the camera on a 1 m grid (tunnel arch, houses, sheds): no rain falls under them
+  roofGrid(cx, cz) {
+    const N = 64, x0 = Math.floor(cx) - N / 2, z0 = Math.floor(cz) - N / 2, h = new Float32Array(N * N).fill(-1e9);
+    if (this.world && this.world.roofAt) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const r = this.world.roofAt(x0 + i + 0.5, z0 + j + 0.5); if (r != null) h[j * N + i] = r; }
+    this.roofs = { x0, z0, N, h, cx, cz };
   }
 
   update(dt, sim, camPos, light, hemi, scene, renderer) {
@@ -171,7 +178,17 @@ export class Stage {
     for (const m of this.glow) m.emissiveIntensity = lampOn * 1.6;
     if (this.unlit.length) { const k = Math.max(0.16, (1 - nightT * 0.84) * (1 - rain * 0.3)); for (const u of this.unlit) u.m.color.copy(u.c).multiplyScalar(k); }
     this.rainMat.opacity = rain * 0.55; this.rain.visible = rain > 0.02;
-    if (this.rain.visible) { const p = this.rain.geometry.attributes.position.array; for (let i = 0; i < p.length; i += 6) { p[i + 1] -= dt * 22; p[i + 4] -= dt * 22; if (p[i + 4] < -2) { p[i + 1] += 32; p[i + 4] += 32; } } this.rain.geometry.attributes.position.needsUpdate = true; this.rain.position.set(camPos.x, camPos.y - 12, camPos.z); }
+    if (this.rain.visible) {
+      const R = this.roofs; if (!R || Math.hypot(camPos.x - R.cx, camPos.z - R.cz) > 4) this.roofGrid(camPos.x, camPos.z);
+      const { x0, z0, N, h } = this.roofs, oy = camPos.y - 12, b = this.rainBase, p = this.rain.geometry.attributes.position.array;
+      for (let i = 0; i < b.length; i += 6) {
+        b[i + 1] -= dt * 22; b[i + 4] -= dt * 22; if (b[i + 4] < -2) { b[i + 1] += 32; b[i + 4] += 32; }
+        const gi = Math.floor(camPos.x + b[i] - x0), gj = Math.floor(camPos.z + b[i + 2] - z0);
+        const roof = gi >= 0 && gj >= 0 && gi < N && gj < N ? h[gj * N + gi] : -1e9;
+        if (oy + b[i + 1] < roof) { p[i + 1] = p[i + 4] = -1e5; } else { p[i] = b[i]; p[i + 1] = b[i + 1]; p[i + 2] = b[i + 2]; p[i + 3] = b[i + 3]; p[i + 4] = b[i + 4]; p[i + 5] = b[i + 5]; }
+      }
+      this.rain.geometry.attributes.position.needsUpdate = true; this.rain.position.set(camPos.x, oy, camPos.z);
+    }
     return { nightT, lampOn };
   }
 }
