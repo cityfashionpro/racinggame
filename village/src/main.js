@@ -1,12 +1,12 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=11';
-import { Stage } from './stage.js?v=11';
-import { fitLayout, fitReal } from './layout.js?v=11';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=11';
-import { Trees } from './trees.js?v=11';
-import { People, makeBody } from './people.js?v=11';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=11';
+import { Sim, clockText, toBn, gen } from './sim.js?v=12';
+import { Stage } from './stage.js?v=12';
+import { fitLayout, fitReal } from './layout.js?v=12';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=12';
+import { Trees } from './trees.js?v=12';
+import { People, makeBody } from './people.js?v=12';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=12';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);

@@ -4,7 +4,7 @@
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=11';
+import { Field } from './nav.js?v=12';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -39,6 +39,33 @@ async function fetchT(url, opts, ms) {
 }
 
 // ---------- OpenStreetMap ----------
+// one-off helper: the parsed real map in a small form, to be saved into data/osm-lite.json
+function simplify(pts, tol) {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(); let md = 0, mi = -1;
+    const [ax, az] = pts[a], [bx, bz] = pts[b], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((pts[i][0] - ax) * dz - (pts[i][1] - az) * dx) / L; if (d > md) { md = d; mi = i; } }
+    if (md > tol) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+  }
+  return pts.filter((p, i) => keep[i]);
+}
+function exportLite(d) {
+  const F = (pts) => simplify(pts, 1.2).flatMap((p) => [Math.round(p[0]), Math.round(p[1])]);
+  const out = {
+    r: d.roads.map((r) => [r.w, r.cls, r.paved, r.bridge ? 1 : 0, r.name || '', r.kind || '', F(r.pts)]),
+    v: d.rivers.map((r) => [r.w, r.kind || '', r.name || '', F(r.pts)]),
+    w: d.water.map((w) => [w.name || '', w.rings.map(F), (w.holes || []).map(F)]),
+    b: d.buildings.map((b) => [b.h, b.big ? 1 : 0, b.kind || '', b.mosque ? 1 : 0, b.name || '', F(b.ring)]),
+    l: d.land.map((a) => [a.kind, a.rings.map(F), (a.holes || []).map(F)]),
+    p: d.pois.map((o) => [Math.round(o.x), Math.round(o.z), o.kind || '', o.name || '', o.religion || '']),
+    c: d.places.map((o) => [Math.round(o.x), Math.round(o.z), o.kind || '', o.name || '']),
+  };
+  const pre = document.createElement('pre'); pre.id = 'osmlite'; pre.style.cssText = 'white-space:pre-wrap;word-break:break-all;font-size:9px;position:fixed;inset:0;z-index:999;background:#fff;color:#000;overflow:auto;margin:0';
+  pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
+}
 async function loadOSM(status) {
   const bb = bboxDeg().map((v) => v.toFixed(5)).join(',');
   const q = `[out:json][timeout:150][maxsize:536870912];
@@ -233,6 +260,7 @@ export class RealWorld {
     status('ম্যাপ সাজাচ্ছি...');
     await new Promise((r) => setTimeout(r, 0));
     this.data = parse(osm); this.E = dem.E; this.demOk = dem.ok; this.demRange = dem.range;
+    if (new URLSearchParams(location.search).has('exportosm')) exportLite(this.data);
     if (this.data.roads.length + this.data.buildings.length < 5) throw new Error('এই জায়গার ম্যাপে প্রায় কিছুই নেই');
     this.buildMasks();
     // the map has the roads, rivers and canals here but almost no houses: add homesteads along
