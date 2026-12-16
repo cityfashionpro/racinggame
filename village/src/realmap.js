@@ -6,7 +6,7 @@
 // data (2021) processed by ESA WorldCover consortium), CC BY 4.0.
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=19';
+import { Field } from './nav.js?v=20';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -24,6 +24,15 @@ const MIRRORS = [
 ];
 export const CREDIT_HTML = 'ম্যাপ ডেটা © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL) · মাটির উচ্চতা: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>, Mapzen ও AWS Open Data (SRTM সহ) · গাছপালা আর জলাশয়: <a href="https://esa-worldcover.org/" target="_blank" rel="noopener">ESA WorldCover 2021</a> © ESA WorldCover project, Copernicus Sentinel ডেটা থেকে, CC BY 4.0';
 
+// the whole area as an island: a coastline that wanders between about 2.2 and 2.5 km from the middle
+const ISLE = [2330, [[92, 3, 1.1], [58, 5, 2.3], [34, 9, 0.4], [18, 14, 2.9]]];
+export function coastR(th) { let r = ISLE[0]; for (const [a, k, p] of ISLE[1]) r += a * Math.sin(k * th + p); return r; }
+// the airport, on the open paddy north of the village. The place was picked with tools/port_search.mjs:
+// the flattest stretch with the fewest houses, ponds, rivers and trees in the way, a short drive from the
+// tunnel's north end. u runs along the runway (east), v across it (south, toward the village); the
+// grounds run from U0 to U1 and V0 to V1, and the road from the tunnel comes in at the gate
+export const PORT = { x: 0, z: -1680, ang: 0, U0: -850, U1: 850, V0: -110, V1: 260, gate: [-90, 254] };
+const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const bboxDeg = () => [CENTER.lat - HALF / R_LAT, CENTER.lon - HALF / R_LON, CENTER.lat + HALF / R_LAT, CENTER.lon + HALF / R_LON];
 
@@ -160,7 +169,7 @@ async function loadLite() {
 const CC = 10, NCV = (2 * HALF) / CC;
 async function loadCover() {
   try {
-    const r = await fetch(new URL('../data/cover.png?v=19', import.meta.url)); if (!r.ok) return null;
+    const r = await fetch(new URL('../data/cover.png?v=20', import.meta.url)); if (!r.ok) return null;
     const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = NCV; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
     const d = g.getImageData(0, 0, NCV, NCV).data, out = new Uint8Array(NCV * NCV);
@@ -359,6 +368,7 @@ export class RealWorld {
     status('ম্যাপ সাজাচ্ছি...');
     await new Promise((r) => setTimeout(r, 0));
     this.data = lite || parse(osm); this.E = dem.E; this.demOk = dem.ok; this.demRange = dem.range;
+    this.setSea(); this.clipIsland();
     if (new URLSearchParams(location.search).has('exportosm')) exportLite(this.data);
     if (this.data.roads.length + this.data.buildings.length < 5) throw new Error('এই জায়গার ম্যাপে প্রায় কিছুই নেই');
     this.buildMasks();
@@ -367,7 +377,7 @@ export class RealWorld {
     this.realBuildings = this.data.buildings.length;
     // the village middle: the road point nearest the chosen place
     let best = null;
-    for (const rd of this.data.roads) for (let i = 0; i < rd.pts.length - 1; i++) { const p = rd.pts[i], q = rd.pts[i + 1], dd = Math.hypot(p[0], p[1]); if (Math.hypot(p[0], p[1]) < CORE * 1.5 && (!best || dd < best.d)) best = { d: dd, p, ang: Math.atan2(q[1] - p[1], q[0] - p[0]), w: rd.w }; }
+    for (const rd of this.data.roads) for (let i = 0; i < rd.pts.length - 1; i++) { const p = rd.pts[i], q = rd.pts[i + 1], dd = Math.hypot(p[0], p[1]); if (Math.hypot(p[0], p[1]) < CORE * 1.5 && (!best || dd < best.d)) best = { d: dd, p, ang: Math.atan2(q[1] - p[1], q[0] - p[0]), w: rd.w, rd }; }
     this.mid = best || { d: 0, p: [0, 0], ang: 0, w: 4 };
     this.cx = Math.round(this.mid.p[0]); this.cz = Math.round(this.mid.p[1]);
     this.buildHash();
@@ -380,7 +390,7 @@ export class RealWorld {
   makeKhals() {
     const r = rng(53), out = [], W = 2.6;
     this.data.roads.forEach((rd, ri) => {
-      if (rd.w < 2.5 || rd.bridge || rd.link) return;
+      if (rd.w < 2.5 || rd.bridge || (rd.link && !rd.port)) return;
       const side = (ri * 7 + 3) % 2 ? 1 : -1, off = rd.w / 2 + 1.4 + W / 2; rd.khalSide = side;
       let cur = [], run = 0, gapAt = 30 + r() * 15, gap = 0;
       const flush = () => { if (cur.length > 2) out.push({ pts: cur, w: W }); cur = []; };
@@ -393,7 +403,7 @@ export class RealWorld {
           if (gap > 0) { gap -= L / n; flush(); continue; }
           if (run > gapAt) { run = 0; gapAt = 30 + r() * 15; gap = 4; flush(); continue; }
           const s = this.mcell(x, z);
-          const bad = s < 0 || Math.abs(x) > HALF - 8 || Math.abs(z) > HALF - 8 || this.inModel(x, z, 30) || this.Bm[s] || this.Rm[s] || this.Wm[s];
+          const bad = s < 0 || Math.abs(x) > HALF - 8 || Math.abs(z) > HALF - 8 || this.inModel(x, z, 30) || this.off(x, z, 6) || this.Bm[s] || this.Rm[s] || this.Wm[s];
           if (bad) { if (s >= 0 && this.Wm[s] && cur.length) cur.push([x, z]); flush(); continue; }
           cur.push([x, z]);
         }
@@ -489,7 +499,7 @@ export class RealWorld {
   inCore(x, z, m) { return Math.abs(x - this.cx) < CORE - m && Math.abs(z - this.cz) < CORE - m; }
   inModel(x, z, m) { const M = this.model; return !!M && x > M.x0 - m && x < M.x1 + m && z > M.z0 - m && z < M.z1 + m; }
   freeAt(x, z, r) {
-    if (Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30 || this.inModel(x, z, r + 25)) return false;
+    if (Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30 || this.inModel(x, z, r + 25) || this.off(x, z, r + 10)) return false;
     for (let dz = -r; dz <= r; dz += 3) for (let dx = -r; dx <= r; dx += 3) { if (dx * dx + dz * dz > r * r) continue; const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Rm[s] || this.Bm[s] || this.Km[s]) return false; }
     return true;
   }
@@ -503,24 +513,29 @@ export class RealWorld {
     // the bazaar, mosque and school by the road point nearest the middle
     const best = this.mid;
     if (best) {
+      // the bazaar, mosque and school also stand on the side of the road away from its canal
+      const hs = best.rd && best.rd.khalSide ? -best.rd.khalSide : 1;
       const [px, pz] = best.p, ux = Math.cos(best.ang), uz = Math.sin(best.ang), nx = -uz, nz = ux;
       const put = (along, side, fn) => { for (let k = 0; k < 8; k++) { const off = best.w / 2 + side * (12 + k * 4), x = px + ux * along + nx * off, z = pz + uz * along + nz * off; if (this.freeAt(x, z, 8) && !crowded(x, z, 20)) { fn(x, z); mark(x, z); return; } } };
-      put(0, 1, (x, z) => { for (let i = -1; i <= 1; i++) house(x + ux * i * 9, z + uz * i * 9, 7, 5, best.ang, { kind: 'shop', h: 3 }); d.pois.push({ x, z, kind: 'marketplace', name: '', synth: true }); });
-      put(-55, -1, (x, z) => { house(x, z, 12, 10, best.ang, { mosque: true, big: true, h: 4.2, kind: 'mosque' }); d.pois.push({ x, z, kind: 'place_of_worship', religion: 'muslim', name: '', synth: true }); });
-      put(70, 1, (x, z) => { house(x, z, 22, 7, best.ang, { big: true, h: 3.8, kind: 'school' }); d.pois.push({ x, z, kind: 'school', name: '', synth: true }); });
+      put(0, hs, (x, z) => { for (let i = -1; i <= 1; i++) house(x + ux * i * 9, z + uz * i * 9, 7, 5, best.ang, { kind: 'shop', h: 3 }); d.pois.push({ x, z, kind: 'marketplace', name: '', synth: true }); });
+      put(-55, hs, (x, z) => { house(x, z, 12, 10, best.ang, { mosque: true, big: true, h: 4.2, kind: 'mosque' }); d.pois.push({ x, z, kind: 'place_of_worship', religion: 'muslim', name: '', synth: true }); });
+      put(70, hs, (x, z) => { house(x, z, 22, 7, best.ang, { big: true, h: 3.8, kind: 'school' }); d.pois.push({ x, z, kind: 'school', name: '', synth: true }); });
     }
     // homesteads only along the roads, as on the ground here: two to four houses round a yard, just
-    // off the road, most of them inside the tree belts that line the roads, some with a pond behind
-    const roads = d.roads.filter((rd) => rd.w >= 2.5 && !rd.bridge);
+    // off the road, most of them inside the tree belts that line the roads, some with a pond behind.
+    // The homes face the road from the side away from its canal: home, road, then the canal
+    const roads = d.roads.filter((rd) => rd.w >= 2.5 && !rd.bridge && !rd.port);
     for (const rd of roads) {
       for (const side of [-1, 1]) {
+        if (rd.khalSide === side) continue;
         let s0 = r() * 40;
         for (let i = 0; i < rd.pts.length - 1; i++) {
           const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
           const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side, ang = Math.atan2(uz, ux);
-          for (let s = s0; s < L; ) {
-            const mid = Math.hypot(ax + ux * s - this.cx, az + uz * s - this.cz), step = mid < 500 ? 30 + r() * 26 : 46 + r() * 60;
-            const off = rd.w / 2 + (rd.khalSide === side ? 18.5 : 13.5) + r() * 6, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+          let s = s0;
+          for (; s < L; ) {
+            const mid = Math.hypot(ax + ux * s - this.cx, az + uz * s - this.cz), step = mid < 500 ? 20 + r() * 16 : 28 + r() * 34;
+            const off = rd.w / 2 + 13.5 + r() * 6, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
             const grove = this.cover ? this.treesNear(cx, cz, 20) : 1;
             if (r() < (mid < 900 ? 0.9 : 0.7) * (0.3 + 0.7 * Math.min(1, grove * 2.2))) {
               if (this.freeAt(cx, cz, 13) && !crowded(cx, cz, 34)) {
@@ -534,8 +549,9 @@ export class RealWorld {
                 if (r() < 0.3) { const px = cx + nx * 26, pz = cz + nz * 26; if (this.freeAt(px, pz, 11)) { d.water.push({ rings: [rect(px, pz, 18 + r() * 8, 13 + r() * 6, ang + (r() - 0.5) * 0.3)], holes: [], area: 280, name: '', synth: true }); mark(px, pz); } }
               }
             }
-            s += step; s0 = s - L;
+            s += step;
           }
+          s0 = s - L;
         }
       }
     }
@@ -544,10 +560,86 @@ export class RealWorld {
   }
 
   // ---------- heights ----------
-  elev(x, z) {
+  // sea level: a little under the low land near the coast, so the beach meets the water
+  setSea() {
+    const hs = []; for (let a = 0; a < 360; a += 3) { const th = (a * Math.PI) / 180, R = coastR(th) - 160; hs.push(this.rawElev(Math.cos(th) * R, Math.sin(th) * R)); }
+    hs.sort((a, b) => a - b); this.sea = hs[Math.floor(hs.length * 0.25)] - 1.1;
+  }
+  // ---------- the airport ----------
+  portLocal(x, z) { const P = this.port, c = Math.cos(P.ang), s = Math.sin(P.ang), dx = x - P.x, dz = z - P.z; return [dx * c + dz * s, -dx * s + dz * c]; }
+  portWorld(u, v) { const P = this.port, c = Math.cos(P.ang), s = Math.sin(P.ang); return [P.x + u * c - v * s, P.z + u * s + v * c]; }
+  inPort(x, z, m = 0) { const P = this.port, [u, v] = this.portLocal(x, z); return u > P.U0 - m && u < P.U1 + m && v > P.V0 - m && v < P.V1 + m; }
+  // 1 on the airport's level ground, easing to 0 about 70 m outside its fence
+  portLevel(x, z) {
+    const P = this.port, [u, v] = this.portLocal(x, z);
+    const du = Math.max(P.U0 - u, 0, u - P.U1), dv = Math.max(P.V0 - v, 0, v - P.V1);
+    return 1 - sstep(Math.hypot(du, dv) / 70);
+  }
+  // levels the airport's ground and clears it: the roads, ponds, trees and houses in its way go
+  prepAirport() {
+    const P = { ...PORT }; this.port = null;
+    let s = 0, n = 0; const c = Math.cos(P.ang), sn = Math.sin(P.ang);
+    for (let u = P.U0; u <= P.U1; u += 25) for (let v = P.V0; v <= P.V1; v += 25) { s += this.rawElev(P.x + u * c - v * sn, P.z + u * sn + v * c); n++; }
+    P.y = s / n + 0.35; this.port = P;
+    const d = this.data;
+    d.roads = this.cutRoads(d.roads, (x, z) => !this.inPort(x, z, 22));
+    d.water = d.water.filter((w) => !w.rings.some((r) => r.some((p) => this.inPort(p[0], p[1], 30))));
+    d.rivers = d.rivers.filter((r) => !r.pts.some((p) => this.inPort(p[0], p[1], 10)));
+    d.buildings = d.buildings.filter((b) => !this.inPort(b.c[0], b.c[1], 30));
+    d.pois = d.pois.filter((p) => !this.inPort(p.x, p.z, 30));
+    if (this.cover) for (let j = 0; j < NCV; j++) for (let i = 0; i < NCV; i++) { if (this.inPort(-HALF + (i + 0.5) * CC, -HALF + (j + 0.5) * CC, 25)) this.cover[j * NCV + i] = 0; }
+    // the buildings people cannot walk through: their tops, in airport coordinates
+    this.portSolids = [[-160, -20, 190, 220, 14.2], [114, 126, 209, 221, 30.6], [-405, -355, 125, 175, 12.5]];
+    this.buildMasks();
+  }
+  portSolid(x, z) {
+    const [u, v] = this.portLocal(x, z);
+    for (const [u0, u1, v0, v1, top] of this.portSolids) if (u > u0 && u < u1 && v > v0 && v < v1) return this.port.y + top;
+    return null;
+  }
+
+  // metres inland from the coast (negative out at sea)
+  coast(x, z) { return coastR(Math.atan2(z, x)) - Math.hypot(x, z); }
+  // land the game keeps clear: the sea and the beach, and the airport's grounds
+  off(x, z, m = 0) { return this.coast(x, z) < 30 + m || (this.port && this.inPort(x, z, m)); }
+  // the island: drop the roads, houses and trees that would be in the sea or on the beach, and cut the
+  // roads a little short of the sand
+  clipIsland() {
+    const d = this.data, keep = (x, z) => this.coast(x, z) > 45;
+    d.roads = this.cutRoads(d.roads, keep);
+    d.buildings = d.buildings.filter((b) => this.coast(b.c[0], b.c[1]) > 50);
+    d.pois = d.pois.filter((p) => this.coast(p.x, p.z) > 60);
+    if (this.cover) for (let j = 0; j < NCV; j++) for (let i = 0; i < NCV; i++) { const k = j * NCV + i; if (this.cover[k] !== 2 && this.coast(-HALF + (i + 0.5) * CC, -HALF + (j + 0.5) * CC) < 28) this.cover[k] = 0; }
+  }
+  // split roads where they leave the land that keep() allows, with the long stretches sampled finely
+  cutRoads(roads, keep) {
+    const out = [];
+    for (const rd of roads) {
+      let cur = [];
+      const flush = () => { if (cur.length > 1) out.push({ ...rd, pts: cur }); cur = []; };
+      for (let i = 0; i < rd.pts.length; i++) {
+        const p = rd.pts[i], q = rd.pts[i + 1];
+        const seg = [p]; if (q) { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.floor(L / 12); for (let k = 1; k < n; k++) seg.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]); }
+        for (const pt of seg) { if (keep(pt[0], pt[1])) cur.push(pt); else flush(); }
+      }
+      flush();
+    }
+    return out.filter((rd) => { let L = 0; for (let i = 0; i < rd.pts.length - 1; i++) L += Math.hypot(rd.pts[i + 1][0] - rd.pts[i][0], rd.pts[i + 1][1] - rd.pts[i][1]); return L > 15; });
+  }
+  rawElev(x, z) {
     const fx = Math.min(NE - 1.001, Math.max(0, (x + HALF) / ES)), fz = Math.min(NE - 1.001, Math.max(0, (z + HALF) / ES));
     const i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j, E = this.E;
     return (E[j * NE + i] * (1 - a) + E[j * NE + i + 1] * a) * (1 - b) + (E[(j + 1) * NE + i] * (1 - a) + E[(j + 1) * NE + i + 1] * a) * b;
+  }
+  // land height: the real ground, eased down to a sandy beach at the coast and under the sea past it,
+  // and levelled where the airport is
+  elev(x, z) {
+    let h = this.rawElev(x, z);
+    if (this.port) { const t = this.portLevel(x, z); if (t > 0) h += (this.port.y - h) * t; }
+    if (this.sea == null) return h;
+    const c = this.coast(x, z); if (c >= 110) return h;
+    const beach = this.sea + 0.45;
+    return c > 0 ? beach + (Math.max(h, beach) - beach) * sstep(c / 110) : beach - Math.min(8, -c * 0.1);
   }
   mcell(x, z) { const i = Math.floor((x + HALF) / RES), j = Math.floor((z + HALF) / RES); return i < 0 || j < 0 || i >= NR || j >= NR ? -1 : j * NR + i; }
   depthCells(x, z) {
@@ -581,6 +673,7 @@ export class RealWorld {
     // over the tunnel: the hill top when the visitor is up there, the tunnel floor inside it
     if (mh != null) return gl != null && gl > mh + 3 && y != null && y > gl - 2.5 ? gl : mh;
     const t = gl ?? this.terrain(x, z), s = this.mcell(x, z);
+    if (this.port && this.inPort(x, z)) { const top = this.portSolid(x, z); if (top != null) return top; }
     if (s >= 0 && this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x - 2, z)]) { const b = this.buildingAt(x, z); if (b) return b.top; }
     if (s >= 0 && this.Wm[s]) { const by = this.bridgeAt(x, z); if (by != null) return by; }
     return t;
@@ -589,6 +682,7 @@ export class RealWorld {
     if (this.core && this.inCore(x, z, 1)) return this.core.water(x, z);
     if (this.modelH(x, z) != null) return this.model.F.water(x - this.model.ox, z - this.model.oz);
     if (this.bridgeAt(x, z) != null) return null;
+    if (this.sea != null && this.coast(x, z) < 0) return this.sea;
     return this.surface(x, z);
   }
   camFloor(x, z, y) { return this.h(x, z, y); }
@@ -789,11 +883,16 @@ export class RealWorld {
     if (j0 < nz) ends.push([rowMid(j0), rowMid(Math.min(nz - 1, j0 + back)) || rowMid(j0)]);
     if (j1 >= 0) ends.push([rowMid(j1), rowMid(Math.max(0, j1 - back)) || rowMid(j1)]);
     let added = 0;
+    // the end nearest the airport gets a paved road to the airport's gate; the other joins the village roads
+    const gate = this.port ? this.portWorld(...this.port.gate) : null;
+    const portEnd = gate && ends.length ? ends.reduce((b, e) => (Math.hypot(e[0][0] - gate[0], e[0][1] - gate[1]) < Math.hypot(b[0][0] - gate[0], b[0][1] - gate[1]) ? e : b)) : null;
     for (const [e, in2] of ends) {
       let dx = e[0] - in2[0], dz = e[1] - in2[1]; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
       const p1 = [e[0] + dx * 30, e[1] + dz * 30];
       let best = null;
-      for (const rd of this.data.roads) {
+      const toPort = portEnd && portEnd[0] === e;
+      if (toPort) best = { d: Math.hypot(gate[0] - p1[0], gate[1] - p1[1]), q: gate };
+      else for (const rd of this.data.roads) {
         if (rd.w < 2.5 || rd.bridge || rd.link) continue;
         for (let i = 0; i < rd.pts.length - 1; i++) {
           const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], sx = bx - ax, sz = bz - az, l2 = sx * sx + sz * sz || 1;
@@ -802,13 +901,14 @@ export class RealWorld {
           const d = Math.hypot(qx - p1[0], qz - p1[1]); if (!best || d < best.d) best = { d, q: [qx, qz] };
         }
       }
-      if (!best || best.d > 900) continue;
+      if (!best || (best.d > 900 && !toPort)) continue;
       const pts = [[e[0] + dx * 2, e[1] + dz * 2], p1];
       const n = Math.max(1, Math.ceil(best.d / 25));
       for (let s = 1; s <= n; s++) { const t = s / n, bend = Math.sin(t * Math.PI) * Math.min(25, best.d * 0.08); const x = p1[0] + (best.q[0] - p1[0]) * t, z = p1[1] + (best.q[1] - p1[1]) * t; const nlx = -(best.q[1] - p1[1]) / best.d, nlz = (best.q[0] - p1[0]) / best.d; pts.push(s === n ? best.q : [x + nlx * bend, z + nlz * bend]); }
       let wet = 0; for (const p of pts) { const s = this.mcell(p[0], p[1]); if (s >= 0 && this.Wm[s]) wet++; }
-      if (wet > 1) continue;
-      this.data.roads.push({ pts, w: 4, cls: 0, paved: 0, bridge: false, name: '', kind: 'track', link: true });
+      if (wet > 1 && !toPort) continue;
+      if (toPort) { this.portRoad = { pts, wet }; this.data.roads.push({ pts, w: 7, cls: 2, paved: 1, bridge: false, name: 'বিমানবন্দর সড়ক', kind: 'primary', link: true, port: true }); }
+      else this.data.roads.push({ pts, w: 4, cls: 0, paved: 0, bridge: false, name: '', kind: 'track', link: true });
       added++;
     }
     this.linkRoads = added;
@@ -893,6 +993,7 @@ export class RealWorld {
     for (let oz = -HALF + 60 - F.minZ; oz + F.minZ + D < HALF - 60; oz += 80) for (let ox = -HALF + 60 - F.minX; ox + F.minX + W < HALF - 60; ox += 80) {
       const x0 = ox + F.minX, z0 = oz + F.minZ, x1 = x0 + W, z1 = z0 + D;
       if (x1 > this.cx - CORE - 150 && x0 < this.cx + CORE + 150 && z1 > this.cz - CORE - 150 && z0 < this.cz + CORE + 150) continue;
+      if (Math.min(this.coast(x0, z0), this.coast(x1, z0), this.coast(x0, z1), this.coast(x1, z1)) < 200) continue;
       let bad = 0;
       for (let z = z0; z < z1; z += 12) for (let x = x0; x < x1; x += 12) { const s = this.mcell(x, z); if (s < 0) continue; bad += this.Bm[s] * 6 + this.Wm[s] * 4 + this.Rm[s] * 1; }
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sc = bad + Math.hypot(cx, cz) * 0.02;
@@ -912,6 +1013,7 @@ export class RealWorld {
     const t0 = performance.now();
     // land round the user's models first (a hill over the tunnel, banks under the raised road),
     // then dirt roads from both ends of their road to the nearest real road
+    this.prepAirport();
     this.buildModelLand();
     const linked = this.linkModelRoads();
     // the canals beside the roads go in once the models are placed, so none runs through them
@@ -924,6 +1026,7 @@ export class RealWorld {
     this.buildModelLandMesh();
     this.buildSeams(this.seams);
     this.buildWater();
+    this.buildSea();
     this.buildRoads();
     this.buildKhals();
     this.buildBuildings();
@@ -971,6 +1074,13 @@ export class RealWorld {
         const x = (i + r()) * CC * k, y = (j + r()) * CC * k; g.fillStyle = `hsla(${92 + r() * 22},${30 + r() * 16}%,${18 + r() * 14}%,0.55)`; g.beginPath(); g.arc(x, y, (2.5 + r() * 4) * k, 0, 7); g.fill();
       }
     }
+    // the coast: sand along the shore, wet sand at the water's edge, and the sea floor past it
+    const ring = (c) => { const pts = []; for (let a = 0; a < 1440; a++) { const th = (a / 1440) * Math.PI * 2, R = coastR(th) - c; pts.push([Math.cos(th) * R, Math.sin(th) * R]); } return pts; };
+    const sq = [[-HALF - 5, -HALF - 5], [HALF + 5, -HALF - 5], [HALF + 5, HALF + 5], [-HALF - 5, HALF + 5]];
+    poly([sq], [ring(70)], 'rgba(196,184,130,0.35)');
+    poly([sq], [ring(42)], '#d9c99a');
+    poly([sq], [ring(6)], '#c2ad7c');
+    poly([sq], [ring(-8)], '#4a8aa6');
     // homestead groves: dark tree crowns around houses
     for (const b of this.data.buildings) { if (r() < 0.6) { const [x, y] = P(b.c); g.fillStyle = 'rgba(58,92,40,0.45)'; g.beginPath(); g.arc(x + (r() - 0.5) * 14 * k, y + (r() - 0.5) * 14 * k, (8 + r() * 10) * k, 0, 7); g.fill(); } }
     for (const w of this.data.water) poly(w.rings, w.holes, '#6d8f6a');
@@ -1004,7 +1114,20 @@ export class RealWorld {
         const [x, y] = P([L.X0 + i * L.C, L.Z0 + j * L.C]), a = (1 - dd / 9) * 0.75;
         g.fillStyle = `hsla(${52 + r() * 22},${22 + r() * 12}%,${34 + r() * 10}%,${a})`; g.fillRect(x - px / 2, y - px / 2, px, px);
       }
-      for (const rd of this.data.roads) if (rd.link) { line(rd.pts, rd.w + 1.2, '#a08667'); line(rd.pts, rd.w, '#bda27c'); }
+      for (const rd of this.data.roads) if (rd.link) { line(rd.pts, rd.w + 1.2, rd.port ? '#5b5a55' : '#a08667'); line(rd.pts, rd.w, rd.port ? '#77756f' : '#bda27c'); }
+    }
+    // the airport's grounds: mown grass in stripes, with the runway, taxiway and apron for the map
+    if (this.port) {
+      const Pp = this.port, W = (u, v) => this.portWorld(u, v), box = (u0, u1, v0, v1) => [W(u0, v0), W(u1, v0), W(u1, v1), W(u0, v1)];
+      poly([box(Pp.U0, Pp.U1, Pp.V0, Pp.V1)], null, '#9fbd68');
+      for (let u = Pp.U0; u < Pp.U1; u += 40) poly([box(u, u + 20, Pp.V0, Pp.V1)], null, 'rgba(176,204,118,0.5)');
+      poly([box(-760, 760, -26, 26)], null, '#b8b49c');
+      poly([box(-750, 750, -20, 20)], null, '#4a4b4c');
+      poly([box(-700, 700, 76, 94)], null, '#5e5f5d');
+      for (const u of [-700, 0, 700]) poly([box(u - 9, u + 9, 18, 90)], null, '#5e5f5d');
+      poly([box(-260, 140, 100, 180)], null, '#a3a29c');
+      poly([box(-170, -10, 226, 260)], null, '#5a5a58');
+      for (const [u0, u1, v0, v1] of this.portSolids) poly([box(u0, u1, v0, v1)], null, '#d8d6d0');
     }
     this.canvas = c;
     this.tex = new THREE.CanvasTexture(c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = this.q.low ? 2 : 8;
@@ -1076,6 +1199,36 @@ export class RealWorld {
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mat); m.name = 'water'; m.receiveShadow = true; this.scene.add(m);
     }
+  }
+
+  // the sea all round the island, out past the haze: pale and shallow by the beach, deep blue further
+  // out, with a line of surf where the waves reach the sand
+  buildSea() {
+    if (this.sea == null) return;
+    const NT = this.q.low ? 360 : 720, RS = [-4, 6, 18, 40, 90, 200, 450, 1000, 2500, 7000], n = RS.length;
+    const shallow = new THREE.Color('#68b3ad'), mid = new THREE.Color('#3f8aa0'), deep = new THREE.Color('#2b6585');
+    const pos = new Float32Array(NT * n * 3), col = new Float32Array(NT * n * 3), idx = [], cc = new THREE.Color();
+    for (let a = 0; a < NT; a++) {
+      const th = (a / NT) * Math.PI * 2, R = coastR(th), cx = Math.cos(th), sz = Math.sin(th);
+      for (let k = 0; k < n; k++) {
+        const r = R + RS[k], q = a * n + k; pos.set([cx * r, this.sea, sz * r], q * 3);
+        const t = Math.max(0, RS[k]); if (t < 60) cc.copy(shallow).lerp(mid, t / 60); else cc.copy(mid).lerp(deep, Math.min(1, (t - 60) / 500));
+        col.set([cc.r, cc.g, cc.b], q * 3);
+      }
+    }
+    for (let a = 0; a < NT; a++) { const b = (a + 1) % NT; for (let k = 0; k < n - 1; k++) { const p0 = a * n + k, p1 = b * n + k; idx.push(p0, p0 + 1, p1, p1, p0 + 1, p1 + 1); } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.08 })); m.name = 'sea'; m.receiveShadow = true; this.scene.add(m);
+    // surf: a soft white band along the waterline
+    const fp = [], fc = [];
+    for (let a = 0; a <= NT; a++) {
+      const th = (a / NT) * Math.PI * 2, R = coastR(th), cx = Math.cos(th), sz = Math.sin(th);
+      for (const [dr, al] of [[-5.5, 0], [-2.5, 1], [3, 0]]) { fp.push(cx * (R + dr), this.sea + 0.03, sz * (R + dr)); fc.push(1, 1, 1, al * 0.75); }
+    }
+    const fi = []; for (let a = 0; a < NT; a++) for (let k = 0; k < 2; k++) { const p0 = a * 3 + k, p1 = (a + 1) * 3 + k; fi.push(p0, p0 + 1, p1, p1, p0 + 1, p1 + 1); }
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 4)); fg.setIndex(fi); fg.computeVertexNormals();
+    const fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); fm.name = 'surf'; this.scene.add(fm);
+    this.seaMesh = m;
   }
 
   // roads as flat strips laid on the land, so they stay sharp up close
@@ -1181,7 +1334,7 @@ export class RealWorld {
     const key = (x, z) => Math.floor(x / cellSz) * 100003 + Math.floor(z / cellSz);
     const near = (x, z, d) => { const gi = Math.floor(x / cellSz), gj = Math.floor(z / cellSz); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of grid.get((gi + a) * 100003 + gj + b) || []) if (Math.hypot(t.x - x, t.z - z) < Math.max(d, t.sp)) return true; return false; };
     const free = (x, z) => {
-      if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10 || Math.hypot(x, z) > maxR) return false;
+      if (Math.abs(x) > HALF - 10 || Math.abs(z) > HALF - 10 || Math.hypot(x, z) > maxR || this.off(x, z, 4)) return false;
       for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Bm[s] || this.Rm[s] || this.Km[s]) return false; }
       if (this.model && x > this.model.x0 - 6 && x < this.model.x1 + 6 && z > this.model.z0 - 6 && z < this.model.z1 + 6 && !(this.landRaise(x, z) > 1.2 && !this.nearModelMesh(x, z, 7))) return false;
       return !avoid.some(([ax, az, ar]) => Math.hypot(ax - x, az - z) < ar);
@@ -1210,7 +1363,9 @@ export class RealWorld {
         for (let i = 0; i < rd.pts.length - 1; i++) {
           const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue;
           const dx = (bx - ax) / L, dz = (bz - az) / L;
-          for (let s = carry; s < L; ) { const step = sp[0] + r() * (sp[1] - sp[0]); const off = rd.w / 2 + (rd.khalSide === side ? 6.8 + r() * 2 : 2.2 + r() * 2.5); add(ax + dx * s - dz * off * side, az + dz * s + dx * off * side, step); s += step; carry = s - L; }
+          let s = carry;
+          for (; s < L; ) { const step = sp[0] + r() * (sp[1] - sp[0]); const off = rd.w / 2 + (rd.khalSide === side ? 6.8 + r() * 2 : 2.2 + r() * 2.5); add(ax + dx * s - dz * off * side, az + dz * s + dx * off * side, step); s += step; }
+          carry = s - L;
         }
       }
     }

@@ -1,12 +1,13 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=19';
-import { Stage } from './stage.js?v=19';
-import { fitLayout, fitReal } from './layout.js?v=19';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=19';
-import { Trees } from './trees.js?v=19';
-import { People, makeBody } from './people.js?v=19';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=19';
+import { Sim, clockText, toBn, gen } from './sim.js?v=20';
+import { Stage } from './stage.js?v=20';
+import { fitLayout, fitReal } from './layout.js?v=20';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=20';
+import { Trees } from './trees.js?v=20';
+import { buildAirport } from './airport.js?v=20';
+import { People, makeBody } from './people.js?v=20';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=20';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -62,6 +63,7 @@ if (world) {
   if (stage.model && stage.field) world.placeModel(stage.model, stage.field);
   world.seams = stage.meta && stage.meta.seams;
   world.build();
+  try { world.airport = buildAirport(world, scene); } catch (e) { console.error(e); }
   for (const m of world.seamMats || []) stage.unlit.push({ m, c: m.color.clone() });
   stage.modelField = stage.field; stage.field = world.core; stage.world = world;
 }
@@ -135,7 +137,7 @@ if (world) {
   $('#start .sub').textContent = `আসল ম্যাপের ওপর বানানো গ্রাম: ${area}, চারপাশে প্রায় ৫ কিমি। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।`;
   $('#map h3').textContent = `${area}: আসল ম্যাপ`;
   window.__realSummary = S;
-  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, fromFile: world.fromFile, demOk: world.demOk, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), synthHouses: world.synthHouses || 0, realBuildings: world.realBuildings, trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, mid: [world.cx, world.cz], modelBox: world.model && [world.model.x0, world.model.z0, world.model.x1, world.model.z1].map(Math.round), housesInModel: world.data.buildings.filter((b) => world.inModel(b.c[0], b.c[1], 0)).length, homesFar: HOMES.map((h) => Math.round(Math.hypot(h.x - world.cx, h.z - world.cz))), placesAt: Object.fromEntries(Object.keys(PLACES).map((k) => [k, [Math.round(PLACES[k].x), Math.round(PLACES[k].z)]])), coreMain: Math.round(world.core.mainArea), land: world.landStats, linkRoads: world.linkRoads }, null, 1); document.body.appendChild(d);
+  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, fromFile: world.fromFile, demOk: world.demOk, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), synthHouses: world.synthHouses || 0, realBuildings: world.realBuildings, trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, mid: [world.cx, world.cz], modelBox: world.model && [world.model.x0, world.model.z0, world.model.x1, world.model.z1].map(Math.round), housesInModel: world.data.buildings.filter((b) => world.inModel(b.c[0], b.c[1], 0)).length, homesFar: HOMES.map((h) => Math.round(Math.hypot(h.x - world.cx, h.z - world.cz))), placesAt: Object.fromEntries(Object.keys(PLACES).map((k) => [k, [Math.round(PLACES[k].x), Math.round(PLACES[k].z)]])), coreMain: Math.round(world.core.mainArea), land: world.landStats, linkRoads: world.linkRoads, sea: world.sea != null && +world.sea.toFixed(2), port: world.port && [world.port.x, world.port.z, +world.port.y.toFixed(2)], portRoad: world.portRoad && [Math.round(world.portRoad.pts.length), world.portRoad.wet], airport: !!world.airport }, null, 1); document.body.appendChild(d);
     if (params.has('land') && world.land) { const L = world.land, cv = document.createElement('canvas'); cv.width = L.nx; cv.height = L.nz; cv.id = 'landdbg'; cv.style.cssText = 'position:fixed;right:0;top:0;height:96vh;z-index:99;image-rendering:pixelated;background:#000'; const g2 = cv.getContext('2d'), im = g2.createImageData(L.nx, L.nz);
       for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) { const k = j * L.nx + i, gx = (L.G[Math.min(k + 1, L.G.length - 1)] - L.G[Math.max(k - 1, 0)]), gz = (L.G[Math.min(k + L.nx, L.G.length - 1)] - L.G[Math.max(k - L.nx, 0)]), sh = Math.max(0, Math.min(1, 0.6 - (gx * 0.6 + gz * 0.4) / (2 * L.C))), hgt = Math.max(0, Math.min(1, L.raise[k] / 16)); const o = k * 4; im.data[o] = L.covered[k] ? 255 : sh * 200 * (1 - hgt) + hgt * 120; im.data[o + 1] = L.known[k] ? 60 : sh * 200; im.data[o + 2] = L.known[k] ? 220 : sh * 120; im.data[o + 3] = 255; }
       g2.putImageData(im, 0, 0); document.body.appendChild(cv); } }
@@ -278,6 +280,8 @@ function stepPlayer(dt) {
   else P.swim = deep && P.y < swimY + 0.3;
   P.y += P.vy * dt;
   let [nx, nz] = collide(P.x + P.vx * dt, P.z + P.vz * dt, P.y);
+  // the island: a swimmer can go a little way out to sea, not off over the horizon
+  if (world && world.coast(nx, nz) < -140) { nx = P.x; nz = P.z; P.vx *= -0.3; P.vz *= -0.3; }
   // steep step check: cannot walk up more than a knee at once (river banks are climbable but slow)
   const nf = groundY(nx, nz, P.y + 0.6);
   if (P.ground && nf - P.y > 0.55) { nx = P.x; nz = P.z; P.vx *= 0.3; P.vz *= 0.3; }
@@ -515,6 +519,7 @@ function frame() {
   const n = Math.max(1, Math.ceil(dm / 0.5));
   for (let i = 0; i < n; i++) sim.update(dm / n, mv / n);
   stepPlayer(dt);
+  if (world && world.airport) world.airport.tick(dt);
   // camera target
   if (following && selected) {
     const p = people.byId[selected];
