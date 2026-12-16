@@ -22,3 +22,6 @@ node treepack.mjs maple/scene.gltf ../models/maple.glb --lod0 0.45 --lod1 0.06
 ```
 
 `treepack.mjs` গাছকে দুই মাপে রাখে (কাছে পুরো, দূরে হালকা), পাতায় স্বচ্ছতা দেয়, মাপ মিটারে আনে।
+
+## joepack.mjs
+The visitor model (joe.glb): `node joepack.mjs scene.gltf ../models/joe.glb`. The original has no skeleton or animation, so this script lowers the triangle count (53k to 12k), shrinks the textures, and adds a simple 22-bone skeleton with weights from each point's distance to the nearest bone. `src/human.js` turns those bones to walk, run, jump and swim.

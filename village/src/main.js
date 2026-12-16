@@ -1,13 +1,14 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=20';
-import { Stage } from './stage.js?v=20';
-import { fitLayout, fitReal } from './layout.js?v=20';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=20';
-import { Trees } from './trees.js?v=20';
-import { buildAirport } from './airport.js?v=20';
-import { People, makeBody } from './people.js?v=20';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=20';
+import { Sim, clockText, toBn, gen } from './sim.js?v=21';
+import { Stage } from './stage.js?v=21';
+import { fitLayout, fitReal } from './layout.js?v=21';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=21';
+import { Trees } from './trees.js?v=21';
+import { buildAirport } from './airport.js?v=21';
+import { People, makeBody } from './people.js?v=21';
+import { loadHuman, poseHuman } from './human.js?v=21';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=21';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -124,7 +125,7 @@ if (stage.field && stage.meta && stage.meta.props) {
 }
 stage.addLabels && stage.addLabels(fit);
 // the 3D models' licences ask for credit: show it on the start card and the map
-const allCredits = [...((stage.meta && stage.meta.credits) || []), ...(((stage.meta && stage.meta.props) || []).map((p) => p.credit).filter(Boolean))];
+const allCredits = [...((stage.meta && stage.meta.credits) || []), ...(((stage.meta && stage.meta.props) || []).map((p) => p.credit).filter(Boolean)), ...(stage.meta && stage.meta.player && stage.meta.player.credit ? [stage.meta.player.credit] : [])];
 if (allCredits.length) {
   const link = (t) => esc(t).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const html = '3D মডেল: ' + allCredits.map((c) => `"${link(c.title || '')}"${c.author ? ' by ' + link(c.author) : ''}${c.source ? ' (' + link(c.source) + ')' : ''}${c.license ? ', ' + link(c.license) : ''}`).join('; ');
@@ -160,6 +161,12 @@ const playerBody = makeBody({ i: 3, age: 26, g: 'm', look: { shirt: '#f39c12', p
 scene.add(playerBody.root);
 const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.16), new THREE.MeshStandardMaterial({ color: '#7b3f1d', roughness: 0.9 }));
 bag.position.set(0, 0.25, -0.2); bag.castShadow = true; playerBody.chest.add(bag);
+// the user's realistic person model replaces the simple body once it has loaded
+let human = null;
+if (stage.meta && stage.meta.player) loadHuman(base + stage.meta.player.model).then((hm) => {
+  human = hm; playerBody.root.add(hm.root); playerBody.body.visible = false;
+  bag.removeFromParent(); bag.position.set(0, -0.05, -0.17); hm.bones.chest.add(bag);
+}).catch((e) => console.error('player model', e));
 const P = { x: -20, z: -10, y: 0, vx: 0, vz: 0, vy: 0, h: Math.PI * 0.75, ground: true, swim: false, ph: 0, run: false, r: 0.32 };
 P.x = 6; P.z = -4;
 if (world) { [P.x, P.z] = world.spawn; } else if (stage.meta && stage.meta.spawn) { [P.x, P.z] = stage.meta.spawn; }
@@ -311,6 +318,7 @@ function animatePlayer(dt, sp) {
   b.body.position.y = sp > 0.3 ? Math.abs(Math.cos(P.ph)) * 0.05 : 0;
   if (!P.ground && !P.swim) { lL.rotation.x = -0.6; lR.rotation.x = 0.3; aL.rotation.set(-2.2, 0, -0.3); aR.rotation.set(-2.2, 0, 0.3); }
   if (P.swim) { const w = Math.sin(P.ph * 1.3); aL.rotation.set(-2.6 + w, 0, -0.3); aR.rotation.set(-2.6 - w, 0, 0.3); b.hips.rotation.x = 0.9; lL.rotation.x = w * 0.4; lR.rotation.x = -w * 0.4; }
+  if (human) poseHuman(human, { ph: P.ph, sp, air: !P.ground && !P.swim, swim: P.swim, dt });
 }
 
 // ---------- selection, follow ----------

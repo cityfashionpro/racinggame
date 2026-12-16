@@ -1,0 +1,51 @@
+// দর্শনার্থীর আসল মানুষের মডেল (joe.glb): লোড করা আর হাড় ঘুরিয়ে হাঁটা, দৌড়, লাফ আর সাঁতার দেখানো।
+// মূল মডেলে কোনো অ্যানিমেশন ছিল না; tools/joepack.mjs একটা সাদা-সিধে কঙ্কাল বসিয়েছে, এখানে সেটা নড়ানো হয়।
+import * as THREE from 'three';
+import { GLTFLoader } from '../../vendor/GLTFLoader.js';
+import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
+
+export async function loadHuman(url) {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+  const root = gltf.scene, bones = {};
+  root.traverse((o) => {
+    if (o.isBone) bones[o.name] = o;
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
+      const m = o.material; if (m) { m.envMapIntensity = 0.6; if (m.map) m.map.anisotropy = 4; }
+    }
+  });
+  if (!bones.hips || !bones.armL) throw new Error('no skeleton in ' + url);
+  return { root, bones, lean: 0 };
+}
+
+// the model stands with its arms angled out (an "A" pose); this brings them down to the sides
+const DOWN = 0.6;
+export function poseHuman(h, { ph, sp, air, swim, dt }) {
+  const B = h.bones, s = Math.sin(ph), c = Math.cos(ph);
+  const run = sp > 5, a = Math.min(1, sp / 3.6) * (run ? 0.95 : 0.55);
+  const set = (b, x, y, z) => b.rotation.set(x, y, z);
+  set(B.hips, run ? 0.12 : 0, 0, 0); B.hips.position.y = B.hips.userData.y0 ?? (B.hips.userData.y0 = B.hips.position.y);
+  set(B.spine, 0, -s * a * 0.12, 0); set(B.chest, 0, -s * a * 0.12, 0); set(B.neck, 0, 0, 0); set(B.head, 0, s * a * 0.1, 0);
+  // legs swing, knees bend as the foot comes through, feet stay flat-ish
+  set(B.legL, s * a, 0, 0); set(B.legR, -s * a, 0, 0);
+  set(B.shinL, Math.max(0, -c) * a * 1.5 + a * 0.15, 0, 0); set(B.shinR, Math.max(0, c) * a * 1.5 + a * 0.15, 0, 0);
+  set(B.footL, -Math.max(0, -c) * a * 0.5, 0, 0); set(B.footR, -Math.max(0, c) * a * 0.5, 0, 0);
+  // arms opposite to the legs, elbows a little bent (more when running)
+  set(B.armL, -s * a * 0.8, 0, DOWN); set(B.armR, s * a * 0.8, 0, -DOWN);
+  set(B.foreL, -0.15 - a * (run ? 0.9 : 0.35), 0, 0); set(B.foreR, -0.15 - a * (run ? 0.9 : 0.35), 0, 0);
+  set(B.handL, 0, 0, 0); set(B.handR, 0, 0, 0);
+  // a small bob while moving
+  B.hips.position.y = B.hips.userData.y0 + (sp > 0.3 ? Math.abs(c) * 0.04 - 0.02 : 0);
+  if (air) {
+    set(B.legL, -0.7, 0, 0); set(B.legR, 0.25, 0, 0); set(B.shinL, 1.0, 0, 0); set(B.shinR, 0.45, 0, 0);
+    set(B.armL, -2.2, 0, 0.3); set(B.armR, -2.2, 0, -0.3); set(B.foreL, -0.3, 0, 0); set(B.foreR, -0.3, 0, 0);
+  }
+  if (swim) {
+    // front crawl: body flat in the water, arms over by turns, legs kicking
+    const w = Math.sin(ph * 1.3), k = Math.sin(ph * 3.2);
+    set(B.hips, 1.25, 0, 0); B.hips.position.y = B.hips.userData.y0 - 0.05;
+    set(B.armL, -2.6 + w * 1.4, 0, 0.25); set(B.armR, -2.6 - w * 1.4, 0, -0.25); set(B.foreL, -0.2, 0, 0); set(B.foreR, -0.2, 0, 0);
+    set(B.legL, k * 0.35, 0, 0); set(B.legR, -k * 0.35, 0, 0); set(B.shinL, 0.2, 0, 0); set(B.shinR, 0.2, 0, 0);
+    set(B.neck, -0.5, 0, 0); set(B.head, -0.2, w * 0.3, 0);
+  }
+}

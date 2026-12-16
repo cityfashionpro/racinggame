@@ -117,5 +117,14 @@
    }
   }
  ],
- "built": "2026-12-16T11:49:18.784Z"
+ "built": "2026-12-16T11:49:18.784Z",
+ "player": {
+  "model": "joe.glb",
+  "credit": {
+   "title": "Joe | Realistic Human 3D Model",
+   "author": "Arjun P Krishna (https://sketchfab.com/arjunpkrishna)",
+   "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+   "source": "https://sketchfab.com/3d-models/joe-realistic-human-3d-model-2a108401fe5547409a3ad666b9b7d6b3"
+  }
+ }
 }
