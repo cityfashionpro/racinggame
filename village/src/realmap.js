@@ -4,7 +4,7 @@
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=7';
+import { Field } from './nav.js?v=8';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -235,6 +235,10 @@ export class RealWorld {
     this.data = parse(osm); this.E = dem.E; this.demOk = dem.ok; this.demRange = dem.range;
     if (this.data.roads.length + this.data.buildings.length < 5) throw new Error('এই জায়গার ম্যাপে প্রায় কিছুই নেই');
     this.buildMasks();
+    // the map has the roads, rivers and canals here but almost no houses: add homesteads along
+    // the real roads (made up, not from the map), and a small bazaar, mosque and school by the middle
+    this.realBuildings = this.data.buildings.length;
+    if (this.realBuildings < 400) { this.addVillages(); this.buildMasks(); }
     this.buildHash();
     return this;
   }
@@ -277,6 +281,60 @@ export class RealWorld {
     const L = this.hash.get(Math.floor(x / this.hashC) * 100003 + Math.floor(z / this.hashC)); if (!L) return null;
     for (const i of L) { const b = this.data.buildings[i]; if (x < b.bb[0] || x > b.bb[2] || z < b.bb[1] || z > b.bb[3]) continue; if (inRing(b.ring, x, z)) return b; }
     return null;
+  }
+
+  freeAt(x, z, r) {
+    if (Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30) return false;
+    for (let dz = -r; dz <= r; dz += 3) for (let dx = -r; dx <= r; dx += 3) { if (dx * dx + dz * dz > r * r) continue; const s = this.mcell(x + dx, z + dz); if (s < 0 || this.Wm[s] || this.Rm[s] || this.Bm[s]) return false; }
+    return true;
+  }
+  addVillages() {
+    const r = rng(29), d = this.data, added = [], hs = new Map(), C = 60;
+    const hk = (x, z) => Math.floor(x / C) * 100003 + Math.floor(z / C);
+    const crowded = (x, z, m) => { const gi = Math.floor(x / C), gj = Math.floor(z / C); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of hs.get((gi + a) * 100003 + gj + b) || []) if (Math.hypot(p[0] - x, p[1] - z) < m) return true; return false; };
+    const mark = (x, z) => { const k = hk(x, z); (hs.get(k) || hs.set(k, []).get(k)).push([x, z]); };
+    const rect = (cx, cz, w, dd, ang) => { const c = Math.cos(ang), sn = Math.sin(ang); return [[-w / 2, -dd / 2], [w / 2, -dd / 2], [w / 2, dd / 2], [-w / 2, dd / 2]].map(([lx, lz]) => [cx + lx * c - lz * sn, cz + lx * sn + lz * c]); };
+    const house = (cx, cz, w, dd, ang, extra = {}) => { const ring = rect(cx, cz, w, dd, ang); const area = w * dd; added.push({ ring, area, h: extra.h || (area < 60 ? 2.9 : 3.3), big: !!extra.big, kind: extra.kind || 'house', mosque: !!extra.mosque, name: '', c: [cx, cz], synth: true }); };
+    // the bazaar, mosque and school by the road point nearest the middle
+    let best = null;
+    for (const rd of d.roads) for (let i = 0; i < rd.pts.length - 1; i++) { const p = rd.pts[i], q = rd.pts[i + 1]; const dd = Math.hypot(p[0], p[1]); if (!best || dd < best.d) best = { d: dd, p, ang: Math.atan2(q[1] - p[1], q[0] - p[0]), w: rd.w }; }
+    if (best) {
+      const [px, pz] = best.p, ux = Math.cos(best.ang), uz = Math.sin(best.ang), nx = -uz, nz = ux;
+      const put = (along, side, fn) => { for (let k = 0; k < 8; k++) { const off = best.w / 2 + side * (12 + k * 4), x = px + ux * along + nx * off, z = pz + uz * along + nz * off; if (this.freeAt(x, z, 8) && !crowded(x, z, 20)) { fn(x, z); mark(x, z); return; } } };
+      put(0, 1, (x, z) => { for (let i = -1; i <= 1; i++) house(x + ux * i * 9, z + uz * i * 9, 7, 5, best.ang, { kind: 'shop', h: 3 }); d.pois.push({ x, z, kind: 'marketplace', name: '', synth: true }); });
+      put(-55, -1, (x, z) => { house(x, z, 12, 10, best.ang, { mosque: true, big: true, h: 4.2, kind: 'mosque' }); d.pois.push({ x, z, kind: 'place_of_worship', religion: 'muslim', name: '', synth: true }); });
+      put(70, 1, (x, z) => { house(x, z, 22, 7, best.ang, { big: true, h: 3.8, kind: 'school' }); d.pois.push({ x, z, kind: 'school', name: '', synth: true }); });
+    }
+    // homesteads: two to four houses round a yard, set back from the road, some with a pond behind
+    const roads = d.roads.filter((rd) => rd.w >= 2.5 && !rd.bridge);
+    for (const rd of roads) {
+      for (const side of [-1, 1]) {
+        let s0 = r() * 40;
+        for (let i = 0; i < rd.pts.length - 1; i++) {
+          const [ax, az] = rd.pts[i], [bx, bz] = rd.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
+          const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz * side, nz = ux * side, ang = Math.atan2(uz, ux);
+          for (let s = s0; s < L; ) {
+            const mid = Math.hypot(ax + ux * s, az + uz * s), step = mid < 500 ? 34 + r() * 30 : 55 + r() * 80;
+            if (r() < (mid < 900 ? 0.88 : 0.62)) {
+              const off = rd.w / 2 + 15 + r() * 10, cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+              if (this.freeAt(cx, cz, 13) && !crowded(cx, cz, 34)) {
+                mark(cx, cz);
+                const n = 2 + Math.floor(r() * 3), sides = [0, 1, 2, 3].sort(() => r() - 0.5).slice(0, n);
+                for (const k of sides) {
+                  const a = ang + (k * Math.PI) / 2 + (r() - 0.5) * 0.12, dist = 7.5 + r() * 1.5;
+                  const hx = cx + Math.cos(a + Math.PI / 2) * dist * (k % 2 ? 1 : 1), hz = cz + Math.sin(a + Math.PI / 2) * dist;
+                  house(hx, hz, 7 + r() * 3, 4.6 + r() * 1.4, a);
+                }
+                if (r() < 0.3) { const px = cx + nx * 26, pz = cz + nz * 26; if (this.freeAt(px, pz, 11)) { d.water.push({ rings: [rect(px, pz, 18 + r() * 8, 13 + r() * 6, ang + (r() - 0.5) * 0.3)], holes: [], area: 280, name: '', synth: true }); mark(px, pz); } }
+              }
+            }
+            s += step; s0 = s - L;
+          }
+        }
+      }
+    }
+    d.buildings.push(...added);
+    this.synthHouses = added.length;
   }
 
   // ---------- heights ----------

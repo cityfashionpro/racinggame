@@ -1,12 +1,12 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=7';
-import { Stage } from './stage.js?v=7';
-import { fitLayout, fitReal } from './layout.js?v=7';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=7';
-import { Trees } from './trees.js?v=7';
-import { People, makeBody } from './people.js?v=7';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=7';
+import { Sim, clockText, toBn, gen } from './sim.js?v=8';
+import { Stage } from './stage.js?v=8';
+import { fitLayout, fitReal } from './layout.js?v=8';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=8';
+import { Trees } from './trees.js?v=8';
+import { People, makeBody } from './people.js?v=8';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=8';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -129,7 +129,7 @@ if (world) {
   $('#start .sub').textContent = `আসল ম্যাপের ওপর বানানো গ্রাম: ${area}, চারপাশে প্রায় ৫ কিমি। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।`;
   $('#map h3').textContent = `${area}: আসল ম্যাপ`;
   window.__realSummary = S;
-  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
+  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), synthHouses: world.synthHouses || 0, realBuildings: world.realBuildings, trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
   if (params.has('mapall')) bigAll = true;
 }
 if (!loaded.ready && !world) $('#wait3d').style.display = 'block';
@@ -431,6 +431,10 @@ function drawWorld(ctx, S, box, labels) {
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(c, (box.x0 - world.bounds.x0) * k, (box.z0 - world.bounds.z0) * k, box.L * k, box.L * k, 0, 0, S, S);
   const q = S / box.L, X = (x) => (x - box.x0) * q, Z = (z) => (z - box.z0) * q;
+  // roads on top, so they read at any zoom
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const rd of world.data.roads) { ctx.strokeStyle = rd.paved >= 1 ? '#6d6b66' : '#b59670'; ctx.lineWidth = Math.max(1.2, rd.w * q); ctx.beginPath(); rd.pts.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Z(p[1])) : ctx.moveTo(X(p[0]), Z(p[1])))); ctx.stroke(); }
+  if (box.L > 2000) { ctx.fillStyle = '#5f554a'; for (const b of world.data.buildings) ctx.fillRect(X(b.c[0]) - 1, Z(b.c[1]) - 1, 2, 2); }
   for (const t of forest) if (t.list[0] && t.list[0].at) for (const b of t.list) { ctx.fillStyle = 'rgba(40,90,30,0.85)'; ctx.beginPath(); ctx.arc(X(b.x), Z(b.z), Math.max(3, 10 * b.s * q), 0, 7); ctx.fill(); }
   if (world.model) { const m = world.model; ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.strokeRect(X(m.x0), Z(m.z0), (m.x1 - m.x0) * q, (m.z1 - m.z0) * q); }
   if (!labels) return;
