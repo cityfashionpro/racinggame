@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/meshopt_decoder.module.js';
-import { loadField } from './nav.js?v=12';
-import { HOMES, PLACES } from './data.js?v=12';
+import { loadField } from './nav.js?v=13';
+import { HOMES, PLACES } from './data.js?v=13';
 
 function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 const LAMP = /window|lamp|lantern|light|bulb|glow|janala|batti/i;

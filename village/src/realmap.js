@@ -4,7 +4,7 @@
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=12';
+import { Field } from './nav.js?v=13';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -95,9 +95,47 @@ out geom(${bb});`;
         return b;
       } catch (e) { last = e; }
     }
+    // the main OpenStreetMap server, when every Overpass server is busy
+    try { return await osmApi(status); } catch (e) { last = e; }
     throw last || new Error('no map server');
   });
   return JSON.parse(new TextDecoder().decode(buf));
+}
+// the same data from the OpenStreetMap API's map call, turned into the Overpass "out geom" form
+async function osmApi(status) {
+  const [s, w, n, e] = bboxDeg();
+  status('আসল ম্যাপ আনছি: রাস্তা, নদী, বাড়ি... (openstreetmap.org)');
+  const r = await fetchT(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${w.toFixed(5)},${s.toFixed(5)},${e.toFixed(5)},${n.toFixed(5)}`, {}, 150000);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json(), nodes = new Map(), ways = new Map(), out = [];
+  const want = (t) => t && (t.highway || t.building || t.waterway || t.natural || t.landuse || t.leisure || t.amenity || t.water);
+  for (const el of j.elements) if (el.type === 'node') nodes.set(el.id, el);
+  for (const el of j.elements) if (el.type === 'way') {
+    const geometry = el.nodes.map((id) => nodes.get(id)).filter(Boolean).map((q) => ({ lat: q.lat, lon: q.lon }));
+    ways.set(el.id, geometry);
+    if (want(el.tags)) out.push({ type: 'way', id: el.id, tags: el.tags, geometry });
+  }
+  for (const el of j.elements) {
+    if (el.type === 'node' && el.tags && el.tags.name && (el.tags.place || el.tags.amenity)) out.push(el);
+    if (el.type === 'relation' && el.tags && el.tags.type === 'multipolygon' && want(el.tags)) out.push({ type: 'relation', id: el.id, tags: el.tags, members: (el.members || []).map((m) => ({ type: m.type, ref: m.ref, role: m.role, geometry: m.type === 'way' ? ways.get(m.ref) || [] : undefined })) });
+  }
+  return new TextEncoder().encode(JSON.stringify({ elements: out })).buffer;
+}
+// the real map kept with the game (data/osm-lite.json), so it never depends on a map server
+function fromLite(L) {
+  const P = (f) => { const o = []; for (let i = 0; i + 1 < f.length; i += 2) o.push([f[i], f[i + 1]]); return o; };
+  const d = { roads: [], rivers: [], water: [], buildings: [], land: [], pois: [], places: [] };
+  for (const [w, cls, paved, br, name, kind, f] of L.r) d.roads.push({ pts: P(f), w, cls, paved, bridge: !!br, name, kind });
+  for (const [w, kind, name, f] of L.v) d.rivers.push({ pts: P(f), w, kind, name });
+  for (const [name, rings, holes] of L.w) { const R2 = rings.map(P); d.water.push({ rings: R2, holes: holes.map(P), area: R2.reduce((a, r) => a + Math.abs(ringArea(r)), 0), name }); }
+  for (const [h, big, kind, mosque, name, f] of L.b) { const ring = P(f); d.buildings.push({ ring, area: Math.abs(ringArea(ring)), h, big: !!big, kind, mosque: !!mosque, name, c: centroid(ring) }); }
+  for (const [kind, rings, holes] of L.l) d.land.push({ rings: rings.map(P), holes: holes.map(P), kind, col: LAND[kind] });
+  for (const [x, z, kind, name, religion] of L.p) d.pois.push({ x, z, kind, name, religion: religion || undefined });
+  for (const [x, z, kind, name] of L.c) d.places.push({ x, z, kind, name });
+  return d;
+}
+async function loadLite() {
+  try { const r = await fetch(new URL('../data/osm-lite.json', import.meta.url), { cache: 'no-cache' }); if (!r.ok) return null; return fromLite(await r.json()); } catch (e) { return null; }
 }
 
 // ---------- ground height ----------
@@ -113,7 +151,8 @@ async function loadElevation(status) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     jobs.push((async () => {
       try {
-        const buf = await cached(`dem-${Z}-${x}-${y}.png`, async () => { const r = await fetchT(`https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${Z}/${x}/${y}.png`, { mode: 'cors' }, 30000); if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+        // the tiles for this place are kept with the game in data/dem; the server only as a fallback
+        const buf = await cached(`dem-${Z}-${x}-${y}.png`, async () => { for (const u of [new URL(`../data/dem/${Z}-${x}-${y}.png`, import.meta.url).href, `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${Z}/${x}/${y}.png`]) { try { const r = await fetchT(u, { mode: 'cors' }, 30000); if (r.ok) return r.arrayBuffer(); } catch (e) { /* next */ } } throw new Error('no elevation tile'); });
         const bmp = await createImageBitmap(new Blob([buf], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
         const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
         const d = g.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
@@ -256,10 +295,13 @@ export class RealWorld {
   }
 
   async load(status) {
-    const [osm, dem] = await Promise.all([loadOSM(status), loadElevation(status).catch(() => ({ E: new Float32Array(NE * NE), ok: false }))]);
+    const fresh = new URLSearchParams(location.search).has('exportosm');
+    const [lite, dem] = await Promise.all([fresh ? null : loadLite(), loadElevation(status).catch(() => ({ E: new Float32Array(NE * NE), ok: false }))]);
+    this.fromFile = !!lite;
+    const osm = lite ? null : await loadOSM(status);
     status('ম্যাপ সাজাচ্ছি...');
     await new Promise((r) => setTimeout(r, 0));
-    this.data = parse(osm); this.E = dem.E; this.demOk = dem.ok; this.demRange = dem.range;
+    this.data = lite || parse(osm); this.E = dem.E; this.demOk = dem.ok; this.demRange = dem.range;
     if (new URLSearchParams(location.search).has('exportosm')) exportLite(this.data);
     if (this.data.roads.length + this.data.buildings.length < 5) throw new Error('এই জায়গার ম্যাপে প্রায় কিছুই নেই');
     this.buildMasks();
