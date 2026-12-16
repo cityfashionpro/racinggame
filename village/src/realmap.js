@@ -6,7 +6,7 @@
 // data (2021) processed by ESA WorldCover consortium), CC BY 4.0.
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=21';
+import { Field } from './nav.js?v=22';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -169,7 +169,7 @@ async function loadLite() {
 const CC = 10, NCV = (2 * HALF) / CC;
 async function loadCover() {
   try {
-    const r = await fetch(new URL('../data/cover.png?v=21', import.meta.url)); if (!r.ok) return null;
+    const r = await fetch(new URL('../data/cover.png?v=22', import.meta.url)); if (!r.ok) return null;
     const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = c.height = NCV; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
     const d = g.getImageData(0, 0, NCV, NCV).data, out = new Uint8Array(NCV * NCV);
@@ -757,8 +757,10 @@ export class RealWorld {
     if (this.port && this.inPort(x, z)) { const top = this.portSolid(x, z); if (top != null) return top; }
     if (s >= 0 && this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x - 2, z)]) { const b = this.buildingAt(x, z); if (b) return b.top; }
     if (s >= 0 && this.Wm[s]) { const by = this.bridgeAt(x, z); if (by != null) return by; }
-    return t;
+    return t + this.roadLift(x, z);
   }
+  // the road strips are laid a little above the land: stand on them, not in them
+  roadLift(x, z) { const s = this.mcell(x, z); return s >= 0 && this.Rm && this.Rm[s] ? 0.09 : 0; }
   water(x, z) {
     if (this.core && this.inCore(x, z, 1)) return this.core.water(x, z);
     if (this.modelH(x, z) != null) return this.model.F.water(x - this.model.ox, z - this.model.oz);
@@ -1439,6 +1441,7 @@ export class RealWorld {
       let y = this.terrain(x, z);
       if (this.Bm[s] || this.Bm[this.mcell(x + 2, z)] || this.Bm[this.mcell(x, z + 2)]) { const b = this.buildingAt(x, z); if (b) y = b.top; }
       if (this.Wm[s]) { const by = this.bridgeAt(x, z); if (by != null) y = by; else w[k] = Math.round(this.surface(x, z) * 100); }
+      else y += this.roadLift(x, z);
       g[k] = Math.round(Math.max(-300, Math.min(290, y)) * 100);
     }
     this.core = new Field({ minX: X0, minZ: Z0, cell: 1, nx: n, nz: n }, g, w);

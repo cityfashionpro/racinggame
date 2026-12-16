@@ -1,14 +1,14 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=21';
-import { Stage } from './stage.js?v=21';
-import { fitLayout, fitReal } from './layout.js?v=21';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=21';
-import { Trees } from './trees.js?v=21';
-import { buildAirport } from './airport.js?v=21';
-import { People, makeBody } from './people.js?v=21';
-import { loadHuman, poseHuman } from './human.js?v=21';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=21';
+import { Sim, clockText, toBn, gen } from './sim.js?v=22';
+import { Stage } from './stage.js?v=22';
+import { fitLayout, fitReal } from './layout.js?v=22';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=22';
+import { Trees } from './trees.js?v=22';
+import { buildAirport } from './airport.js?v=22';
+import { People, makeBody } from './people.js?v=22';
+import { loadHuman, poseHuman } from './human.js?v=22';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=22';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -159,13 +159,10 @@ if (params.get('t')) {
 // ---------- the visitor (player) ----------
 const playerBody = makeBody({ i: 3, age: 26, g: 'm', look: { shirt: '#f39c12', pants: '#24425f' } });
 scene.add(playerBody.root);
-const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.16), new THREE.MeshStandardMaterial({ color: '#7b3f1d', roughness: 0.9 }));
-bag.position.set(0, 0.25, -0.2); bag.castShadow = true; playerBody.chest.add(bag);
 // the user's realistic person model replaces the simple body once it has loaded
 let human = null;
 if (stage.meta && stage.meta.player) loadHuman(base + stage.meta.player.model).then((hm) => {
   human = hm; playerBody.root.add(hm.root); playerBody.body.visible = false;
-  bag.removeFromParent(); bag.position.set(0, -0.05, -0.17); hm.bones.chest.add(bag);
 }).catch((e) => console.error('player model', e));
 const P = { x: -20, z: -10, y: 0, vx: 0, vz: 0, vy: 0, h: Math.PI * 0.75, ground: true, swim: false, ph: 0, run: false, r: 0.32 };
 P.x = 6; P.z = -4;

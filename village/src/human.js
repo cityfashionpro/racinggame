@@ -15,11 +15,14 @@ export async function loadHuman(url) {
     }
   });
   if (!bones.hips || !bones.armL) throw new Error('no skeleton in ' + url);
+  root.position.y = 0.03; // soles on the ground, not in it
   return { root, bones, lean: 0 };
 }
 
 // the model stands with its arms angled out (an "A" pose); this brings them down to the sides
-const DOWN = 0.6;
+const DOWN = 0.66, _ax = new THREE.Vector3(), _q = new THREE.Quaternion();
+// bend an elbow forward: the turn axis is the body's side-to-side line, seen from inside the upper arm
+function elbow(b, side, ang) { _ax.set(Math.cos(DOWN), -side * Math.sin(DOWN), 0); b.quaternion.setFromAxisAngle(_ax, ang); }
 export function poseHuman(h, { ph, sp, air, swim, dt }) {
   const B = h.bones, s = Math.sin(ph), c = Math.cos(ph);
   const run = sp > 5, a = Math.min(1, sp / 3.6) * (run ? 0.95 : 0.55);
@@ -32,8 +35,11 @@ export function poseHuman(h, { ph, sp, air, swim, dt }) {
   set(B.footL, -Math.max(0, -c) * a * 0.5, 0, 0); set(B.footR, -Math.max(0, c) * a * 0.5, 0, 0);
   // arms opposite to the legs, elbows a little bent (more when running)
   set(B.armL, -s * a * 0.8, 0, DOWN); set(B.armR, s * a * 0.8, 0, -DOWN);
-  set(B.foreL, -0.15 - a * (run ? 0.9 : 0.35), 0, 0); set(B.foreR, -0.15 - a * (run ? 0.9 : 0.35), 0, 0);
+  const eb = -0.12 - a * (run ? 1.3 : 0.4) - (run ? Math.max(0, s) * 0.3 : 0);
+  elbow(B.foreL, 1, eb); elbow(B.foreR, -1, -0.12 - a * (run ? 1.3 : 0.4) - (run ? Math.max(0, -s) * 0.3 : 0));
   set(B.handL, 0, 0, 0); set(B.handR, 0, 0, 0);
+  // a slow breath when standing still
+  if (sp < 0.3) { const br = Math.sin(performance.now() * 0.0015) * 0.015; B.chest.rotation.x = -br; B.spine.rotation.x = br * 0.5; }
   // a small bob while moving
   B.hips.position.y = B.hips.userData.y0 + (sp > 0.3 ? Math.abs(c) * 0.04 - 0.02 : 0);
   if (air) {
