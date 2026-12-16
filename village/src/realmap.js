@@ -42,6 +42,8 @@ async function fetchT(url, opts, ms) {
 // one-off helper: the parsed real map in a small form, to be saved into data/osm-lite.json
 function simplify(pts, tol) {
   if (pts.length < 3) return pts;
+  const n = pts.length - 1;
+  if (n > 3 && Math.hypot(pts[0][0] - pts[n][0], pts[0][1] - pts[n][1]) < 0.01) { const m = n >> 1; return [...simplify(pts.slice(0, m + 1), tol).slice(0, -1), ...simplify(pts.slice(m), tol)]; }
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
   const st = [[0, pts.length - 1]];
   while (st.length) {
