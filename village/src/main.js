@@ -1,12 +1,12 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=9';
-import { Stage } from './stage.js?v=9';
-import { fitLayout, fitReal } from './layout.js?v=9';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=9';
-import { Trees } from './trees.js?v=9';
-import { People, makeBody } from './people.js?v=9';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=9';
+import { Sim, clockText, toBn, gen } from './sim.js?v=10';
+import { Stage } from './stage.js?v=10';
+import { fitLayout, fitReal } from './layout.js?v=10';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=10';
+import { Trees } from './trees.js?v=10';
+import { People, makeBody } from './people.js?v=10';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=10';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -129,7 +129,7 @@ if (world) {
   $('#start .sub').textContent = `আসল ম্যাপের ওপর বানানো গ্রাম: ${area}, চারপাশে প্রায় ৫ কিমি। এখানে ২৬ জন মানুষ নিজের মতো বাঁচে।`;
   $('#map h3').textContent = `${area}: আসল ম্যাপ`;
   window.__realSummary = S;
-  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), synthHouses: world.synthHouses || 0, realBuildings: world.realBuildings, trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
+  if (params.has('debug')) { const d = document.createElement('pre'); d.id = 'dbg'; d.textContent = JSON.stringify({ ...S, places: S.places, build: world.buildMs, roads: world.data.roads.length, water: world.data.water.length, rivers: world.data.rivers.length, land: world.data.land.length, pois: world.data.pois.length, model: world.model && [Math.round(world.model.cx), Math.round(world.model.cz), +world.model.oy.toFixed(2)], spawn: world.spawn.map(Math.round), synthHouses: world.synthHouses || 0, realBuildings: world.realBuildings, trees: forest.map((t) => t.list.length), banyans: (forest.find((t) => t.list[0] && t.list[0].at) || { list: [] }).list.map((b) => [b.at, Math.round(b.x), Math.round(b.z)]), placesReal: Object.keys(PLACES).filter((k) => PLACES[k].real), homesReal: HOMES.filter((h) => h.real).length, mid: [world.cx, world.cz], modelBox: world.model && [world.model.x0, world.model.z0, world.model.x1, world.model.z1].map(Math.round), housesInModel: world.data.buildings.filter((b) => world.inModel(b.c[0], b.c[1], 0)).length, homesFar: HOMES.map((h) => Math.round(Math.hypot(h.x - world.cx, h.z - world.cz))), placesAt: Object.fromEntries(Object.keys(PLACES).map((k) => [k, [Math.round(PLACES[k].x), Math.round(PLACES[k].z)]])), coreMain: Math.round(world.core.mainArea) }, null, 1); document.body.appendChild(d); }
   if (params.has('mapall')) bigAll = true;
 }
 if (!loaded.ready && !world) $('#wait3d').style.display = 'block';
