@@ -137,15 +137,15 @@ if (hasWater) fs.writeFileSync(path.join(opt.out, 'water.bin'), Buffer.from(w16.
 
 // ---------- optimise ----------
 await doc.transform(dedup(), instance({ min: 5 }), ...(opt.palette ? [palette({ min: 5 })] : []), flatten(), join(), weld(), resample(), prune());
-if (opt.simplify < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: opt.simplify, error: opt.error }), weld());
+if (opt.simplify < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: opt.simplify, error: opt.error, lockBorder: !!opt.lock }), weld());
 await doc.transform(prune());
 resizeTextures(doc, opt.tex);
 
 // ---------- compress and write ----------
-await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize());
+await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^(TEXCOORD|NORMAL|TANGENT|COLOR)/ }));
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
 await io.write(path.join(opt.out, 'village.glb'), doc);
-const meta = { model: 'village.glb', field: { minX, minZ, cell, nx, nz, ground: 'ground.bin', water: hasWater ? 'water.bin' : null }, spawn: place.spawn || [(bb.min[0] + bb.max[0]) / 2, (bb.min[2] + bb.max[2]) / 2], bounds: bb, credits, ...(place.props ? { props: place.props } : {}), built: new Date().toISOString() };
+const meta = { model: 'village.glb', field: { minX, minZ, cell, nx, nz, ground: 'ground.bin', water: hasWater ? 'water.bin' : null }, spawn: place.spawn || [(bb.min[0] + bb.max[0]) / 2, (bb.min[2] + bb.max[2]) / 2], bounds: bb, credits, ...(place.props ? { props: place.props } : {}), ...(place.seams ? { seams: place.seams } : {}), built: new Date().toISOString() };
 fs.writeFileSync(path.join(opt.out, 'village.json'), JSON.stringify(meta, null, 1));
 fs.writeFileSync(path.join(opt.out, 'objects.json'), JSON.stringify(objects, null, 1));
 const after = stats(doc), size = fs.statSync(path.join(opt.out, 'village.glb')).size;

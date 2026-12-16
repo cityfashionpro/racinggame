@@ -64,5 +64,36 @@
     "source": "https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399"
    }
   }
+ ],
+ "seams": [
+  {
+   "at": [
+    -5.5,
+    -213
+   ],
+   "along": [
+    0,
+    -1
+   ],
+   "w": 25,
+   "from": -9,
+   "to": 14,
+   "solid": [
+    -2.5,
+    2
+   ],
+   "colors": {
+    "a": [
+     148,
+     131,
+     124
+    ],
+    "b": [
+     92,
+     88,
+     78
+    ]
+   }
+  }
  ]
 }

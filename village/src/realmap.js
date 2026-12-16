@@ -4,7 +4,7 @@
 // Ground height: Terrain Tiles on AWS Open Data (Mapzen; SRTM and other public sources).
 // No Google map content is used anywhere.
 import * as THREE from 'three';
-import { Field } from './nav.js?v=15';
+import { Field } from './nav.js?v=16';
 
 export const CENTER = { lat: 23.127664, lon: 90.337887 };
 export const HALF = 2600; // metres from the centre to each edge: about 5 km across
@@ -187,6 +187,32 @@ async function loadElevation(status) {
   const sorted = Float32Array.from(E).sort(), base = sorted[Math.floor(sorted.length * 0.1)];
   for (let k = 0; k < E.length; k++) E[k] -= base;
   return { E, ok: true, range: [sorted[0] - base, sorted[sorted.length - 1] - base] };
+}
+
+
+// dust and gravel over a joint between two roads: rows run along the road (v), columns across it (u)
+function seamTexture(sm, TW, TH) {
+  const a = sm.colors.a, b = sm.colors.b, d = new Uint8Array(TW * TH * 4);
+  const hsh = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g); return (hsh(i, j) * (1 - u) + hsh(i + 1, j) * u) * (1 - w) + (hsh(i, j + 1) * (1 - u) + hsh(i + 1, j + 1) * u) * w; };
+  const fbm = (x, y) => vn(x, y) * 0.5 + vn(x * 2.03, y * 2.03) * 0.3 + vn(x * 4.1, y * 4.1) * 0.2;
+  const ss = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const L = sm.to - sm.from, W = sm.w, [k0, k1] = sm.solid;
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+    const s = sm.from + (y / (TH - 1)) * L, w = (x / (TW - 1)) * W; // metres along and across
+    const n = fbm(w * 0.9, s * 0.9), n2 = fbm(w * 3.7 + 9, s * 3.7 + 4), sp = hsh(x * 1.7, y * 2.3);
+    // how much dust: full over the joint, fading out on both sides in blotches
+    let cover = s < k0 ? ss(sm.from, k0, s) : s > k1 ? 1 - ss(k1, sm.to, s) : 1;
+    cover *= ss(0, 1.6, w) * ss(0, 1.6, W - w);
+    let al = ss(0.0, 0.3, cover * 1.15 - (1 - n) * 0.6) * (0.72 + 0.28 * n2);
+    if (s > k1) al *= 0.55 + 0.45 * ss(0.35, 0.65, n2 + (1 - (s - k1) / (sm.to - k1)) * 0.3); // thinner dust on the asphalt
+    // colour: the tunnel road's grey-brown, turning to dusty asphalt towards the road
+    const t = ss(k0, sm.to, s) * 0.75, sh = 0.82 + n2 * 0.3 + (sp > 0.93 ? 0.18 : sp < 0.06 ? -0.22 : 0);
+    const o = (y * TW + x) * 4;
+    for (let c = 0; c < 3; c++) d[o + c] = Math.max(0, Math.min(255, (a[c] * (1 - t) + b[c] * t) * sh));
+    d[o + 3] = Math.round(Math.max(0, Math.min(1, al)) * 255);
+  }
+  return d;
 }
 
 // ---------- parsing ----------
@@ -505,7 +531,9 @@ export class RealWorld {
     const M = this.model; if (!M) return;
     const C = this.q.low ? 2.5 : 2, PAD = 70;
     const X0 = M.x0 - PAD, Z0 = M.z0 - PAD, nx = Math.ceil((M.x1 - M.x0 + 2 * PAD) / C) + 1, nz = Math.ceil((M.z1 - M.z0 + 2 * PAD) / C) + 1, N = nx * nz;
-    const top = new Float32Array(N).fill(-1e9), v = new THREE.Vector3();
+    // top: the highest scanned point (finds the tube's roof); topG: the highest upward-facing surface
+    // (ground, road, rocks), so tree trunks and branches in the scans don't pull the land up into spikes
+    const top = new Float32Array(N).fill(-1e9), topG = new Float32Array(N).fill(-1e9), v = new THREE.Vector3();
     M.root.updateMatrixWorld(true);
     M.root.traverse((o) => {
       if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
@@ -522,11 +550,13 @@ export class RealWorld {
         const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) - Z0) / C)), j1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - Z0) / C));
         if (i1 < i0 || j1 < j0) continue;
         const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
+        const e1x = bx - ax, e1y = W[b + 1] - W[a + 1], e1z = bz - az, e2x = cx - ax, e2y = W[c + 1] - W[a + 1], e2z = cz - az;
+        const ny = e1z * e2x - e1x * e2z, nl = Math.hypot(e1y * e2z - e1z * e2y, ny, e1x * e2y - e1y * e2x) || 1, upF = ny / nl > 0.55;
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const px = X0 + i * C, pz = Z0 + j * C;
           const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d, l3 = 1 - l1 - l2;
           if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
-          const y = l1 * W[a + 1] + l2 * W[b + 1] + l3 * W[c + 1], k = j * nx + i; if (y > top[k]) top[k] = y;
+          const y = l1 * W[a + 1] + l2 * W[b + 1] + l3 * W[c + 1], k = j * nx + i; if (y > top[k]) top[k] = y; if (upF && y > topG[k]) topG[k] = y;
         }
       }
     });
@@ -554,11 +584,21 @@ export class RealWorld {
       const k = j * nx + i; if (!known[k]) continue;
       if (!isNaN(crest[j])) { S[k] = crest[j]; flat[k] = 7; }
       else if (covered[k]) S[k] = floor[k] - 0.4; // under an arch: keep the way in open
-      else S[k] = Math.min(top[k], isNaN(floor[k]) ? top[k] : Math.max(floor[k], top[k] - 0.3)) - 0.35;
+      else { const g = topG[k] > -1e8 ? topG[k] : floor[k]; S[k] = isNaN(g) ? NaN : (isNaN(floor[k]) ? g : Math.max(floor[k], Math.min(g, top[k] - 0.3))) - 0.35; }
     }
+    // inside the scanned ground, keep the land under the lowest scanned point round about, so it can't cut
+    // across a retaining wall or poke up through the scan beside a tree; at the scan's edge it meets the scan
+    { const S2 = Float32Array.from(S);
+      for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i; if (!known[k] || isNaN(S[k]) || !isNaN(crest[j])) continue;
+        let m = S[k], edge = false;
+        for (let dj = -1; dj <= 1 && !edge; dj++) for (let di = -1; di <= 1; di++) { const q = k + dj * nx + di; if (!known[q]) { edge = true; break; } if (!isNaN(S[q]) && isNaN(crest[j + dj])) m = Math.min(m, S[q]); }
+        if (!edge) S2[k] = m - 0.15;
+      }
+      S.set(S2); }
     // nearest scanned spot for every other point (two-pass chamfer)
     const dist = new Float32Array(N).fill(1e9), src = new Int32Array(N).fill(-1);
-    for (let k = 0; k < N; k++) if (known[k]) { dist[k] = 0; src[k] = k; }
+    for (let k = 0; k < N; k++) if (known[k] && !isNaN(S[k])) { dist[k] = 0; src[k] = k; }
     const D2 = C * Math.SQRT2;
     const relax = (k, n, w) => { if (dist[n] + w < dist[k]) { dist[k] = dist[n] + w; src[k] = src[n]; } };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (i > 0) relax(k, k - 1, C); if (j > 0) { relax(k, k - nx, C); if (i > 0) relax(k, k - nx - 1, D2); if (i < nx - 1) relax(k, k - nx + 1, D2); } }
@@ -571,7 +611,7 @@ export class RealWorld {
         const sv = S[src[k]], e = Math.max(0, dist[k] - flat[src[k]]), diff = sv - t;
         let r = diff > 0 ? Math.max(0, diff - e * 0.42) : -Math.max(0, -diff - e * 0.6);
         if (r > 0.6 && !known[k]) r += (Math.sin(x * 0.11 + z * 0.07) * Math.cos(z * 0.09 - x * 0.05) * 1.1 + Math.sin(x * 0.37 + z * 0.29) * 0.25) * Math.min(1, r / 4);
-        y = known[k] ? sv : t + r;
+        y = known[k] && !isNaN(S[k]) ? sv : t + r;
       }
       G[k] = y; raise[k] = y - t;
     }
@@ -621,6 +661,70 @@ export class RealWorld {
     return true;
   }
 
+  // ---------- where two of the user's models meet (the tunnel's road and the asphalt road) ----------
+  // A thin layer of dust and gravel laid over the joint: it covers the scan's ragged edge, starts the
+  // colour of the tunnel road and fades with blotches into the asphalt, so one road turns into the other.
+  buildSeams(seams) {
+    const M = this.model; if (!M || !seams || !seams.length) return;
+    M.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3(), tris = [];
+    M.root.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, n = pos.count, W = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+      tris.push({ W, T: idx ? idx.array : null, n });
+    });
+    this.seamMats = [];
+    for (const sm of seams) {
+      const [ax, az] = [sm.along[0], sm.along[1]], al = Math.hypot(ax, az), ux = ax / al, uz = az / al, vx = -uz, vz = ux; // u: along the road, v: across it
+      const cx = sm.at[0] + M.ox, cz = sm.at[1] + M.oz, s0 = sm.from, s1 = sm.to, hw = sm.w / 2, C = 0.5;
+      const ns = Math.round((s1 - s0) / C) + 1, nw = Math.round(sm.w / C) + 1, H = new Float32Array(ns * nw).fill(-1e9);
+      const toG = (x, z) => { const dx = x - cx, dz = z - cz; return [(dx * ux + dz * uz - s0) / C, (dx * vx + dz * vz + hw) / C]; };
+      const at = (i, j) => { const s = s0 + i * C, w = j * C - hw; return [cx + ux * s + vx * w, cz + uz * s + vz * w]; };
+      // the road level under each point (the models' lowest flat surface), then the highest upward-facing
+      // surface just above it (the scan's edge lying on the asphalt, gravel), but never the hillsides
+      const R = new Float32Array(ns * nw).fill(NaN);
+      for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) { const [x, z] = at(i, j), r = this.modelH(x, z); if (r != null) R[i * nw + j] = r; }
+      for (const { W, T, n } of tris) {
+        const tc = T ? T.length : n;
+        for (let t = 0; t + 2 < tc; t += 3) {
+          const a = (T ? T[t] : t) * 3, b = (T ? T[t + 1] : t + 1) * 3, c = (T ? T[t + 2] : t + 2) * 3;
+          const e1x = W[b] - W[a], e1y = W[b + 1] - W[a + 1], e1z = W[b + 2] - W[a + 2], e2x = W[c] - W[a], e2y = W[c + 1] - W[a + 1], e2z = W[c + 2] - W[a + 2];
+          const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x, nl = Math.hypot(nx, ny, nz) || 1;
+          if (Math.abs(ny / nl) < 0.6) continue;
+          const A = toG(W[a], W[a + 2]), B = toG(W[b], W[b + 2]), D = toG(W[c], W[c + 2]);
+          const i0 = Math.max(0, Math.ceil(Math.min(A[0], B[0], D[0]))), i1 = Math.min(ns - 1, Math.floor(Math.max(A[0], B[0], D[0])));
+          const j0 = Math.max(0, Math.ceil(Math.min(A[1], B[1], D[1]))), j1 = Math.min(nw - 1, Math.floor(Math.max(A[1], B[1], D[1])));
+          if (i1 < i0 || j1 < j0) continue;
+          const den = (B[1] - D[1]) * (A[0] - D[0]) + (D[0] - B[0]) * (A[1] - D[1]); if (Math.abs(den) < 1e-9) continue;
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+            const l1 = ((B[1] - D[1]) * (i - D[0]) + (D[0] - B[0]) * (j - D[1])) / den, l2 = ((D[1] - A[1]) * (i - D[0]) + (A[0] - D[0]) * (j - D[1])) / den, l3 = 1 - l1 - l2;
+            if (l1 < -1e-3 || l2 < -1e-3 || l3 < -1e-3) continue;
+            const y = l1 * W[a + 1] + l2 * W[b + 1] + l3 * W[c + 1], k = i * nw + j; if (y > H[k] && y < R[k] + 0.35) H[k] = y;
+          }
+        }
+      }
+      for (let k = 0; k < H.length; k++) if (H[k] < -1e8 && R[k] === R[k]) H[k] = R[k];
+      // holes take their neighbours; then a light smoothing so the layer drapes without spikes
+      for (let pass = 0; pass < 6; pass++) for (let k = 0; k < H.length; k++) if (H[k] < -1e8) { const i = (k / nw) | 0, j = k % nw; let s = 0, m = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (i + di) * nw + j + dj; if (i + di < 0 || i + di >= ns || j + dj < 0 || j + dj >= nw || H[q] < -1e8) continue; s += H[q]; m++; } if (m) H[k] = s / m; }
+      const Hs = Float32Array.from(H);
+      for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) { let mx = -1e9; for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= ns || jj >= nw) continue; mx = Math.max(mx, H[ii * nw + jj]); } Hs[i * nw + j] = mx; }
+      // the layer stays on the road: where the ground under it is not road level (a slope, a wall) it fades out
+      const flatOK = (i, j) => { const k = i * nw + j, r = R[k]; if (r !== r) return 0; let lo = 1e9, hi = -1e9; for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= ns || jj >= nw) continue; const q = R[ii * nw + jj]; if (q !== q) return 0; lo = Math.min(lo, q); hi = Math.max(hi, q); } return hi - lo < 0.5 ? 1 : hi - lo > 1 ? 0 : (1 - hi + lo) / 0.5; };
+      const pos = new Float32Array(ns * nw * 3), uv = new Float32Array(ns * nw * 2), col = new Float32Array(ns * nw * 4), idx = [];
+      for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) {
+        const [x, z] = at(i, j), k = i * nw + j, y = (Hs[k] < -1e8 ? 0 : Hs[k]) + 0.05;
+        pos.set([x, y, z], k * 3); uv.set([j / (nw - 1), i / (ns - 1)], k * 2); col.set([1, 1, 1, flatOK(i, j)], k * 4);
+      }
+      for (let i = 0; i < ns - 1; i++) for (let j = 0; j < nw - 1; j++) { const a = i * nw + j, b = a + 1, c = a + nw, d = c + 1; idx.push(a, b, c, b, d, c); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeBoundingSphere();
+      const tex = new THREE.DataTexture(seamTexture(sm, 128, 512), 128, 512, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      const m = new THREE.Mesh(geo, mat); m.name = 'seam'; m.renderOrder = 2; m.receiveShadow = false; this.scene.add(m); this.seamMats.push(mat);
+      (this.seamMeshes = this.seamMeshes || []).push({ pos, idx, rgba: tex.image.data, tw: 128, th: 512, uv, col });
+    }
+  }
+
   // ---------- the user's 3D models: an open stretch of land away from the village ----------
   placeModel(root, F) {
     const W = F.nx * F.cell, D = F.nz * F.cell;
@@ -658,6 +762,7 @@ export class RealWorld {
     this.paint();
     this.buildGround();
     this.buildModelLandMesh();
+    this.buildSeams(this.seams);
     this.buildWater();
     this.buildRoads();
     this.buildBuildings();

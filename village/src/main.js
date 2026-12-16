@@ -1,12 +1,12 @@
 // স্নানঘাটা: খেলার মূল ফাইল। রেন্ডার, দর্শনার্থীর পদার্থবিদ্যা, ক্যামেরা, নিয়ন্ত্রণ আর পর্দার তথ্য।
 import * as THREE from 'three';
-import { Sim, clockText, toBn, gen } from './sim.js?v=15';
-import { Stage } from './stage.js?v=15';
-import { fitLayout, fitReal } from './layout.js?v=15';
-import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=15';
-import { Trees } from './trees.js?v=15';
-import { People, makeBody } from './people.js?v=15';
-import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=15';
+import { Sim, clockText, toBn, gen } from './sim.js?v=16';
+import { Stage } from './stage.js?v=16';
+import { fitLayout, fitReal } from './layout.js?v=16';
+import { RealWorld, CORE, CREDIT_HTML } from './realmap.js?v=16';
+import { Trees } from './trees.js?v=16';
+import { People, makeBody } from './people.js?v=16';
+import { MAP, HOMES, PLACES, DAY_NAMES, JOBS } from './data.js?v=16';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -60,7 +60,9 @@ const loaded = await stage.load(base, (f) => { say(`আপনার 3D মডে
 if (world) {
   say('গ্রাম সাজাচ্ছি...'); await new Promise((r) => setTimeout(r, 30));
   if (stage.model && stage.field) world.placeModel(stage.model, stage.field);
+  world.seams = stage.meta && stage.meta.seams;
   world.build();
+  for (const m of world.seamMats || []) stage.unlit.push({ m, c: m.color.clone() });
   stage.modelField = stage.field; stage.field = world.core; stage.world = world;
 }
 $('#load').style.display = 'none';
