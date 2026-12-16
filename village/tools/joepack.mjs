@@ -30,29 +30,32 @@ for (const m of root.listMeshes()) transformMesh(m, [S, 0, 0, 0, 0, S, 0, 0, 0, 
 console.log('height', (ymax - ymin).toFixed(3), '-> scale', S.toFixed(3));
 
 // 2. fewer triangles: the face and the arms carry most of the 53k
-const RATIO = { Face: 0.13, Arms_Torso: 0.14, Arms_Hand: 0.22, Legs_Legs: 0.3, Hair: 0.3, Shoes: 0.3, Shorts: 0.35, TShirt: 0.45, Eyes: 0.25, Mouth: 0.08, Legs_Feet: 0.4 };
+// kept fairly detailed: this is the one person seen up close (about 26k triangles in all)
+const RATIO = { Face: 0.32, Arms_Torso: 0.3, Arms_Hand: 0.4, Legs_Legs: 0.55, Hair: 0.6, Shoes: 0.45, Shorts: 0.65, TShirt: 1, Eyes: 0.4, Mouth: 0.12, Legs_Feet: 0.5 };
 await doc.transform(weld(), dedup());
 for (const m of root.listMeshes()) {
   const key = Object.keys(RATIO).find((k) => m.getName().startsWith(k));
   for (const p of m.listPrimitives()) {
     for (const k of ['TANGENT', 'TEXCOORD_1']) { const at = p.getAttribute(k); if (at) { p.setAttribute(k, null); } }
-    simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: key ? RATIO[key] : 0.4, error: /Hair|Mouth/.test(m.getName()) ? 0.02 : 0.004, lockBorder: !/Hair|Mouth/.test(m.getName()) });
+    const r = key ? RATIO[key] : 0.4;
+    if (r < 1) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: r, error: /Hair|Mouth/.test(m.getName()) ? 0.01 : 0.002, lockBorder: !/Hair|Mouth/.test(m.getName()) });
   }
 }
 
-// 3. textures: base colour only, small, JPEG unless it has see-through parts
+// 3. textures: colour and the fabric/skin normal maps (they carry the creases and pores), sized by how much they show
 for (const mat of root.listMaterials()) {
-  for (const t of [mat.getNormalTexture(), mat.getMetallicRoughnessTexture(), mat.getOcclusionTexture()]) if (t) t.dispose();
-  mat.setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null);
-  mat.setMetallicFactor(0).setRoughnessFactor(0.85);
-  if (/T-shirt/.test(mat.getName())) mat.setBaseColorFactor([0.86, 0.47, 0.16, 1]); // the visitor's orange shirt
-  const tx = mat.getBaseColorTexture(); if (!tx) continue;
-  const alpha = mat.getAlphaMode() !== 'OPAQUE';
-  const size = /Face/.test(mat.getName()) ? opt.tex : /Torso|Hand|Legs/.test(mat.getName()) ? opt.tex / 2 : opt.tex / 4;
-  let img = sharp(Buffer.from(tx.getImage())).resize(size, size, { fit: 'fill' });
-  const buf = alpha ? await img.png({ compressionLevel: 9, palette: true }).toBuffer() : await img.jpeg({ quality: 82 }).toBuffer();
-  tx.setImage(new Uint8Array(buf)).setMimeType(alpha ? 'image/png' : 'image/jpeg').setURI('');
-  if (alpha) mat.setAlphaMode('MASK').setAlphaCutoff(0.35);
+  for (const t of [mat.getMetallicRoughnessTexture(), mat.getOcclusionTexture()]) if (t) t.dispose();
+  mat.setMetallicRoughnessTexture(null).setOcclusionTexture(null);
+  if (/Hair/.test(mat.getName())) mat.setMetallicFactor(0).setRoughnessFactor(0.8); // the original's metal hair reads grey without a sky map
+  const nm = mat.getName(), size = /Face/.test(nm) ? opt.tex * 2 : /Torso|Hand|Legs|Shorts|T-shirt/.test(nm) ? opt.tex : opt.tex / 2;
+  for (const [tx, normal] of [[mat.getBaseColorTexture(), false], [mat.getNormalTexture(), true]]) {
+    if (!tx) continue;
+    const alpha = !normal && mat.getAlphaMode() !== 'OPAQUE';
+    const img = sharp(Buffer.from(tx.getImage())).resize(normal ? Math.min(size, 512) : size, normal ? Math.min(size, 512) : size, { fit: 'fill' });
+    const b = alpha ? await img.png({ compressionLevel: 9 }).toBuffer() : await img.jpeg({ quality: normal ? 90 : 86 }).toBuffer();
+    tx.setImage(new Uint8Array(b)).setMimeType(alpha ? 'image/png' : 'image/jpeg').setURI('');
+  }
+  if (mat.getNormalTexture()) mat.setNormalScale(1);
 }
 
 // 4. a simple skeleton, in the model's own pose (arms angled down, facing +z)
@@ -108,8 +111,16 @@ for (const m of root.listMeshes()) for (const p of m.listPrimitives()) {
   for (let i = 0; i < n; i++) {
     const v = A.getElement(i, []), ok = allow(m.getName(), v);
     let best = ok[0], bd = 1e9; for (const s of ok) { const d = dSeg(v, s); if (d < bd) { bd = d; best = s; } }
-    const cand = ok.filter((s) => near[best].has(s)).map((s) => [s, 1 / Math.pow(dSeg(v, s) + 0.02, 5)]).sort((x, y) => y[1] - x[1]).slice(0, 4);
-    const tot = cand.reduce((t, c) => t + c[1], 0);
+    // blend across each joint by where the point sits along its bone, not by raw distance: no hard creases at the shoulder
+    const w = new Map(), [a0, b0] = SEG[best], A0 = J[a0][1], B0 = J[b0][1], ab = [B0[0] - A0[0], B0[1] - A0[1], B0[2] - A0[2]], len = Math.hypot(...ab);
+    const u = ((v[0] - A0[0]) * ab[0] + (v[1] - A0[1]) * ab[1] + (v[2] - A0[2]) * ab[2]) / len;
+    const BL = /arm|leg/.test(best) ? 0.07 : 0.05, ss = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    const par = J[best][0], kid = segs.find((t) => J[t][0] === best && ok.includes(t) && SEG[t][0] === b0);
+    let ws = 1;
+    if (par && SEG[par] && ok.includes(par) && u < BL) { const k = ss(-BL, BL, u); w.set(par, 1 - k); ws = k; }
+    if (kid && u > len - BL) { const k = ss(-BL, BL, u - len); w.set(kid, (w.get(kid) || 0) + ws * k); ws *= 1 - k; }
+    w.set(best, (w.get(best) || 0) + ws);
+    const cand = [...w].filter((e) => e[1] > 0.002).sort((x, y) => y[1] - x[1]).slice(0, 4), tot = cand.reduce((t, c) => t + c[1], 0);
     cand.forEach((c, k) => { jt[i * 4 + k] = idx[c[0]]; wt[i * 4 + k] = c[1] / tot; });
   }
   p.setAttribute('JOINTS_0', doc.createAccessor().setType('VEC4').setArray(jt).setBuffer(buf));

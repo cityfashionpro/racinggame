@@ -20,11 +20,12 @@ export async function loadHuman(url) {
 }
 
 // the model stands with its arms angled out (an "A" pose); this brings them down to the sides
-const DOWN = 0.66, _ax = new THREE.Vector3(), _q = new THREE.Quaternion();
+const DOWN = 0.42, _ax = new THREE.Vector3();
 // bend an elbow forward: the turn axis is the body's side-to-side line, seen from inside the upper arm
-function elbow(b, side, ang) { _ax.set(Math.cos(DOWN), -side * Math.sin(DOWN), 0); b.quaternion.setFromAxisAngle(_ax, ang); }
+// (down = how far the arm was turned down from the model's own pose: Joe stands in an A, villagers in a T)
+export function elbow(b, side, ang, down = DOWN) { _ax.set(Math.cos(down), -side * Math.sin(down), 0); b.quaternion.setFromAxisAngle(_ax, ang); }
 export function poseHuman(h, { ph, sp, air, swim, dt }) {
-  const B = h.bones, s = Math.sin(ph), c = Math.cos(ph);
+  const DOWN = h.down ?? 0.42, B = h.bones, s = Math.sin(ph), c = Math.cos(ph);
   const run = sp > 5, a = Math.min(1, sp / 3.6) * (run ? 0.95 : 0.55);
   const set = (b, x, y, z) => b.rotation.set(x, y, z);
   set(B.hips, run ? 0.12 : 0, 0, 0); B.hips.position.y = B.hips.userData.y0 ?? (B.hips.userData.y0 = B.hips.position.y);
@@ -36,7 +37,7 @@ export function poseHuman(h, { ph, sp, air, swim, dt }) {
   // arms opposite to the legs, elbows a little bent (more when running)
   set(B.armL, -s * a * 0.8, 0, DOWN); set(B.armR, s * a * 0.8, 0, -DOWN);
   const eb = -0.12 - a * (run ? 1.3 : 0.4) - (run ? Math.max(0, s) * 0.3 : 0);
-  elbow(B.foreL, 1, eb); elbow(B.foreR, -1, -0.12 - a * (run ? 1.3 : 0.4) - (run ? Math.max(0, -s) * 0.3 : 0));
+  elbow(B.foreL, 1, eb, DOWN); elbow(B.foreR, -1, -0.12 - a * (run ? 1.3 : 0.4) - (run ? Math.max(0, -s) * 0.3 : 0), DOWN);
   set(B.handL, 0, 0, 0); set(B.handR, 0, 0, 0);
   // a slow breath when standing still
   if (sp < 0.3) { const br = Math.sin(performance.now() * 0.0015) * 0.015; B.chest.rotation.x = -br; B.spine.rotation.x = br * 0.5; }
