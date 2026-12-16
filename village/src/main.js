@@ -420,6 +420,7 @@ function stepRide(dt) {
   // crashes and bumps
   for (const e of ride.events.splice(0)) {
     if (e.type !== 'crash') continue;
+    R.lastCrash = { why: e.why, kmh: Math.round(e.sp * 3.6), at: [Math.round(ride.x), Math.round(ride.z)] };
     const wet = e.why === 'water';
     if (R.on) { dismount(true); if (!wet) { P.down = P.downAt = 2.2; } }
     R.crashT = wet ? 0.01 : 2.6;
@@ -469,20 +470,25 @@ function stepPolice(dt) {
 function rideTest() {
   const out = { start: [ride.x, ride.z].map((v) => +v.toFixed(1)) };
   [P.x, P.z] = ride.front; mount(); out.mounted = R.on;
-  let t = 0, maxV = 0, dist = 0, lx = ride.x, lz = ride.z, crashes = 0;
-  R.test = (thr, brk, st) => {
-    t += 1 / 60;
-    // ride out of the shed, then follow the road ahead, steering gently
-    const road = world ? world.roadLift(ride.x + Math.sin(ride.h) * 6, ride.z + Math.cos(ride.h) * 6) > 0 : true;
-    let s2 = 0;
-    if (!road) { const l = world.roadLift(ride.x + Math.sin(ride.h + 0.6) * 6, ride.z + Math.cos(ride.h + 0.6) * 6) > 0, r = world.roadLift(ride.x + Math.sin(ride.h - 0.6) * 6, ride.z + Math.cos(ride.h - 0.6) * 6) > 0; s2 = l ? -0.6 : r ? 0.6 : 0.3; }
-    return { thr: t < 9 ? 1 : 0, brk: t >= 9 ? 1 : 0, st: s2 };
+  // follow the roads to a point some 250 m off, the way a player would
+  const G = police.ensureGraph();
+  let path = null;
+  if (G && G.count) { const s0 = G.nearest(ride.x, ride.z, 80); let best = -1, bd = 1e9; for (let i = 0; i < G.count; i += 7) { const d = Math.abs(Math.hypot(G.X[i] - ride.x, G.Z[i] - ride.z) - 250); if (d < bd) { bd = d; best = i; } } path = G.path(s0, best, 20000); }
+  out.pathLen = path ? path.length : 0;
+  let t = 0, maxV = 0, dist = 0, lx = ride.x, lz = ride.z, pi = 0, roadT = 0, frames = 0;
+  R.test = () => {
+    t += 1 / 60; frames++; if (ride.surface(ride.x, ride.z) === 'road') roadT++;
+    if (!path) return { thr: 0.6, brk: 0, st: 0 };
+    while (pi < path.length - 1 && Math.hypot(path[pi][0] - ride.x, path[pi][1] - ride.z) < 6) pi++;
+    const [tx, tz] = path[pi]; let dh = Math.atan2(tx - ride.x, tz - ride.z) - ride.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    const turn = Math.abs(dh);
+    return { thr: turn > 0.6 ? 0.2 : Math.abs(ride.v) < 16 ? 1 : 0.3, brk: turn > 0.9 && ride.v > 6 ? 1 : 0, st: THREE.MathUtils.clamp(-dh * 2, -1, 1) };
   };
   const iv = setInterval(() => {
-    maxV = Math.max(maxV, Math.abs(ride.v)); dist += Math.hypot(ride.x - lx, ride.z - lz); lx = ride.x; lz = ride.z; if (ride.fallen > 0) crashes++;
-    if (t > 12) {
+    maxV = Math.max(maxV, Math.abs(ride.v)); dist += Math.hypot(ride.x - lx, ride.z - lz); lx = ride.x; lz = ride.z;
+    if (t > 25 || !R.on || (path && pi >= path.length - 1)) {
       clearInterval(iv); R.test = null;
-      Object.assign(out, { maxKmh: Math.round(maxV * 3.6), dist: Math.round(dist), end: [ride.x, ride.z].map((v) => +v.toFixed(1)), crashedFrames: crashes, riding: R.on, surface: ride.surface(ride.x, ride.z), lean: +ride.roll.toFixed(2) });
+      Object.assign(out, { secs: +t.toFixed(1), maxKmh: Math.round(maxV * 3.6), dist: Math.round(dist), end: [ride.x, ride.z].map((v) => +v.toFixed(1)), pathDone: path ? pi + '/' + path.length : '-', onRoad: frames ? Math.round(roadT / frames * 100) + '%' : '-', crash: R.lastCrash || null, riding: R.on });
       const d = $('#dbg'); if (d) d.textContent += '\nridetest ' + JSON.stringify(out);
       if (params.has('crimetest')) crimeTest();
     }

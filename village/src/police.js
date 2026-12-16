@@ -98,9 +98,11 @@ export class Police {
   }
 
   // a car comes in on a road some way off, out of the visitor's sight if it can
+  ensureGraph() { if (!this.graph && this.env.world) this.graph = roadGraph(this.env.world.data.roads); return this.graph; }
+
   spawnCar(px, pz) {
     const { world, groundY, waterY } = this.env;
-    if (!this.graph && world) this.graph = roadGraph(world.data.roads);
+    this.ensureGraph();
     let sx = null, sz = null;
     const G = this.graph;
     for (let t = 0; t < 40 && sx == null; t++) {
