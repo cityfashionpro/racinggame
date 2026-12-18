@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#123b3a">
+<title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
+<meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, কম্পিউটারের সাথে বা এক ফোনে।">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="app">
+
+  <!-- home -->
+  <section id="scr-home" class="screen">
+    <div class="logo">
+      <div class="logo-dice"><i></i><i></i><i></i><i></i><i></i></div>
+      <h1>লুডু আড্ডা</h1>
+      <p class="tag">বন্ধুদের সাথে লুডু, যেখানেই থাকো</p>
+    </div>
+    <label class="name-row">তোমার নাম
+      <input id="in-name" maxlength="16" autocomplete="nickname" placeholder="নাম লেখো">
+    </label>
+    <div class="menu">
+      <button class="big b-online" data-go="online"><b>বন্ধুদের সাথে অনলাইন</b><span>রুম কোড বা লিংক দিয়ে</span></button>
+      <button class="big b-bot" data-go="bot"><b>কম্পিউটারের সাথে</b><span>একা খেলো</span></button>
+      <button class="big b-local" data-go="local"><b>এক ফোনে সবাই</b><span>পালা করে চাল দাও</span></button>
+      <button class="big b-resume hidden" id="btn-resume"><b>আগের খেলা চালিয়ে যাও</b><span></span></button>
+    </div>
+    <button class="link" data-go="rules">নিয়মগুলো দেখো</button>
+  </section>
+
+  <!-- online: make or join a room -->
+  <section id="scr-online" class="screen hidden">
+    <button class="back" data-go="home">‹ ফিরে যাও</button>
+    <h2>অনলাইন খেলা</h2>
+    <div class="card">
+      <h3>নতুন রুম বানাও</h3>
+      <div class="seg" id="seg-online-mode">
+        <button data-mode="1v1" class="on">1 vs 1</button>
+        <button data-mode="2v2">2 vs 2</button>
+      </div>
+      <button class="primary" id="btn-create">রুম বানাও</button>
+    </div>
+    <div class="card">
+      <h3>বন্ধুর রুমে যোগ দাও</h3>
+      <input id="in-code" class="code-in" maxlength="5" placeholder="রুম কোড" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      <button class="primary" id="btn-join">যোগ দাও</button>
+    </div>
+  </section>
+
+  <!-- computer / local setup -->
+  <section id="scr-setup" class="screen hidden">
+    <button class="back" data-go="home">‹ ফিরে যাও</button>
+    <h2 id="setup-title">কম্পিউটারের সাথে</h2>
+    <div class="seg" id="seg-setup-mode">
+      <button data-mode="1v1" class="on">1 vs 1</button>
+      <button data-mode="2v2">2 vs 2</button>
+    </div>
+    <p class="hint" id="setup-hint"></p>
+    <div id="setup-seats" class="seats"></div>
+    <button class="primary" id="btn-setup-start">খেলা শুরু</button>
+  </section>
+
+  <!-- online lobby -->
+  <section id="scr-lobby" class="screen hidden">
+    <button class="back" id="btn-lobby-leave">‹ বেরিয়ে যাও</button>
+    <h2>রুম</h2>
+    <div class="room-code" id="room-code">-----</div>
+    <div class="share-row">
+      <button id="btn-share">লিংক পাঠাও</button>
+      <button id="btn-copy">কোড কপি</button>
+    </div>
+    <p class="hint" id="lobby-hint"></p>
+    <div class="seg hidden" id="seg-lobby-mode">
+      <button data-mode="1v1">1 vs 1</button>
+      <button data-mode="2v2">2 vs 2</button>
+    </div>
+    <div id="lobby-seats" class="seats"></div>
+    <button class="primary" id="btn-start">খেলা শুরু</button>
+    <p class="status" id="lobby-status"></p>
+  </section>
+
+  <!-- game -->
+  <section id="scr-game" class="screen hidden">
+    <div class="topbar">
+      <button class="icon" id="btn-menu" aria-label="মেনু">☰</button>
+      <div class="banner" id="banner"></div>
+      <button class="icon" id="btn-emoji" aria-label="ইমোজি">😊</button>
+    </div>
+    <div class="arena">
+      <div class="bars top"><div class="pbar" data-corner="0"></div><div class="pbar" data-corner="1"></div></div>
+      <div class="board-wrap"><svg id="board"></svg><div class="toast" id="toast"></div></div>
+      <div class="bars bottom"><div class="pbar" data-corner="3"></div><div class="pbar" data-corner="2"></div></div>
+    </div>
+    <div class="emoji-pop hidden" id="emoji-pop"></div>
+  </section>
+
+  <!-- rules -->
+  <section id="scr-rules" class="screen hidden">
+    <button class="back" data-go="home">‹ ফিরে যাও</button>
+    <h2>নিয়ম</h2>
+    <ul class="rules">
+      <li>ঘর থেকে গুটি বের করতে ছক্কা (৬) লাগে।</li>
+      <li>৬ পড়লে আরেকবার চাল। পরপর তিনবার ৬ পড়লে সেই পালা বাতিল।</li>
+      <li>অন্যের গুটির ঘরে ঠিক পড়লে সেটা কেটে ঘরে ফেরত যায়, আর তুমি আরেকবার চাল পাও।</li>
+      <li>তারা আঁকা ঘর আর রঙিন শুরুর ঘর নিরাপদ: সেখানে কাটা যায় না।</li>
+      <li>পুরো ঘুরে নিজের রঙের লম্বা ঘর দিয়ে মাঝখানে পৌঁছাতে হয়। শেষ ঘরে যেতে ঠিক সংখ্যা লাগে। গুটি পৌঁছালে আরেকবার চাল।</li>
+      <li>1 vs 1: যে আগে চারটা গুটি পৌঁছায় সে জেতে।</li>
+      <li>2 vs 2: মুখোমুখি দুই রং এক দল (লাল+হলুদ, সবুজ+নীল)। দলের সাথীর গুটি কাটা যায় না। নিজের চারটা শেষ হলে সাথীর গুটি চালাও। দুজনের আটটা গুটি আগে পৌঁছালে সেই দল জেতে।</li>
+      <li>অনলাইনে ৩০ সেকেন্ডে চাল না দিলে খেলা নিজেই চাল দিয়ে দেয়। কেউ বেরিয়ে গেলে কম্পিউটার তার হয়ে খেলে, ফিরে এলে আবার সে খেলে।</li>
+    </ul>
+  </section>
+
+  <!-- overlays -->
+  <div class="overlay hidden" id="ov-menu">
+    <div class="sheet">
+      <h3>মেনু</h3>
+      <button id="btn-sound">শব্দ: চালু</button>
+      <button id="btn-rules2">নিয়ম</button>
+      <button id="btn-share2" class="hidden">বন্ধুকে লিংক পাঠাও</button>
+      <button id="btn-quit" class="danger">খেলা ছেড়ে দাও</button>
+      <button id="btn-close-menu" class="primary">খেলায় ফেরো</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-result">
+    <div class="sheet result">
+      <div class="trophy">🏆</div>
+      <h2 id="res-title"></h2>
+      <ol id="res-list"></ol>
+      <button class="primary" id="btn-again">আবার খেলো</button>
+      <button id="btn-home">মূল মেনু</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-msg">
+    <div class="sheet"><p id="msg-text"></p><button class="primary" id="msg-ok">ঠিক আছে</button></div>
+  </div>
+  <div class="netbar hidden" id="netbar"></div>
+</div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="src/app.js?v=1"></script>
+</body>
+</html>

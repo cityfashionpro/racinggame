@@ -1,0 +1,707 @@
+// লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
+import * as R from './rules.js';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js';
+import { Board, PAL } from './board.js';
+import { sfx, sound, setSound } from './sound.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const PEER_PREFIX = 'ludoadda-v1-';
+const COLOR_BN = { red: 'লাল', green: 'সবুজ', yellow: 'হলুদ', blue: 'নীল' };
+const EMOJIS = ['😂', '😎', '😡', '😭', '👍', '🔥', '🙏', '😱', 'ভালো চাল!', 'তাড়াতাড়ি চালো', 'হা হা, কেটে দিলাম', 'এইবার জিতবো', 'ধুর!', 'ভালো খেলা'];
+
+// ---------- storage ----------
+function rid(n = 12) { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(v => 'abcdefghijkmnpqrstuvwxyz23456789'[v % 32]).join(''); }
+const store = {
+  get(k, d = null) { try { const v = localStorage.getItem('ludo:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('ludo:' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('ludo:' + k); } catch {} },
+};
+let PID = store.get('pid');
+if (!PID) { PID = rid(); store.set('pid', PID); }
+function myName() {
+  const v = $('#in-name').value.trim().slice(0, 16);
+  if (v) { store.set('name', v); return v; }
+  return store.get('name') || 'খেলোয়াড়';
+}
+
+// ---------- screens ----------
+function show(id) {
+  $$('.screen').forEach(s => s.classList.toggle('hidden', s.id !== 'scr-' + id));
+  $('#emoji-pop').classList.add('hidden');
+}
+function overlay(id, on) { $('#ov-' + id).classList.toggle('hidden', !on); }
+function message(text, then) {
+  $('#msg-text').textContent = text;
+  overlay('msg', true);
+  $('#msg-ok').onclick = () => { overlay('msg', false); then && then(); };
+}
+let netTimer = null;
+function netbar(text, ok = false, ms = 0) {
+  const b = $('#netbar');
+  clearTimeout(netTimer);
+  if (!text) { b.classList.add('hidden'); return; }
+  b.textContent = text;
+  b.classList.toggle('ok', ok);
+  b.classList.remove('hidden');
+  if (ms) netTimer = setTimeout(() => b.classList.add('hidden'), ms);
+}
+
+// ---------- session ----------
+// One active session: {kind: 'local'|'host'|'client', host?, client?, peer?}
+let S = null;
+
+function lobbyOf() { return S.kind === 'client' ? S.client.lobby : S.host.lobbyMsg(); }
+function stateOf() { return S.kind === 'client' ? S.client.state : S.host.state; }
+function deadlineOf() { return S.kind === 'client' ? S.client.deadline : (S.host.turnDeadline || 0); }
+/** seat indices this device plays */
+function mySeats() {
+  const lb = lobbyOf();
+  if (!lb) return [];
+  return lb.seats.map((s, i) => (s.pid === PID || (S.kind === 'local' && s.kind === 'human')) ? i : -1).filter(i => i >= 0);
+}
+function seatPid(i) { return lobbyOf().seats[i].pid; }
+
+function act(seat, action) {
+  if (S.kind === 'client') {
+    if (action.type === 'roll') S.client.roll(); else S.client.move(action.color, action.token);
+  } else {
+    S.host.act(seatPid(seat), action);
+  }
+}
+function sendEmoji(e) {
+  if (S.kind === 'client') S.client.emoji(e);
+  else S.host.emoji(S.kind === 'local' ? seatPid(game.lastMine ?? mySeats()[0]) : PID, e);
+}
+
+function endSession() {
+  if (!S) return;
+  try { S.host && S.host.destroy(); } catch {}
+  try { S.net && S.net.destroy(); } catch {}
+  S = null;
+  game.stop();
+  netbar('');
+}
+
+// ---------- the game view ----------
+const game = {
+  board: null,
+  queue: [],
+  busy: false,
+  shownSeq: -1,
+  gameId: null,
+  sentFor: -1,
+  lastMine: null,
+  timerRaf: 0,
+  init() {
+    this.board = new Board($('#board'));
+    this.board.onTap = m => this.tapMove(m);
+    $$('.pbar').forEach(b => {
+      b.innerHTML = '<div class="av"><span></span><div class="ring"></div></div><div class="info"><div class="nm"></div><div class="sub"></div></div><div class="dice"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>';
+      b.querySelector('.dice').addEventListener('click', () => this.tapDice(b));
+    });
+  },
+  stop() { this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); },
+  bar(color) { return $(`.pbar[data-corner="${this.board.screenCorner(color)}"]`); },
+
+  begin(state) {
+    this.stop();
+    this.gameId = state.colors.join() + ':' + Date.now();
+    const mine = mySeats();
+    const myColor = mine.length ? state.colors[mine[0]] : 'red';
+    this.board.setRotation((3 - { red: 0, green: 1, yellow: 2, blue: 3 }[myColor] + 4) % 4);
+    this.board.reset(state);
+    this.board.setHints([]);
+    this.shownSeq = state.seq;
+    this.dice = {};
+    this.renderBars(state);
+    overlay('result', false);
+    show('game');
+    this.tick();
+    this.afterState(state, true);
+  },
+
+  push(state) {
+    if (!state) return;
+    if (state.seq <= 1 && this.shownSeq > 1) { this.begin(state); return; }
+    if (state.seq <= this.shownSeq) return;
+    this.queue.push(state);
+    this.pump();
+  },
+
+  async pump() {
+    if (this.busy) return;
+    this.busy = true;
+    while (this.queue.length) {
+      const st = this.queue.shift();
+      if (st.seq <= this.shownSeq) continue;
+      const gid = this.gameId;
+      await this.play(st);
+      if (gid !== this.gameId) break;
+      this.shownSeq = st.seq;
+      this.afterState(st, !this.queue.length);
+    }
+    this.busy = false;
+  },
+
+  async play(st) {
+    const e = st.last;
+    this.board.setHints([]);
+    if (!e) return;
+    if (e.type === 'roll' || e.type === 'noMove' || e.type === 'threeSixes') {
+      const bar = this.bar(e.color);
+      this.renderBars(st, e.color);
+      const d = bar.querySelector('.dice');
+      d.classList.remove('mine', 'idle');
+      d.classList.add('rolling');
+      sfx.dice();
+      const t0 = performance.now();
+      while (performance.now() - t0 < DEFAULT_TIMING.diceMs - 100) {
+        this.face(d, 1 + Math.floor(Math.random() * 6));
+        await wait(70);
+      }
+      d.classList.remove('rolling');
+      this.face(d, e.dice);
+      this.dice[e.color] = e.dice;
+      if (e.dice === 6) sfx.six();
+      if (e.type === 'noMove') { toast(e.dice === 6 ? 'চালার মতো গুটি নেই' : 'চাল নেই'); await wait(650); }
+      if (e.type === 'threeSixes') { toast('পরপর তিন ছক্কা! পালা বাতিল'); await wait(900); }
+    } else if (e.type === 'move') {
+      await this.board.animateTo(st, {
+        stepMs: DEFAULT_TIMING.stepMs,
+        onStep: p => sfx.step(p),
+        onCapture: () => { sfx.capture(); toast('কেটে দিয়েছে!'); vibrate(80); },
+        onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); },
+      });
+    }
+  },
+
+  face(d, v) { d.className = d.className.replace(/\bd\d\b/g, '').trim() + ' d' + v; },
+
+  renderBars(st, rolling = null) {
+    const lb = lobbyOf();
+    $$('.pbar').forEach(b => { b.classList.add('empty'); b.classList.remove('active', 'away'); });
+    const mine = mySeats();
+    st.colors.forEach((c, i) => {
+      const b = this.bar(c);
+      const seat = lb && lb.seats[i];
+      b.classList.remove('empty');
+      b.style.setProperty('--pc', PAL[c].main);
+      b.dataset.color = c;
+      b.dataset.seat = i;
+      const home = st.tokens[c].filter(p => p === R.HOME).length;
+      b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? '🤖' : (st.players[i].name || '?').slice(0, 1);
+      b.querySelector('.nm').textContent = (seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '');
+      let sub = `${COLOR_BN[c]} · ঘরে ${home}/4`;
+      if (st.mode === '2v2') sub = (st.teams[c] === 0 ? 'দল ১' : 'দল ২') + ' · ' + sub;
+      if (seat && seat.kind === 'human' && !seat.connected) { sub = 'সংযোগ নেই, কম্পিউটার খেলছে'; b.classList.add('away'); }
+      b.querySelector('.sub').textContent = sub;
+      const active = st.phase !== 'over' && (rolling ? rolling === c : st.turn === i);
+      b.classList.toggle('active', active);
+      const d = b.querySelector('.dice');
+      if (!d.className.match(/\bd\d\b/)) this.face(d, this.dice?.[c] || 6);
+    });
+  },
+
+  afterState(st, last) {
+    this.renderBars(st);
+    if (!last) return;
+    if (st.phase === 'over') { setTimeout(() => this.result(st), 600); return; }
+    const mine = mySeats();
+    const myTurn = mine.includes(st.turn);
+    const color = st.colors[st.turn];
+    const bar = this.bar(color);
+    const d = bar.querySelector('.dice');
+    $$('.dice').forEach(x => x.classList.remove('mine', 'idle'));
+    const lb = lobbyOf();
+    const name = lb.seats[st.turn].name;
+    if (myTurn) this.lastMine = st.turn;
+    const who = S.kind === 'local' && mine.length > 1 ? `${name}, ` : '';
+    if (st.phase === 'roll') {
+      if (myTurn) {
+        d.classList.add('mine');
+        setBanner(`${who}তোমার পালা: ছক্কা চালো 🎲`);
+        if (this.sentFor !== st.seq) { sfx.myTurn(); vibrate(40); }
+      } else {
+        d.classList.add('idle');
+        setBanner(`${name}-এর পালা`);
+      }
+    } else if (st.phase === 'move') {
+      if (myTurn) {
+        const moves = R.legalMoves(st);
+        this.board.setHints(moves);
+        setBanner(`${who}কোন গুটি চালবে? (${st.dice})`);
+        // only one real choice: play it
+        const distinct = new Set(moves.map(m => m.color + m.from));
+        if (distinct.size === 1) setTimeout(() => { if (this.shownSeq === st.seq && !this.busy) this.tapMove(moves[0]); }, 380);
+      } else setBanner(`${name} চাল দিচ্ছে…`);
+    }
+  },
+
+  tapDice(bar) {
+    const st = stateOf();
+    if (!st || this.busy || st.seq !== this.shownSeq || st.phase !== 'roll') return;
+    const seat = +bar.dataset.seat;
+    if (seat !== st.turn || !mySeats().includes(seat) || this.sentFor === st.seq) return;
+    this.sentFor = st.seq;
+    sfx.unlock();
+    bar.querySelector('.dice').classList.remove('mine');
+    act(seat, { type: 'roll' });
+  },
+
+  tapMove(m) {
+    const st = stateOf();
+    if (!st || this.busy || st.seq !== this.shownSeq || st.phase !== 'move') return;
+    if (!mySeats().includes(st.turn) || this.sentFor === st.seq) return;
+    this.sentFor = st.seq;
+    this.board.setHints([]);
+    act(st.turn, { type: 'move', color: m.color, token: m.token });
+  },
+
+  tick() {
+    // turn timer ring for online games
+    cancelAnimationFrame(this.timerRaf);
+    const loop = () => {
+      const st = stateOf && S ? stateOf() : null;
+      $$('.pbar .ring').forEach(r => r.style.background = '');
+      if (st && st.phase !== 'over' && S && S.kind !== 'local' && !this.busy) {
+        const dl = deadlineOf();
+        if (dl) {
+          const left = Math.max(0, dl - Date.now());
+          const frac = Math.min(1, left / DEFAULT_TIMING.turnMs);
+          const ring = this.bar(st.colors[st.turn]).querySelector('.ring');
+          const col = frac < 0.3 ? '#ff5a4f' : '#ffffffcc';
+          ring.style.background = `conic-gradient(${col} ${frac * 360}deg, transparent 0)`;
+          ring.style.mask = ring.style.webkitMask = 'radial-gradient(circle, transparent 62%, #000 64%)';
+        }
+      }
+      this.timerRaf = requestAnimationFrame(loop);
+    };
+    this.timerRaf = requestAnimationFrame(loop);
+  },
+
+  result(st) {
+    if (stateOf() !== st && stateOf()?.seq !== st.seq) return;
+    const lb = lobbyOf();
+    const mine = mySeats();
+    const winners = st.colors.filter(c => st.teams[c] === st.winnerTeam);
+    const iWon = S.kind !== 'local' && winners.some(c => mine.includes(st.colors.indexOf(c)));
+    const names = winners.map(c => lb.seats[st.colors.indexOf(c)].name);
+    let title;
+    if (S.kind === 'local' && mine.length > 1) title = `${names.join(' আর ')} জিতেছে!`;
+    else if (iWon || (S.kind === 'local' && winners.some(c => mine.includes(st.colors.indexOf(c))))) title = st.mode === '2v2' ? 'তোমার দল জিতেছে! 🎉' : 'তুমি জিতেছ! 🎉';
+    else title = `${names.join(' আর ')} জিতেছে`;
+    const won = title.includes('🎉') || (S.kind === 'local' && mine.length > 1);
+    won ? sfx.win() : sfx.lose();
+    $('.trophy').textContent = won ? '🏆' : '🎲';
+    $('#res-title').textContent = title;
+    // order: finished first, then by progress
+    const prog = c => st.tokens[c].reduce((a, p) => a + (p < 0 ? 0 : p + 1), 0);
+    const order = st.finished.concat(st.colors.filter(c => !st.finished.includes(c)).sort((a, b) => prog(b) - prog(a)));
+    $('#res-list').innerHTML = order.map(c => {
+      const i = st.colors.indexOf(c);
+      const home = st.tokens[c].filter(p => p === R.HOME).length;
+      return `<li><span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)} <small>(${COLOR_BN[c]}, ঘরে ${home}/4)</small></li>`;
+    }).join('');
+    const canAgain = S.kind !== 'client';
+    $('#btn-again').classList.toggle('hidden', !canAgain);
+    $('#btn-again').textContent = S.kind === 'host' ? 'আবার খেলো (রুমে ফেরো)' : 'আবার খেলো';
+    if (!canAgain) $('#res-list').insertAdjacentHTML('afterend', '');
+    overlay('result', true);
+    setBanner(S.kind === 'client' ? 'হোস্ট চাইলে আবার শুরু করবে' : 'খেলা শেষ');
+  },
+
+  emoji(msg) {
+    const st = stateOf();
+    if (!st) return;
+    const c = st.colors[msg.seat];
+    if (!c) return;
+    const b = this.bar(c);
+    b.querySelector('.bubble')?.remove();
+    const el = document.createElement('div');
+    el.className = 'bubble';
+    el.textContent = msg.e;
+    b.appendChild(el);
+    sfx.emoji();
+    setTimeout(() => el.remove(), 2600);
+  },
+};
+
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
+let toastT = null;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1300); }
+function setBanner(t) { $('#banner').textContent = t; }
+
+// ---------- common change handler ----------
+function onChange() {
+  if (!S) return;
+  const lb = lobbyOf();
+  const st = stateOf();
+  if (S.kind === 'local') store.set('local', S.host.snapshot());
+  if (S.kind === 'host') store.set('host', { code: S.code, t: Date.now(), snap: S.host.snapshot() });
+  if (st) {
+    if (game.gameId == null) game.begin(st);
+    else game.push(st);
+    if (!game.busy) game.renderBars(game.queue.length ? stateOf() : st);
+  } else if (S.kind !== 'local') {
+    if (game.gameId != null) { game.stop(); overlay('result', false); }
+    renderLobby(lb);
+    if ($('#scr-lobby').classList.contains('hidden')) show('lobby');
+  }
+}
+
+// ---------- seat cards (lobby and setup) ----------
+function seatCard(s, i, mode, extra = {}) {
+  const team = mode === '2v2' ? `<span class="team">দল ${i % 2 ? 2 : 1}</span>` : '';
+  let nm, sub;
+  if (s.kind === 'open') { nm = 'খালি'; sub = extra.openSub || 'বন্ধুর অপেক্ষায়'; }
+  else if (s.kind === 'bot') { nm = '🤖 কম্পিউটার'; sub = extra.botSub || ''; }
+  else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
+  const me = s.pid === PID ? ' me' : '';
+  return `<button class="seat ${s.color} ${s.kind}${me}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}"></div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
+}
+
+function renderLobby(lb) {
+  if (!lb) return;
+  const isHost = S.kind === 'host';
+  $('#room-code').textContent = S.code || lb.code || '-----';
+  $('#seg-lobby-mode').classList.toggle('hidden', !isHost);
+  $$('#seg-lobby-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === lb.mode));
+  const open = lb.seats.filter(s => s.kind === 'open').length;
+  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: 'ছুঁলে কম্পিউটার বসবে', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' })).join('');
+  $$('#lobby-seats .seat').forEach(b => b.onclick = () => {
+    const i = +b.dataset.seat, s = lb.seats[i];
+    if (isHost) { if (s.kind === 'open') S.host.setSeatKind(i, 'bot'); else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
+    else if (s.kind === 'open') S.client.sit(i);
+  });
+  $('#btn-start').classList.toggle('hidden', !isHost);
+  $('#btn-start').disabled = open > 0;
+  const modeTxt = lb.mode === '2v2' ? '2 vs 2: মুখোমুখি দুজন এক দল।' : '1 vs 1।';
+  $('#lobby-hint').textContent = isHost
+    ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও। খালি ঘরে কম্পিউটারও বসাতে পারো।` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
+    : `${modeTxt} হোস্ট খেলা শুরু করবে।`;
+}
+
+// ---------- local and computer games ----------
+let setupKind = 'bot', setupMode = '1v1', setupSeats = [];
+function openSetup(kind) {
+  setupKind = kind;
+  $('#setup-title').textContent = kind === 'bot' ? 'কম্পিউটারের সাথে' : 'এক ফোনে সবাই';
+  buildSetupSeats();
+  show('setup');
+}
+function buildSetupSeats() {
+  $$('#seg-setup-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === setupMode));
+  const colors = SEAT_COLORS[setupMode];
+  const name = myName();
+  setupSeats = colors.map((c, i) => i === 0
+    ? { color: c, kind: 'human', pid: PID, name, connected: true }
+    : setupKind === 'bot' ? { color: c, kind: 'bot', name: 'কম্পিউটার' } : { color: c, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true });
+  renderSetupSeats();
+}
+function renderSetupSeats() {
+  $('#setup-hint').textContent = (setupMode === '2v2' ? 'মুখোমুখি দুজন এক দল। ' : '') + 'অন্য ঘর ছুঁলে কম্পিউটার আর মানুষ বদলায়।';
+  $('#setup-seats').innerHTML = setupSeats.map((s, i) => seatCard(s, i, setupMode, { humanSub: i === 0 ? 'তুমি' : 'এই ফোনে' })).join('');
+  $$('#setup-seats .seat').forEach(b => b.onclick = () => {
+    const i = +b.dataset.seat;
+    if (i === 0) return;
+    const s = setupSeats[i];
+    setupSeats[i] = s.kind === 'bot' ? { color: s.color, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true } : { color: s.color, kind: 'bot', name: 'কম্পিউটার' };
+    renderSetupSeats();
+  });
+}
+function startLocal(restore = null) {
+  endSession();
+  const host = new HostCore({ me: { pid: PID, name: myName() }, mode: setupMode, local: true, restore, onChange: () => onChange(), onEmoji: m => game.emoji(m) });
+  S = { kind: 'local', host };
+  if (!restore) {
+    setupSeats.forEach((s, i) => {
+      if (i === 0) return;
+      if (s.kind === 'bot') host.setSeatKind(i, 'bot');
+      else { host.setSeatKind(i, 'local'); host.seats[i].name = s.name; }
+    });
+    host.start();
+  } else onChange();
+}
+
+// ---------- online: PeerJS transport ----------
+const ICE_HINT = 'ইন্টারনেট চেক করো। মোবাইল ডেটা আর ওয়াই-ফাই দুটোতেই চলে।';
+
+class PeerHostNet {
+  constructor(code, cb) {
+    this.code = code; this.cb = cb; this.conns = new Map(); this.seen = new Map(); this.dead = false;
+    this.open();
+    this.ping = setInterval(() => this.heartbeat(), 4000);
+  }
+  open() {
+    this.peer = new Peer(PEER_PREFIX + this.code, { debug: 0 });
+    this.peer.on('open', () => this.cb.onOpen());
+    this.peer.on('connection', conn => this.attach(conn));
+    this.peer.on('disconnected', () => { if (!this.dead) setTimeout(() => { try { this.peer.reconnect(); } catch {} }, 1500); });
+    this.peer.on('error', e => this.cb.onError(e.type, e));
+  }
+  attach(conn) {
+    let pid = null;
+    conn.on('data', m => {
+      if (!m || typeof m !== 'object') return;
+      if (m.t === 'hello' && typeof m.pid === 'string') {
+        pid = m.pid.slice(0, 24);
+        const old = this.conns.get(pid);
+        if (old && old !== conn) { try { old.close(); } catch {} }
+        this.conns.set(pid, conn);
+      }
+      if (!pid) return;
+      this.seen.set(pid, Date.now());
+      if (m.t === 'pong') return;
+      this.cb.onData(pid, m);
+    });
+    conn.on('close', () => { if (pid && this.conns.get(pid) === conn) { this.conns.delete(pid); this.cb.onClose(pid); } });
+    conn.on('error', () => {});
+  }
+  heartbeat() {
+    const now = Date.now();
+    for (const [pid, conn] of this.conns) {
+      if (now - (this.seen.get(pid) || now) > 15000) { this.conns.delete(pid); try { conn.close(); } catch {} this.cb.onClose(pid); continue; }
+      this.send(pid, { t: 'ping' });
+    }
+  }
+  send(pid, m) { const c = this.conns.get(pid); if (c && c.open) try { c.send(m); } catch {} }
+  broadcast(m) { for (const pid of this.conns.keys()) this.send(pid, m); }
+  destroy() { this.dead = true; clearInterval(this.ping); this.broadcast({ t: 'closed' }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 300); }
+}
+
+class PeerClientNet {
+  constructor(code, cb) {
+    this.code = code; this.cb = cb; this.dead = false; this.tries = 0; this.conn = null; this.last = 0;
+    this.peer = new Peer({ debug: 0 });
+    this.peer.on('open', () => this.connect());
+    this.peer.on('disconnected', () => { if (!this.dead) setTimeout(() => { try { this.peer.reconnect(); } catch {} }, 1500); });
+    this.peer.on('error', e => {
+      if (e.type === 'peer-unavailable') { this.cb.onStatus('nohost'); this.retry(); }
+      else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') { this.cb.onStatus('net'); this.retry(); }
+      else this.cb.onStatus('error', e.type);
+    });
+    this.watch = setInterval(() => {
+      if (this.conn && this.conn.open && Date.now() - this.last > 15000) { try { this.conn.close(); } catch {} }
+    }, 3000);
+  }
+  connect() {
+    if (this.dead) return;
+    if (this.peer.disconnected) { try { this.peer.reconnect(); } catch {} }
+    const conn = this.peer.connect(PEER_PREFIX + this.code, { reliable: true, serialization: 'json' });
+    this.conn = conn;
+    const to = setTimeout(() => { if (!conn.open) { try { conn.close(); } catch {} this.retry(); } }, 12000);
+    conn.on('open', () => { clearTimeout(to); this.tries = 0; this.last = Date.now(); this.cb.onOpen(); });
+    conn.on('data', m => {
+      this.last = Date.now();
+      if (m && m.t === 'ping') { try { conn.send({ t: 'pong' }); } catch {} return; }
+      if (m && m.t === 'closed') { this.cb.onStatus('closed'); return; }
+      this.cb.onData(m);
+    });
+    conn.on('close', () => { clearTimeout(to); if (this.conn === conn && !this.dead) { this.cb.onStatus('lost'); this.retry(); } });
+    conn.on('error', () => {});
+  }
+  retry() {
+    if (this.dead || this.retryT) return;
+    this.tries++;
+    if (this.tries > 40) { this.cb.onStatus('giveup'); return; }
+    this.retryT = setTimeout(() => { this.retryT = null; this.connect(); }, Math.min(3000, 800 + this.tries * 400));
+  }
+  send(m) { if (this.conn && this.conn.open) try { this.conn.send(m); } catch {} }
+  destroy() { this.dead = true; clearInterval(this.watch); clearTimeout(this.retryT); this.send({ t: 'bye' }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 300); }
+}
+
+function roomUrl(code) { return location.origin + location.pathname + '?r=' + code; }
+
+function startHost(mode, restore = null, code = null) {
+  if (typeof Peer === 'undefined') { message('অনলাইন খেলার ফাইল লোড হয়নি। পেজটা আবার খোলো।'); return; }
+  endSession();
+  code = code || makeCode();
+  let host;
+  const net = new PeerHostNet(code, {
+    onOpen: () => { netbar('রুম তৈরি, বন্ধুদের অপেক্ষায়', true, 2500); },
+    onData: (pid, m) => host.handle(pid, m),
+    onClose: pid => host.leave(pid),
+    onError: (type) => {
+      if (type === 'unavailable-id') {
+        if (restore) { netbar('আগের রুম আবার খুলছি…'); setTimeout(() => { try { net.peer.destroy(); } catch {} net.open(); }, 4000); }
+        else { const nc = makeCode(); net.code = nc; S.code = nc; host.code = nc; try { net.peer.destroy(); } catch {} net.open(); history.replaceState(null, '', '?r=' + nc); onChange(); }
+      } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
+        netbar('সার্ভারের সাথে সংযোগ নেই। ' + ICE_HINT);
+      } else if (type === 'browser-incompatible') {
+        message('এই ব্রাউজারে অনলাইন খেলা চলে না। Chrome দিয়ে খোলো।');
+      }
+    },
+  });
+  host = new HostCore({
+    me: { pid: PID, name: myName() }, mode, code, restore,
+    send: (pid, m) => net.send(pid, m), broadcast: m => net.broadcast(m),
+    onChange: () => onChange(), onEmoji: m => game.emoji(m),
+  });
+  S = { kind: 'host', host, net, code };
+  history.replaceState(null, '', '?r=' + code);
+  $('#btn-share2').classList.remove('hidden');
+  if (restore && restore.state) { netbar('খেলা আবার চালু হলো', true, 2500); }
+  onChange();
+}
+
+function startClient(code) {
+  if (typeof Peer === 'undefined') { message('অনলাইন খেলার ফাইল লোড হয়নি। পেজটা আবার খোলো।'); return; }
+  endSession();
+  let client;
+  const net = new PeerClientNet(code, {
+    onOpen: () => { netbar('সংযুক্ত', true, 1500); client.hello(); },
+    onData: m => client.handle(m),
+    onStatus: (s, x) => {
+      if (s === 'nohost') netbar(S && S.client && S.client.lobby ? 'হোস্টের সাথে সংযোগ নেই, আবার চেষ্টা করছি…' : `রুম ${code} খুঁজছি… হোস্টের পেজ খোলা আছে তো?`);
+      else if (s === 'lost') netbar('সংযোগ কেটে গেছে, আবার জোড়া লাগাচ্ছি…');
+      else if (s === 'net') netbar('ইন্টারনেট নেই? আবার চেষ্টা করছি…');
+      else if (s === 'closed') { endSession(); store.del('room'); message('হোস্ট রুম বন্ধ করে দিয়েছে।', goHome); }
+      else if (s === 'giveup') { endSession(); message('রুমের সাথে জোড়া লাগানো গেল না। কোডটা ঠিক আছে কিনা দেখো।', goHome); }
+      else netbar('সমস্যা: ' + x);
+    },
+  });
+  client = new ClientCore({
+    me: { pid: PID, name: myName() },
+    send: m => net.send(m),
+    onChange: () => onChange(),
+    onEmoji: m => game.emoji(m),
+    onFull: m => { endSession(); store.del('room'); message(m.started ? 'এই রুমে খেলা শুরু হয়ে গেছে।' : 'রুমে আর জায়গা নেই।', goHome); },
+    onRematch: () => overlay('result', false),
+  });
+  S = { kind: 'client', client, net, code };
+  store.set('room', { code, t: Date.now() });
+  history.replaceState(null, '', '?r=' + code);
+  $('#room-code').textContent = code;
+  $('#lobby-seats').innerHTML = '';
+  $('#lobby-hint').textContent = 'রুমে ঢুকছি…';
+  $('#btn-start').classList.add('hidden');
+  $('#seg-lobby-mode').classList.add('hidden');
+  $('#btn-share2').classList.remove('hidden');
+  show('lobby');
+  netbar(`রুম ${code}-এ যোগ দিচ্ছি…`);
+}
+
+function goHome() {
+  endSession();
+  overlay('result', false); overlay('menu', false);
+  history.replaceState(null, '', location.pathname);
+  refreshResume();
+  show('home');
+}
+
+function quitGame() {
+  if (S && S.kind === 'host') store.del('host');
+  if (S && S.kind === 'client') store.del('room');
+  if (S && S.kind === 'local') store.del('local');
+  goHome();
+}
+
+async function share(code) {
+  const url = roomUrl(code);
+  const text = `লুডু আড্ডায় আমার সাথে খেলো! রুম কোড: ${code}`;
+  if (navigator.share) { try { await navigator.share({ title: 'লুডু আড্ডা', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  copy(url, 'লিংক কপি হয়েছে');
+}
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); netbar(done, true, 1800); }
+  catch { prompt('কপি করো:', text); }
+}
+
+function refreshResume() {
+  const loc = store.get('local');
+  const ok = loc && loc.state && loc.state.phase !== 'over';
+  $('#btn-resume').classList.toggle('hidden', !ok);
+  if (ok) $('#btn-resume span').textContent = (loc.mode === '2v2' ? '2 vs 2' : '1 vs 1') + ', এই ফোনে';
+}
+
+// ---------- wiring ----------
+function wire() {
+  $('#in-name').value = store.get('name') || '';
+  $('#in-name').addEventListener('change', () => myName());
+  $$('[data-go]').forEach(b => b.addEventListener('click', () => {
+    sfx.unlock();
+    const g = b.dataset.go;
+    if (g === 'online') show('online');
+    else if (g === 'bot' || g === 'local') openSetup(g);
+    else if (g === 'rules') show('rules');
+    else goHome();
+  }));
+  let onlineMode = '1v1';
+  $$('#seg-online-mode button').forEach(b => b.onclick = () => { onlineMode = b.dataset.mode; $$('#seg-online-mode button').forEach(x => x.classList.toggle('on', x === b)); });
+  $$('#seg-setup-mode button').forEach(b => b.onclick = () => { setupMode = b.dataset.mode; buildSetupSeats(); });
+  $$('#seg-lobby-mode button').forEach(b => b.onclick = () => S && S.kind === 'host' && S.host.setMode(b.dataset.mode));
+  $('#btn-create').onclick = () => { sfx.unlock(); myName(); startHost(onlineMode); };
+  $('#in-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+  $('#btn-join').onclick = () => {
+    sfx.unlock(); myName();
+    const code = $('#in-code').value.trim().toUpperCase();
+    if (code.length !== 5) { message('৫ অক্ষরের রুম কোড লেখো।'); return; }
+    startClient(code);
+  };
+  $('#in-code').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-join').click(); });
+  $('#btn-setup-start').onclick = () => { sfx.unlock(); setupSeats[0].name = myName(); store.del('local'); startLocal(); };
+  $('#btn-resume').onclick = () => { sfx.unlock(); const snap = store.get('local'); if (snap) { setupMode = snap.mode; startLocal(snap); } };
+  $('#btn-start').onclick = () => { sfx.unlock(); S && S.kind === 'host' && S.host.start(); };
+  $('#btn-share').onclick = () => S && share(S.code);
+  $('#btn-share2').onclick = () => { overlay('menu', false); S && S.code && share(S.code); };
+  $('#btn-copy').onclick = () => S && copy(S.code, 'কোড কপি হয়েছে');
+  $('#btn-lobby-leave').onclick = () => quitGame();
+  $('#btn-menu').onclick = () => { $('#btn-share2').classList.toggle('hidden', !(S && S.code)); overlay('menu', true); };
+  $('#btn-close-menu').onclick = () => overlay('menu', false);
+  const soundTxt = () => $('#btn-sound').textContent = 'শব্দ: ' + (sound.on ? 'চালু' : 'বন্ধ');
+  soundTxt();
+  $('#btn-sound').onclick = () => { setSound(!sound.on); soundTxt(); sfx.unlock(); };
+  $('#btn-rules2').onclick = () => message($$('.rules li').map(l => '• ' + l.textContent).join('\n'));
+  $('#btn-quit').onclick = () => {
+    overlay('menu', false);
+    const online = S && S.kind !== 'local';
+    if (S && S.kind === 'host') message('তুমি হোস্ট। তুমি বেরোলে সবার খেলা বন্ধ হবে।', () => quitGame());
+    else if (online) quitGame();
+    else quitGame();
+  };
+  $('#btn-again').onclick = () => {
+    overlay('result', false);
+    if (!S) return goHome();
+    if (S.kind === 'local') { S.host.rematch(); S.host.start(); }
+    else if (S.kind === 'host') S.host.rematch();
+  };
+  $('#btn-home').onclick = () => quitGame();
+  const pop = $('#emoji-pop');
+  pop.innerHTML = EMOJIS.map(e => `<button class="${e.length > 3 ? 'txt' : ''}">${e}</button>`).join('');
+  pop.querySelectorAll('button').forEach(b => b.onclick = () => { pop.classList.add('hidden'); S && sendEmoji(b.textContent); });
+  $('#btn-emoji').onclick = () => pop.classList.toggle('hidden');
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.kind === 'client' && S.client.lobby) S.net.send({ t: 'sync' }); });
+}
+
+function boot() {
+  game.init();
+  wire();
+  refreshResume();
+  const code = (new URLSearchParams(location.search).get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  if (code.length === 5) {
+    const h = store.get('host');
+    if (h && h.code === code && Date.now() - h.t < 3 * 3600e3) { startHost(h.snap.mode, h.snap, code); return; }
+    $('#in-code').value = code;
+    if (store.get('name')) { startClient(code); return; }
+    show('online');
+    netbar('নাম লিখে "যোগ দাও" চাপো', true, 4000);
+    $('#in-name').focus();
+    // the name box is on the home screen; put a copy here
+    const card = $('#btn-join').parentElement;
+    if (!card.querySelector('.name-copy')) {
+      const inp = document.createElement('input');
+      inp.className = 'name-copy'; inp.placeholder = 'তোমার নাম'; inp.maxLength = 16;
+      inp.oninput = () => { $('#in-name').value = inp.value; };
+      card.insertBefore(inp, $('#in-code'));
+      setTimeout(() => inp.focus(), 50);
+    }
+    return;
+  }
+  show('home');
+}
+
+window.__ludo = { get S() { return S; }, game, R };
+boot();

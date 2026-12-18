@@ -1,0 +1,200 @@
+// লুডু আড্ডা: game rules. Pure functions, no DOM, so the host, the bot and
+// the node tests all use the same code.
+//
+// Board: 15x15 grid, 52-square main track, clockwise.
+// Colours (physical corners): red top-left, green top-right,
+// yellow bottom-right, blue bottom-left. Turn order is clockwise.
+// Token position (relative to its own colour):
+//   -1      in the yard
+//   0..50   on the main track (0 = own start square)
+//   51..55  own home column
+//   56      home (finished)
+
+export const COLORS = ['red', 'green', 'yellow', 'blue'];
+export const START = { red: 0, green: 13, yellow: 26, blue: 39 };
+export const HOME = 56;
+export const LAST_TRACK = 50;
+export const SAFE_ABS = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+export const MODES = {
+  '1v1': { colors: ['red', 'yellow'], teams: { red: 0, yellow: 1 } },
+  '2v2': { colors: ['red', 'green', 'yellow', 'blue'], teams: { red: 0, green: 1, yellow: 0, blue: 1 } },
+};
+
+export function absPos(color, rel) {
+  if (rel < 0 || rel > LAST_TRACK) return -1;
+  return (START[color] + rel) % 52;
+}
+
+export function isSafeAbs(abs) { return SAFE_ABS.has(abs); }
+
+/**
+ * players: [{name, kind:'human'|'bot', id}] in seat order matching MODES[mode].colors
+ */
+export function createGame(mode, players, opts = {}) {
+  const m = MODES[mode];
+  if (!m) throw new Error('bad mode ' + mode);
+  const tokens = {};
+  for (const c of m.colors) tokens[c] = [-1, -1, -1, -1];
+  return {
+    mode,
+    colors: m.colors.slice(),
+    teams: { ...m.teams },
+    players: m.colors.map((c, i) => ({ color: c, name: (players[i] && players[i].name) || c, kind: (players[i] && players[i].kind) || 'bot', id: players[i] && players[i].id || null })),
+    tokens,
+    turn: 0,            // index into colors
+    phase: 'roll',      // 'roll' | 'move' | 'over'
+    dice: null,
+    sixes: 0,
+    finished: [],       // colours in the order they got all 4 home
+    winnerTeam: null,
+    seq: 0,             // increases on every change
+    last: null,         // last event, for the UI
+    opts: { threeSixes: opts.threeSixes !== false, partnerPlay: opts.partnerPlay !== false },
+  };
+}
+
+export function clone(s) { return JSON.parse(JSON.stringify(s)); }
+
+export function currentColor(s) { return s.colors[s.turn]; }
+
+export function allHome(s, color) { return s.tokens[color].every(p => p === HOME); }
+
+export function partnerOf(s, color) {
+  if (s.mode !== '2v2') return null;
+  return s.colors.find(c => c !== color && s.teams[c] === s.teams[color]);
+}
+
+// Colours whose tokens the current player moves this turn.
+export function controlledColors(s, color = currentColor(s)) {
+  if (!allHome(s, color)) return [color];
+  const p = partnerOf(s, color);
+  if (p && s.opts.partnerPlay && !allHome(s, p)) return [p];
+  return [];
+}
+
+function teammates(s, a, b) { return s.teams[a] === s.teams[b]; }
+
+// Which opponent tokens sit on absolute square `abs`.
+function opponentsAt(s, color, abs) {
+  const out = [];
+  for (const c of s.colors) {
+    if (teammates(s, c, color)) continue;
+    s.tokens[c].forEach((p, i) => { if (absPos(c, p) === abs) out.push({ color: c, token: i }); });
+  }
+  return out;
+}
+
+export function legalMoves(s, dice = s.dice) {
+  if (s.phase === 'over' || dice == null) return [];
+  const moves = [];
+  for (const color of controlledColors(s)) {
+    const seen = new Set();
+    s.tokens[color].forEach((p, i) => {
+      let to;
+      if (p === -1) { if (dice !== 6) return; to = 0; }
+      else if (p === HOME) return;
+      else { to = p + dice; if (to > HOME) return; }
+      // two tokens on the same square give the same move; keep one
+      const key = p + ':' + to;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const abs = absPos(color, to);
+      const captures = abs >= 0 && !isSafeAbs(abs) ? opponentsAt(s, color, abs) : [];
+      moves.push({ color, token: i, from: p, to, captures });
+    });
+  }
+  return moves;
+}
+
+function nextTurn(s) {
+  s.sixes = 0;
+  s.dice = null;
+  s.phase = 'roll';
+  const n = s.colors.length;
+  for (let k = 1; k <= n; k++) {
+    const t = (s.turn + k) % n;
+    const c = s.colors[t];
+    if (controlledColors(s, c).length) { s.turn = t; return; }
+  }
+}
+
+function checkOver(s) {
+  if (s.mode === '1v1') {
+    if (s.finished.length >= 1) { s.phase = 'over'; s.winnerTeam = s.teams[s.finished[0]]; }
+  } else {
+    for (const team of [0, 1]) {
+      const cs = s.colors.filter(c => s.teams[c] === team);
+      if (cs.every(c => allHome(s, c))) { s.phase = 'over'; s.winnerTeam = team; break; }
+    }
+  }
+  return s.phase === 'over';
+}
+
+/** Returns a new state after the current player rolls `value` (1..6). */
+export function applyRoll(state, value) {
+  if (state.phase !== 'roll') throw new Error('not roll phase');
+  if (!(value >= 1 && value <= 6)) throw new Error('bad dice');
+  const s = clone(state);
+  const color = currentColor(s);
+  s.seq++;
+  s.dice = value;
+  if (value === 6) s.sixes++;
+  if (value === 6 && s.sixes >= 3 && s.opts.threeSixes) {
+    s.last = { type: 'threeSixes', color, dice: value };
+    nextTurn(s);
+    return s;
+  }
+  const moves = legalMoves(s, value);
+  if (!moves.length) {
+    s.last = { type: 'noMove', color, dice: value };
+    if (value === 6) { s.phase = 'roll'; s.dice = null; } // still gets the extra roll
+    else nextTurn(s);
+    return s;
+  }
+  s.phase = 'move';
+  s.last = { type: 'roll', color, dice: value };
+  return s;
+}
+
+/** move: {color, token} (from legalMoves). Returns new state. */
+export function applyMove(state, move) {
+  if (state.phase !== 'move') throw new Error('not move phase');
+  const legal = legalMoves(state).find(m => m.color === move.color && m.token === move.token)
+    // a token on the same square as a listed one is also fine
+    || legalMoves(state).find(m => m.color === move.color && m.from === state.tokens[move.color][move.token]);
+  if (!legal) throw new Error('illegal move');
+  const s = clone(state);
+  const player = currentColor(s);
+  const { color, to, captures } = legal;
+  const from = s.tokens[color][move.token];
+  s.tokens[color][move.token] = to;
+  for (const c of captures) s.tokens[c.color][c.token] = -1;
+  s.seq++;
+  let bonus = s.dice === 6;
+  if (captures.length) bonus = true;
+  if (to === HOME) bonus = true;
+  s.last = { type: 'move', player, color, token: move.token, from, to, dice: s.dice, captures };
+  if (allHome(s, color) && !s.finished.includes(color)) s.finished.push(color);
+  if (checkOver(s)) { s.dice = null; return s; }
+  if (bonus && controlledColors(s, player).length) {
+    s.phase = 'roll';
+    if (state.dice !== 6) s.sixes = 0; // a capture/home bonus starts a fresh six count
+    s.dice = null;
+  } else {
+    nextTurn(s);
+  }
+  return s;
+}
+
+export function randomDice() {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const a = new Uint8Array(1);
+    // reject 252..255 so every face has the same chance
+    do { crypto.getRandomValues(a); } while (a[0] >= 252);
+    return (a[0] % 6) + 1;
+  }
+  return 1 + Math.floor(Math.random() * 6);
+}
+
+export function teamName(team) { return team === 0 ? 'লাল দল' : 'সবুজ দল'; }
