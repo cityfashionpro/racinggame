@@ -1,6 +1,6 @@
 // One shared AudioContext with three volume buses: sound effects, music, voice.
 const KEY = 'ludo:audio';
-const defaults = { sfxOn: true, sfxVol: 0.8, musicOn: true, musicVol: 0.5, voiceVol: 1 };
+const defaults = { sfxOn: true, sfxVol: 1, musicOn: true, musicVol: 0.5, voiceVol: 1, gameMusic: false };
 export const settings = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
@@ -18,7 +18,10 @@ export function audioCtx() {
     if (!C) return null;
     ctx = new C();
     bus.master = ctx.createGain(); bus.master.connect(ctx.destination);
-    bus.sfx = ctx.createGain(); bus.sfx.connect(bus.master);
+    // sound effects run louder than before; the compressor keeps loud moments from crackling
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
+    comp.connect(bus.master);
+    bus.sfx = ctx.createGain(); bus.sfx.connect(comp);
     bus.music = ctx.createGain(); bus.music.connect(bus.master);
     apply();
   }
@@ -30,7 +33,7 @@ let duck = 1;
 function apply() {
   if (!ctx) return;
   const t = ctx.currentTime;
-  bus.sfx.gain.setTargetAtTime(settings.sfxOn ? settings.sfxVol : 0, t, 0.05);
+  bus.sfx.gain.setTargetAtTime(settings.sfxOn ? settings.sfxVol * 1.7 : 0, t, 0.05);
   bus.music.gain.setTargetAtTime(settings.musicOn ? settings.musicVol * 0.55 * duck : 0, t, 0.2);
 }
 

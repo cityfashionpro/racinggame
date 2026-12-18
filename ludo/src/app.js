@@ -1,13 +1,13 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=10';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=10';
-import { Board, PAL } from './board.js?v=10';
-import { sfx, sound, setSound } from './sound.js?v=10';
-import { chooseMove } from './bot.js?v=10';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=10';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=10';
-import { music } from './music.js?v=10';
-import { VoiceHost, VoiceClient } from './voice.js?v=10';
+import * as R from './rules.js?v=11';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=11';
+import { Board, PAL } from './board.js?v=11';
+import { sfx, sound, setSound } from './sound.js?v=11';
+import { chooseMove } from './bot.js?v=11';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=11';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=11';
+import { music } from './music.js?v=11';
+import { VoiceHost, VoiceClient } from './voice.js?v=11';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -50,6 +50,9 @@ function myName() {
 function me() { return { pid: PID, name: myName(), avatar: PROFILE.avatar }; }
 
 // ---------- screens ----------
+let curScreen = 'home';
+// menu music always; game music only if the player turned it on in settings
+function playMusic() { music.play(curScreen === 'game' ? (settings.gameMusic ? 'game' : null) : 'menu'); }
 function show(id) {
   $$('.screen').forEach(s => {
     const on = s.id === 'scr-' + id;
@@ -57,7 +60,8 @@ function show(id) {
     s.classList.toggle('hidden', !on);
   });
   $('#emoji-pop').classList.add('hidden');
-  music.play(id === 'game' ? 'game' : 'menu');
+  curScreen = id;
+  playMusic();
   if (id === 'home') refreshHome();
   voiceUI();
 }
@@ -765,6 +769,7 @@ function renderSettings() {
   $('#vol-music').value = settings.musicVol; $('#vol-sfx').value = settings.sfxVol; $('#vol-voice').value = settings.voiceVol;
   document.querySelectorAll('#ov-settings input[type=range]').forEach(r => r.style.setProperty('--p', r.value * 100 + '%'));
   $('#tog-music').classList.toggle('on', settings.musicOn); $('#tog-sfx').classList.toggle('on', settings.sfxOn);
+  $('#tog-gmusic').classList.toggle('on', settings.gameMusic);
 }
 function wireSettings() {
   $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
@@ -773,6 +778,7 @@ function wireSettings() {
   $('#ov-settings').onclick = e => { if (e.target.id === 'ov-settings') overlay('settings', false); };
   $('#tog-music').onclick = () => { audioCtx(); setSetting('musicOn', !settings.musicOn); renderSettings(); };
   $('#tog-sfx').onclick = () => { setSetting('sfxOn', !settings.sfxOn); renderSettings(); sfx.click(); };
+  $('#tog-gmusic').onclick = () => { audioCtx(); setSetting('gameMusic', !settings.gameMusic); renderSettings(); playMusic(); };
   $('#vol-music').oninput = e => setSetting('musicVol', +e.target.value);
   $('#vol-sfx').oninput = e => setSetting('sfxVol', +e.target.value);
   $('#vol-sfx').onchange = () => sfx.click();
