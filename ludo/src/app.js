@@ -1,17 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=17';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=17';
-import { Board, PAL } from './board.js?v=17';
-import { sfx, sound, setSound } from './sound.js?v=17';
-import { chooseMove } from './bot.js?v=17';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=17';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=17';
-import { music } from './music.js?v=17';
-import { VoiceHost, VoiceClient } from './voice.js?v=17';
-import { cloud } from './cloud.js?v=17';
-import { ads, billing, push } from './native.js?v=17';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=17';
-import { CONFIG } from './config.js?v=17';
+import * as R from './rules.js?v=18';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=18';
+import { Board, PAL } from './board.js?v=18';
+import { sfx, sound, setSound } from './sound.js?v=18';
+import { chooseMove } from './bot.js?v=18';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=18';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=18';
+import { music } from './music.js?v=18';
+import { VoiceHost, VoiceClient } from './voice.js?v=18';
+import { cloud } from './cloud.js?v=18';
+import { ads, billing, push } from './native.js?v=18';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=18';
+import { CONFIG } from './config.js?v=18';
+import { probe, Door } from './match.js?v=18';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -551,6 +552,7 @@ function setBanner(t) {
 // ---------- common change handler ----------
 function onChange() {
   if (!S) return;
+  if (MM) mmChange();
   const lb = lobbyOf();
   const st = stateOf();
   if (S.kind === 'local') store.set('local', S.host.snapshot());
@@ -695,6 +697,9 @@ const PEER_OPTS = {
     iceCandidatePoolSize: 4,
   },
 };
+if (TAB && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && PARAMS.get('ps')) {
+  Object.assign(PEER_OPTS, { host: '127.0.0.1', port: +PARAMS.get('ps') || 9000, path: '/', secure: false });
+}
 const ICE_HINT = 'ইন্টারনেট চেক করো। মোবাইল ডেটা আর ওয়াই-ফাই দুটোতেই চলে।';
 
 class PeerHostNet {
@@ -793,7 +798,7 @@ function startHost(mode, restore = null, code = null) {
   code = code || makeCode();
   let host;
   const net = new PeerHostNet(code, {
-    onOpen: () => { netbar('রুম তৈরি, বন্ধুদের অপেক্ষায়', true, 2500); if (!V || V.peer !== net.peer) voiceStart(net, 'host', net.code); },
+    onOpen: () => { if (!MM) netbar('রুম তৈরি, বন্ধুদের অপেক্ষায়', true, 2500); if (!V || V.peer !== net.peer) voiceStart(net, 'host', net.code); },
     onData: (pid, m) => host.handle(pid, m),
     onClose: pid => host.leave(pid),
     onError: (type) => {
@@ -827,10 +832,12 @@ function startClient(code) {
     onOpen: () => { netbar('সংযুক্ত', true, 1500); client.hello(); if (!V || V.peer !== net.peer) voiceStart(net, 'client', code); },
     onData: m => client.handle(m),
     onStatus: (s, x) => {
+      if (MM && (s === 'nohost' || s === 'lost')) return;
       if (s === 'nohost') netbar(S && S.client && S.client.lobby ? 'হোস্টের সাথে সংযোগ নেই, আবার চেষ্টা করছি…' : `রুম ${code} খুঁজছি… হোস্টের পেজ খোলা আছে তো?`);
       else if (s === 'lost') netbar('সংযোগ কেটে গেছে, আবার জোড়া লাগাচ্ছি…');
       else if (s === 'net') netbar('ইন্টারনেট নেই? আবার চেষ্টা করছি…');
       else if (s === 'p2p') netbar('রুম পাওয়া গেছে, কিন্তু সরাসরি জোড়া লাগছে না। আবার চেষ্টা করছি… না হলে ওয়াই-ফাই বা মোবাইল ডেটা বদলে দেখো।');
+      else if ((s === 'closed' || s === 'giveup') && MM) { mmSearch('আগের রুমটা বন্ধ হয়ে গেছে, আরেকটা খুঁজছি'); }
       else if (s === 'closed') { endSession(); store.del('room'); message('হোস্ট রুম বন্ধ করে দিয়েছে।', goHome); }
       else if (s === 'giveup') { endSession(); message('রুমের সাথে জোড়া লাগানো গেল না। কোডটা ঠিক আছে কিনা দেখো।', goHome); }
       else netbar('সমস্যা: ' + x);
@@ -842,7 +849,7 @@ function startClient(code) {
     onChange: () => onChange(),
     onEmoji: m => game.emoji(m),
     onSay: m => game.say(m),
-    onFull: m => { endSession(); store.del('room'); message(m.started ? 'এই রুমে খেলা শুরু হয়ে গেছে।' : 'রুমে আর জায়গা নেই।', goHome); },
+    onFull: m => { if (MM) { mmSearch(); return; } endSession(); store.del('room'); message(m.started ? 'এই রুমে খেলা শুরু হয়ে গেছে।' : 'রুমে আর জায়গা নেই।', goHome); },
     onRematch: () => overlay('result', false),
   });
   S = { kind: 'client', client, net, code };
@@ -855,10 +862,122 @@ function startClient(code) {
   $('#seg-lobby-mode').classList.add('hidden');
   $('#btn-share2').classList.remove('hidden');
   show('lobby');
-  netbar(`রুম ${code}-এ যোগ দিচ্ছি…`);
+  if (!MM) netbar(`রুম ${code}-এ যোগ দিচ্ছি…`);
+}
+
+// ---------- auto match ----------
+const MODE_SEATS = { '1v1': 2, '2v2': 4, '3p': 3, '4p': 4 };
+const MM_WAIT = 40000;   // after this long the player may fill the room with AI
+let MM = null;
+function mmStart(mode) {
+  if (typeof Peer === 'undefined') { message('অনলাইন খেলার ফাইল লোড হয়নি। পেজটা আবার খোলো।'); return; }
+  sfx.unlock(); myName();
+  mmStop();
+  MM = { mode, t0: Date.now(), gen: 0, phase: 'search', door: null, until: Date.now() + MM_WAIT, starting: false };
+  overlay('match', true);
+  MM.tick = setInterval(mmTick, 1000);
+  mmSearch();
+}
+function mmStop() {
+  if (!MM) return;
+  clearInterval(MM.tick);
+  if (MM.door) MM.door.destroy();
+  MM = null;
+  overlay('match', false);
+}
+async function mmSearch(note) {
+  const my = MM;
+  if (!my) return;
+  const gen = ++my.gen;
+  if (my.door) { my.door.destroy(); my.door = null; }
+  endSession();
+  my.phase = 'search'; my.starting = false;
+  if (note) netbar(note, true, 2500);
+  mmRender();
+  const r = await probe(Peer, PEER_OPTS, PEER_PREFIX, my.mode);
+  if (MM !== my || gen !== my.gen) return;
+  if (r && r.code) { my.phase = 'join'; my.joinAt = Date.now(); startClient(r.code); mmRender(); return; }
+  if (r && r.error) netbar('সার্ভারের সাথে সংযোগ নেই। ' + ICE_HINT);
+  my.phase = 'host'; my.hostAt = Date.now();
+  startHost(my.mode);
+  my.door = new Door(Peer, PEER_OPTS, PEER_PREFIX, my.mode, () => ({ code: S && S.code, free: mmFree() }));
+  mmRender();
+}
+function mmLobby() { return S && S.kind !== 'local' ? lobbyOf() : null; }
+function mmFree() { const lb = mmLobby(); return lb && S.kind === 'host' ? lb.seats.filter(x => x.kind === 'open').length : 0; }
+function mmPeople() { const lb = mmLobby(); return lb ? lb.seats.filter(x => x.kind === 'human').length : 1; }
+function mmChange() {
+  if (!MM || !S) return;
+  if (stateOf()) { mmStop(); return; }   // the game has begun
+  if (S.kind === 'host' && MM.phase === 'host' && !MM.starting && mmFree() === 0) {
+    MM.starting = true;
+    if (MM.door) { MM.door.destroy(); MM.door = null; }
+    setTimeout(() => { if (MM && S && S.kind === 'host' && !stateOf() && !S.host.start()) MM.starting = false; }, 1200);
+  }
+  mmRender();
+}
+async function mmTick() {
+  const my = MM;
+  if (!my) return;
+  // two players who searched at the same moment can each open a room: the one
+  // on the higher door, still alone, moves into the room on the lower door
+  if (my.phase === 'host' && my.door && my.door.n > 0 && mmPeople() === 1 && !my.checking && Date.now() - my.hostAt > 4000 && (Date.now() / 1000 | 0) % 5 === 0) {
+    my.checking = true;
+    const gen = my.gen;
+    const r = await probe(Peer, PEER_OPTS, PEER_PREFIX, my.mode, { below: my.door.n, waitMs: 2500 });
+    my.checking = false;
+    if (MM === my && gen === my.gen && my.phase === 'host' && mmPeople() === 1 && r && r.code) {
+      my.gen++; my.door.destroy(); my.door = null; endSession();
+      my.phase = 'join'; my.joinAt = Date.now(); startClient(r.code);
+    }
+  }
+  if (my.phase === 'join' && !(S && S.client && S.client.lobby) && Date.now() - my.joinAt > 20000) { mmSearch(); return; }
+  mmRender();
+}
+function mmFill() {
+  if (!MM || !S || S.kind !== 'host') return;
+  const lb = lobbyOf();
+  lb.seats.forEach((x, i) => { if (x.kind === 'open') S.host.setSeatKind(i, 'bot'); });
+  // the room is full now; mmChange starts it
+}
+function mmRender() {
+  const my = MM;
+  if (!my) return;
+  const lb = mmLobby();
+  const total = lb ? lb.seats.length : MODE_SEATS[my.mode];
+  const seats = lb ? lb.seats : [{ kind: 'human', avatar: PROFILE.avatar, name: myName() }];
+  let html = '';
+  for (let i = 0; i < total; i++) {
+    const x = seats[i];
+    if (!x || x.kind === 'open') html += `<span class="mm-seat open" style="--d:${i * 150}ms"><i>?</i></span>`;
+    else html += `<span class="mm-seat ${x.kind === 'bot' ? 'bot' : ''}"><i>${esc(x.avatar || '🙂')}</i><small>${esc(x.name || '')}${x.kind === 'bot' ? ' ' + AI_BADGE : ''}</small></span>`;
+  }
+  $('#mm-seats').innerHTML = html;
+  $('#mm-me').textContent = PROFILE.avatar || '🙂';
+  const people = mmPeople();
+  const full = lb && !lb.seats.some(x => x.kind === 'open');
+  let title = 'খেলোয়াড় খুঁজছি…';
+  if (full || my.starting) title = 'সবাই এসে গেছে, খেলা শুরু হচ্ছে…';
+  else if (my.phase === 'host') title = people > 1 ? `${bn(people)} জন পাওয়া গেছে, আরো খুঁজছি…` : 'খেলোয়াড় খুঁজছি…';
+  else if (my.phase === 'join') title = lb ? 'রুম পাওয়া গেছে, বাকিদের অপেক্ষায়…' : 'রুম পাওয়া গেছে, ঢুকছি…';
+  $('#mm-title').textContent = title;
+  $('#mm-sub').textContent = `${R.MODE_NAME[my.mode]} · অচেনা খেলোয়াড়দের সাথে`;
+  const sec = Math.floor((Date.now() - my.t0) / 1000);
+  $('#mm-time').textContent = bn(Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'));
+  const acts = $('#mm-acts');
+  const offer = my.phase === 'host' && !full && !my.starting && Date.now() > my.until;
+  if (offer && !acts.dataset.on) {
+    acts.dataset.on = '1';
+    acts.innerHTML = `<p>${people > 1 ? 'আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?' : 'এখন কাউকে পাওয়া যাচ্ছে না।'}</p>
+      <button class="primary green" id="btn-mm-ai"><span class="bi">▶</span>${people > 1 ? 'বাকি ঘরে AI বসিয়ে শুরু' : 'AI-এর সাথে খেলো'}</button>
+      <button id="btn-mm-more">আরো খুঁজো</button>`;
+    $('#btn-mm-ai').onclick = () => { sfx.unlock(); mmFill(); };
+    $('#btn-mm-more').onclick = () => { if (MM) MM.until = Date.now() + MM_WAIT; acts.dataset.on = ''; acts.innerHTML = ''; };
+  } else if (!offer && acts.dataset.on) { acts.dataset.on = ''; acts.innerHTML = ''; }
 }
 
 function goHome() {
+  mmStop();
   endSession();
   overlay('result', false); overlay('menu', false);
   setUrl(null);
@@ -1155,32 +1274,50 @@ async function addFriend() {
   } catch (e) { message(cloudErr(e)); }
 }
 
-// shop: buying coins and the rewarded ad, only in the Android app
+// shop: coin packs and the rewarded ad. Buying works only in the Android app
+// with Google Play billing and the online backend; elsewhere the packs show
+// with a note, and nothing is handed out as if it were paid.
+const DEFAULT_PACKS = [
+  { product_id: 'coins_1000', title: 'ছোট থলি', coins: 1000, bonus: 0, badge: '' },
+  { product_id: 'coins_5000', title: 'বড় থলি', coins: 5000, bonus: 500, badge: '' },
+  { product_id: 'coins_12000', title: 'কয়েনের বাক্স', coins: 12000, bonus: 2000, badge: 'জনপ্রিয়' },
+  { product_id: 'coins_30000', title: 'রাজার খাজানা', coins: 30000, bonus: 8000, badge: 'সেরা দাম' },
+];
+const PILE = n => '<span class="pile">' + Array.from({ length: n }, (_, i) => `<span class="coin" style="--k:${i}"></span>`).join('') + '</span>';
 let shopBusy = false;
 async function openShop() {
-  if (!C.on()) return;
   overlay('shop', true);
+  $('#shop-bal').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
   const app = isNativeApp();
-  const shopOn = cloud.cfg('shop_enabled', true) !== false && billing.available();
-  const adsOn = cloud.cfg('ads_enabled', true) !== false && ads.available();
-  const list = $('#shop-list');
-  const offers = cloud.live.offers || [];
-  const prices = shopOn ? await billing.products(offers.map(o => o.product_id)) : {};
-  let html = '';
-  if (adsOn) html += `<li class="sh-ad"><span class="sh-ic">▶</span><span class="sh-tx"><b>বিজ্ঞাপন দেখো</b><small>শেষ পর্যন্ত দেখলে +${bn(cloud.cfg('ad_coins', 30))} কয়েন</small></span><button id="btn-watch-ad">দেখো</button></li>`;
-  html += offers.map(o => `<li data-pid="${esc(o.product_id)}">
-      <span class="sh-ic"><span class="coin"></span></span>
-      <span class="sh-tx"><b>${esc(o.title)}</b><small>${bn(o.coins)} কয়েন${o.bonus ? ` + ${bn(o.bonus)} বোনাস` : ''}${o.ends_at ? ' · অফার শেষ ' + new Date(o.ends_at).toLocaleDateString('bn-BD') : ''}</small></span>
+  const online = C.on();
+  const offers = online && cloud.live && cloud.live.offers && cloud.live.offers.length ? cloud.live.offers : null;
+  const shopOn = !!offers && cloud.cfg('shop_enabled', true) !== false && billing.available();
+  const adsOn = online && cloud.cfg('ads_enabled', true) !== false && ads.available();
+  const later = app ? 'শীঘ্রই' : 'অ্যাপে কেনা যাবে';
+  const packs = offers || DEFAULT_PACKS;
+  const prices = shopOn ? await billing.products(packs.map(o => o.product_id)).catch(() => ({})) : {};
+  const adCoins = online ? cloud.cfg('ad_coins', 30) : 30;
+  $('#shop-ad').innerHTML = `<div class="sh-ad${adsOn ? '' : ' off'}"><span class="sh-play">▶</span><span class="sh-tx"><b>ফ্রি কয়েন</b><small>বিজ্ঞাপন পুরোটা দেখলে +${bn(adCoins)}</small></span><button id="btn-watch-ad" ${adsOn ? '' : 'disabled'}>${adsOn ? 'দেখো' : (app ? 'শীঘ্রই' : 'অ্যাপে পাবে')}</button></div>`;
+  $('#shop-list').innerHTML = packs.map((o, i) => {
+    const price = shopOn && prices[o.product_id] ? prices[o.product_id].price : '';
+    const label = shopOn ? (price ? esc(price) : 'পাওয়া যাচ্ছে না') : later;
+    return `<div class="pack${o.badge ? ' hot' : ''}" data-pid="${esc(o.product_id)}" style="--d:${i * 70}ms">
       ${o.badge ? `<em>${esc(o.badge)}</em>` : ''}
-      <button class="sh-buy" ${shopOn && prices[o.product_id] ? '' : 'disabled'}>${shopOn ? (prices[o.product_id] ? esc(prices[o.product_id].price) : 'পাওয়া যাচ্ছে না') : 'অ্যাপে'}</button>
-    </li>`).join('');
-  list.innerHTML = html || '<li class="empty">এখন কোনো অফার নেই</li>';
-  $('#shop-note').textContent = app
+      ${PILE(Math.min(6, 1 + i * 2))}
+      <b>${bn((+o.coins).toLocaleString('en-US'))}</b>
+      <small>${o.bonus ? `+${bn((+o.bonus).toLocaleString('en-US'))} বোনাস` : esc(o.title)}</small>
+      ${o.ends_at ? `<small class="ends">অফার শেষ ${new Date(o.ends_at).toLocaleDateString('bn-BD')}</small>` : ''}
+      <button class="sh-buy" ${price ? '' : 'disabled'}>${label}</button>
+    </div>`;
+  }).join('');
+  $('#shop-note').textContent = shopOn
     ? 'কয়েন শুধু খেলার ভেতরে মজার জন্য: টাকায় ফেরত, অন্যকে পাঠানো বা বাজি ধরা যায় না। কেনাকাটা Google Play দিয়ে হয়।'
-    : 'কয়েন কেনা আর বিজ্ঞাপন দেখে কয়েন পাওয়া শুধু Android অ্যাপে। কয়েন শুধু খেলার ভেতরে মজার জন্য।';
+    : app
+      ? 'কয়েন কেনা শীঘ্রই চালু হবে। কয়েন শুধু খেলার ভেতরে মজার জন্য: টাকায় ফেরত বা বাজি ধরা যায় না।'
+      : 'কয়েন কেনা আর বিজ্ঞাপন দেখে কয়েন পাওয়া Android অ্যাপে চালু হবে। খেলা জিতেও কয়েন পাবে। কয়েন শুধু খেলার ভেতরে মজার জন্য।';
   const w = $('#btn-watch-ad');
-  if (w) w.onclick = watchAd;
-  list.querySelectorAll('.sh-buy').forEach(b => b.onclick = () => buyCoins(b.closest('li').dataset.pid, b));
+  if (w && adsOn) w.onclick = watchAd;
+  $$('#shop-list .sh-buy').forEach(b => { if (!b.disabled) b.onclick = () => buyCoins(b.closest('.pack').dataset.pid, b); });
 }
 async function watchAd() {
   if (shopBusy) return;
@@ -1293,6 +1430,9 @@ function wire() {
   $$('#seg-setup-mode button').forEach(b => b.onclick = () => { setupMode = b.dataset.mode; buildSetupSeats(); });
   $$('#seg-lobby-mode button').forEach(b => b.onclick = () => S && S.kind === 'host' && S.host.setMode(b.dataset.mode));
   $('#btn-create').onclick = () => { sfx.unlock(); myName(); startHost(onlineMode); };
+  $('#btn-quick').onclick = () => mmStart(onlineMode);
+  $('#btn-mm-cancel').onclick = () => { mmStop(); quitGame(); };
+  $('#pc-coins').onclick = () => { sfx.unlock(); openShop(); };
   $('#in-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
   $('#btn-join').onclick = () => {
     sfx.unlock(); myName();
