@@ -18,6 +18,12 @@ export const CONFIG = {
     TESTING: true,                                              // set false only with your own ids
   },
 
+  // Online play connects phones directly. A few strict networks (some offices,
+  // some mobile carriers) block that; a TURN server relays the game for them.
+  // Optional. Example from a free TURN service:
+  // TURN: [{ urls: 'turn:your.turn.server:3478', username: 'user', credential: 'pass' }],
+  TURN: [],
+
   // Android push notifications need a Firebase project (google-services.json).
   PUSH_ENABLED: false,
 };

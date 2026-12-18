@@ -19,7 +19,11 @@ export const SAFE_ABS = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 export const MODES = {
   '1v1': { colors: ['red', 'yellow'], teams: { red: 0, yellow: 1 } },
   '2v2': { colors: ['red', 'green', 'yellow', 'blue'], teams: { red: 0, green: 1, yellow: 0, blue: 1 } },
+  '3p': { colors: ['red', 'green', 'yellow'], teams: { red: 0, green: 1, yellow: 2 } },              // three, each alone
+  '4p': { colors: ['red', 'green', 'yellow', 'blue'], teams: { red: 0, green: 1, yellow: 2, blue: 3 } }, // four, each alone
 };
+export const MODE_NAME = { '1v1': '1 vs 1', '2v2': '2 vs 2', '3p': '৩ জন', '4p': '৪ জন' };
+export const isTeamMode = mode => mode === '2v2';
 
 export function absPos(color, rel) {
   if (rel < 0 || rel > LAST_TRACK) return -1;
@@ -47,6 +51,7 @@ export function createGame(mode, players, opts = {}) {
     dice: null,
     sixes: 0,
     finished: [],       // colours in the order they got all 4 home
+    out: [],            // colours that left an online game and did not come back
     winnerTeam: null,
     seq: 0,             // increases on every change
     last: null,         // last event, for the UI
@@ -60,6 +65,8 @@ export function currentColor(s) { return s.colors[s.turn]; }
 
 export function allHome(s, color) { return s.tokens[color].every(p => p === HOME); }
 
+export function isOut(s, color) { return !!(s.out && s.out.includes(color)); }
+
 export function partnerOf(s, color) {
   if (s.mode !== '2v2') return null;
   return s.colors.find(c => c !== color && s.teams[c] === s.teams[color]);
@@ -67,9 +74,10 @@ export function partnerOf(s, color) {
 
 // Colours whose tokens the current player moves this turn.
 export function controlledColors(s, color = currentColor(s)) {
+  if (isOut(s, color)) return [];
   if (!allHome(s, color)) return [color];
   const p = partnerOf(s, color);
-  if (p && s.opts.partnerPlay && !allHome(s, p)) return [p];
+  if (p && s.opts.partnerPlay && !allHome(s, p) && !isOut(s, p)) return [p];
   return [];
 }
 
@@ -79,7 +87,7 @@ function teammates(s, a, b) { return s.teams[a] === s.teams[b]; }
 function opponentsAt(s, color, abs) {
   const out = [];
   for (const c of s.colors) {
-    if (teammates(s, c, color)) continue;
+    if (teammates(s, c, color) || isOut(s, c)) continue;
     s.tokens[c].forEach((p, i) => { if (absPos(c, p) === abs) out.push({ color: c, token: i }); });
   }
   return out;
@@ -120,15 +128,39 @@ function nextTurn(s) {
 }
 
 function checkOver(s) {
-  if (s.mode === '1v1') {
+  if (s.phase === 'over') return true;
+  // teams still in the game (a team is out when all its players left)
+  const teams = [...new Set(s.colors.map(c => s.teams[c]))];
+  const alive = teams.filter(t => s.colors.some(c => s.teams[c] === t && !isOut(s, c)));
+  if (alive.length === 1) { s.phase = 'over'; s.winnerTeam = alive[0]; s.byForfeit = true; return true; }
+  if (!isTeamMode(s.mode)) {
+    // every player for themselves: the first to bring all four home wins
     if (s.finished.length >= 1) { s.phase = 'over'; s.winnerTeam = s.teams[s.finished[0]]; }
   } else {
-    for (const team of [0, 1]) {
+    for (const team of teams) {
       const cs = s.colors.filter(c => s.teams[c] === team);
       if (cs.every(c => allHome(s, c))) { s.phase = 'over'; s.winnerTeam = team; break; }
     }
   }
   return s.phase === 'over';
+}
+
+/**
+ * A player left an online game and did not come back in time.
+ * In 1 vs 1 and 2 vs 2 their side loses. With three or four players they
+ * drop out and the others play on; the last one left wins.
+ */
+export function forfeit(state, color) {
+  if (state.phase === 'over' || !state.colors.includes(color) || isOut(state, color)) return state;
+  const s = clone(state);
+  s.out = s.out || [];
+  if (isTeamMode(s.mode)) for (const c of s.colors) { if (s.teams[c] === s.teams[color] && !s.out.includes(c)) s.out.push(c); }
+  else s.out.push(color);
+  s.seq++;
+  s.last = { type: 'out', color };
+  if (checkOver(s)) { s.dice = null; return s; }
+  if (isOut(s, currentColor(s))) nextTurn(s);
+  return s;
 }
 
 /** Returns a new state after the current player rolls `value` (1..6). */

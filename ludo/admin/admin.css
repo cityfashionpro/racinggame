@@ -77,3 +77,6 @@ table.grid { width: 100%; border-collapse: collapse; background: var(--card); bo
   .grid th:nth-child(5), .grid td:nth-child(5), .grid th:nth-child(6), .grid td:nth-child(6) { display: none; }
   .modal .row2 { grid-template-columns: 1fr; }
 }
+
+.bar .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ai-tag { font: 800 10px/1.6 system-ui, sans-serif; padding: 0 5px; border-radius: 6px; color: #04263a; background: linear-gradient(180deg, #a8f4ff, #4dc9ff); vertical-align: 2px; font-style: normal; }

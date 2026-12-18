@@ -160,6 +160,58 @@ t('bot beats a random mover most of the time', () => {
   assert.ok(wins / N > 0.6);
 });
 
+t('3 and 4 players each alone: games finish, the first home wins', () => {
+  for (const mode of ['3p', '4p']) {
+    for (let seed = 1; seed <= 100; seed++) {
+      const { s } = playOut(mode, seed * 104729);
+      assert.equal(s.phase, 'over', mode + ' seed ' + seed);
+      const winner = s.colors.find(c => s.teams[c] === s.winnerTeam);
+      assert.ok(R.allHome(s, winner), mode + ' winner has all home');
+      assert.equal(s.colors.filter(c => s.teams[c] === s.winnerTeam).length, 1);
+    }
+  }
+});
+
+t('leaving: 1v1 and 2v2 side loses at once; with 4 the others play on', () => {
+  let s = R.createGame('1v1', []);
+  s = R.forfeit(s, 'yellow');
+  assert.equal(s.phase, 'over'); assert.equal(s.winnerTeam, s.teams.red);
+  s = R.createGame('2v2', []);
+  s = R.forfeit(s, 'green');
+  assert.equal(s.phase, 'over'); assert.equal(s.winnerTeam, s.teams.red);
+  s = R.createGame('4p', []);
+  s = R.forfeit(s, 'red');            // red's turn: passes on
+  assert.equal(s.phase, 'roll'); assert.equal(s.colors[s.turn], 'green');
+  assert.deepEqual(R.controlledColors(s, 'red'), []);
+  s = R.forfeit(s, 'yellow');
+  s = R.forfeit(s, 'blue');
+  assert.equal(s.phase, 'over'); assert.equal(s.winnerTeam, s.teams.green);
+  // an out player's tokens can't be captured and they never get a turn
+  s = R.createGame('3p', []);
+  s.tokens.yellow = [10, -1, -1, -1];
+  s = R.forfeit(s, 'yellow');
+  for (let i = 0; i < 200 && s.phase !== 'over'; i++) {
+    assert.notEqual(s.colors[s.turn], 'yellow');
+    if (s.phase === 'roll') s = R.applyRoll(s, 1 + (i * 5) % 6);
+    else { const m = R.legalMoves(s)[0]; assert.ok(m.captures.every(c => c.color !== 'yellow')); s = R.applyMove(s, m); }
+  }
+});
+
+t('computer levels: hard beats easy most of the time', () => {
+  let wins = 0; const N = 60;
+  for (let g = 0; g < N; g++) {
+    let seed = g * 7 + 1; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+    let s = R.createGame('1v1', []);
+    for (let i = 0; i < 4000 && s.phase !== 'over'; i++) {
+      if (s.phase === 'roll') s = R.applyRoll(s, 1 + Math.floor(rnd() * 6));
+      else s = R.applyMove(s, chooseMove(s, rnd, s.turn === 0 ? 3 : 1));
+    }
+    if (s.winnerTeam === s.teams.red) wins++;
+  }
+  console.log('hard vs easy win rate', (wins / N).toFixed(2));
+  assert.ok(wins / N > 0.6);
+});
+
 t('dice is fair', () => {
   const c = [0, 0, 0, 0, 0, 0];
   for (let i = 0; i < 60000; i++) c[R.randomDice() - 1]++;

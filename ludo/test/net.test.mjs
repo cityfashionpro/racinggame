@@ -118,4 +118,77 @@ await t('only the player whose turn it is can act; lobby seat switching', async 
   host.destroy();
 });
 
+await t('online leave: no return in time = the other side wins; pressing leave = loses at once', async () => {
+  let { host, clients, addClient } = setup('1v1');
+  host.timing.rejoinMs = 80; host.timing.turnMs = 5000;
+  addClient('B', 'B', false);
+  await sleep(20);
+  host.start();
+  clients.B.up = false; host.leave('B');
+  assert.ok(host.lobbyMsg().seats[1].away > 0, 'countdown shown');
+  await sleep(150);
+  assert.equal(host.state.phase, 'over');
+  assert.equal(host.state.winnerTeam, host.state.teams.red);
+  host.destroy();
+
+  ({ host, clients, addClient } = setup('1v1'));
+  host.timing.rejoinMs = 120; host.timing.turnMs = 5000;
+  addClient('B', 'B', false);
+  await sleep(20);
+  host.start();
+  clients.B.up = false; host.leave('B');
+  await sleep(40);
+  addClient('B', 'B', false);     // back in time
+  await sleep(150);
+  assert.notEqual(host.state.phase, 'over');
+  assert.equal(host.lobbyMsg().seats[1].away, 0);
+  host.handle('B', { t: 'bye' });  // presses leave
+  assert.equal(host.state.phase, 'over');
+  host.destroy();
+});
+
+await t('4 players each alone: one leaves, the other three play on', async () => {
+  const { host, clients, addClient } = setup('4p');
+  host.timing.rejoinMs = 30;
+  addClient('A', 'A'); addClient('B', 'B'); addClient('C', 'C');
+  host.onChange = h => {
+    const s = h.state; if (!s || s.phase === 'over' || s.turn !== 0) return;
+    setTimeout(() => { if (h.state === s) { if (s.phase === 'roll') h.act('H', { type: 'roll' }); else { const m = chooseMove(s); h.act('H', { type: 'move', color: m.color, token: m.token }); } } }, 0);
+  };
+  await sleep(30);
+  assert.ok(host.start());
+  clients.C.up = false; host.leave('C');
+  await sleep(80);
+  assert.ok(host.state.out.includes('blue'));
+  assert.notEqual(host.state.phase, 'over');
+  for (let i = 0; i < 1500 && host.state.phase !== 'over'; i++) await sleep(10);
+  assert.equal(host.state.phase, 'over');
+  assert.notEqual(host.state.winnerTeam, host.state.teams.blue);
+  host.destroy();
+});
+
+
+await t('AI players: names from the AI list, talk during the game', async () => {
+  const said = [], heard = [];
+  const ai = [{ name: 'টেস্ট', avatar: '🦊', level: 3, pitch: 1.2, rate: 1, lines: { start: ['শুরু!'], six: ['ছক্কা!'], capture: ['খেলাম!'], captured: ['উফ!'], home: ['ঘরে!'], win: ['জিতলাম!'], lose: ['হারলাম!'] } }];
+  const clients = {};
+  const host = new HostCore({ me: { pid: 'H', name: 'হোস্ট' }, mode: '1v1', timing, ai,
+    send: (pid, m) => clients[pid] && setTimeout(() => clients[pid].handle(JSON.parse(JSON.stringify(m))), 0),
+    broadcast: m => { for (const c of Object.values(clients)) setTimeout(() => c.handle(JSON.parse(JSON.stringify(m))), 0); },
+    onSay: m => said.push(m) });
+  host.setSeatKind(1, 'bot');
+  assert.equal(host.seats[1].name, 'টেস্ট');
+  assert.equal(host.seats[1].avatar, '🦊');
+  assert.equal(host.lobbyMsg().seats[1].ai, true);
+  host.onChange = h => { const s = h.state; if (!s || s.phase === 'over' || s.turn !== 0) return;
+    setTimeout(() => { if (h.state === s) { if (s.phase === 'roll') h.act('H', { type: 'roll' }); else { const m = chooseMove(s); h.act('H', { type: 'move', color: m.color, token: m.token }); } } }, 0); };
+  host.start();
+  for (let i = 0; i < 9000 && host.state.phase !== 'over'; i++) await sleep(10);
+  await sleep(2000);
+  assert.equal(host.state.phase, 'over', JSON.stringify({ turn: host.state.turn, seats: host.seats.map(x => [x.kind, x.pid, x.connected]), said: said.length }));
+  assert.ok(said.length >= 2, 'AI said something');
+  assert.ok(said.every(m => m.seat === 1 && typeof m.text === 'string'));
+  assert.ok(said.some(m => m.text === 'জিতলাম!' || m.text === 'হারলাম!'), 'AI talks at the end');
+  host.destroy();
+});
 console.log(pass, 'net tests passed');

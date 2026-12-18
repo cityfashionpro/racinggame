@@ -1,5 +1,5 @@
 // Small synthesized sounds (no audio files).
-import { audioCtx, bus, settings, setSetting } from './audio.js?v=15';
+import { audioCtx, bus, settings, setSetting } from './audio.js?v=16';
 export const sound = { get on() { return settings.sfxOn; } };
 
 function ac() {
@@ -54,6 +54,11 @@ export const sfx = {
   home() { [660, 880, 1100].forEach((f, i) => tone(f, 0.2, { type: 'triangle', vol: 0.14, at: i * 0.09 })); },
   six() { tone(880, 0.1, { type: 'triangle', vol: 0.12 }); tone(1320, 0.18, { type: 'triangle', vol: 0.1, at: 0.08 }); },
   myTurn() { tone(740, 0.12, { vol: 0.12 }); tone(990, 0.16, { vol: 0.1, at: 0.1 }); },
+  // turn clock: a wooden tick, higher and sharper in the last seconds
+  tick(hurry) {
+    if (hurry) { tone(1500, 0.05, { type: 'square', vol: 0.09 }); noise(0.03, { freq: 3800, vol: 0.12 }); }
+    else { tone(1050, 0.04, { type: 'triangle', vol: 0.1 }); noise(0.025, { freq: 2600, vol: 0.08 }); }
+  },
   emoji() { tone(1200, 0.08, { type: 'triangle', vol: 0.08 }); },
   win() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.28, { type: 'triangle', vol: 0.14, at: i * 0.14 })); },
   lose() { [440, 392, 330].forEach((f, i) => tone(f, 0.3, { type: 'sine', vol: 0.12, at: i * 0.18 })); },

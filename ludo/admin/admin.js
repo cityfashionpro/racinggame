@@ -2,8 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=15';
-import { Board, PAL } from '../src/board.js?v=15';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=16';
+import { Board, PAL } from '../src/board.js?v=16';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=16';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -48,7 +49,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 // ---------------------------------------------------------------- sign in
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); return; }
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=15'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=16'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   if (session && session.user && session.user.email) await enter(session.user);
@@ -83,7 +84,7 @@ function show(t) {
   tab = t;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $$('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
-  ({ dash: loadStats, rooms: loadRooms, players: loadPlayers, events: loadEvents, offers: loadOffers, notify: loadSent, config: loadConfig })[t]();
+  ({ dash: loadStats, rooms: loadRooms, players: loadPlayers, events: loadEvents, offers: loadOffers, notify: loadSent, ai: loadAi, config: loadConfig })[t]();
 }
 $$('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
 
@@ -352,7 +353,7 @@ async function loadSent() {
 // ---------------------------------------------------------------- settings
 async function loadConfig() {
   const list = await q(sb.from('app_config').select('*').order('key', { ascending: true }));
-  $('#config-rows').innerHTML = list.map(c => {
+  $('#config-rows').innerHTML = list.filter(c => typeof c.value !== 'object' || c.value === null).map(c => {
     const v = c.value;
     const input = typeof v === 'boolean'
       ? `<select data-k="${esc(c.key)}" data-t="b"><option value="true" ${v ? 'selected' : ''}>চালু</option><option value="false" ${v ? '' : 'selected'}>বন্ধ</option></select>`
@@ -365,6 +366,61 @@ $('#btn-save-config').onclick = async () => {
   if (rows.some(r => typeof r.value === 'number' && (!isFinite(r.value) || r.value < 0))) { toast('সংখ্যাগুলো ঠিক আছে কিনা দেখো', true); return; }
   for (const r of rows) await q(sb.from('app_config').update({ value: r.value }).eq('key', r.key));
   toast('সেটিংস সেভ হয়েছে');
+};
+
+// ---------------------------------------------------------------- AI players
+const LEVELS = { 1: 'সহজ', 2: 'মাঝারি', 3: 'কঠিন' };
+let aiDraft = [];
+async function loadAi() {
+  const row = (await q(sb.from('app_config').select('value').eq('key', 'ai_players')))[0];
+  aiDraft = normalizeAi(row && row.value).map(a => JSON.parse(JSON.stringify(a)));
+  renderAi();
+}
+function renderAi() {
+  $('#ai-list').innerHTML = aiDraft.map((a, i) => `<div class="item ai-item" data-i="${i}">
+    <span class="em">${esc(a.avatar)}</span>
+    <span class="tx"><b>${esc(a.name)} <i class="ai-tag">AI</i></b><small>${LEVELS[a.level]} · ${Object.values(a.lines).reduce((n, l) => n + l.length, 0)}টা কথা</small></span>
+    <span class="acts"><button class="small" data-a="hear">🔊 শোনো</button><button class="small" data-a="edit">বদলাও</button><button class="small danger" data-a="del">মুছে ফেলো</button></span></div>`).join('')
+    || '<p class="hint">কোনো AI নেই। সেভ করলে খেলায় আগের ৪ জন বসবে।</p>';
+  $$('#ai-list .item').forEach(it => {
+    const i = +it.dataset.i;
+    it.querySelector('[data-a=edit]').onclick = () => editAi(i);
+    it.querySelector('[data-a=del]').onclick = () => { aiDraft.splice(i, 1); renderAi(); toast('মুছে ফেলা হয়েছে, সেভ করতে ভুলো না'); };
+    it.querySelector('[data-a=hear]').onclick = () => {
+      const a = aiDraft[i], line = (a.lines.start[0] || a.lines.six[0] || a.name);
+      if (!speak(line, { pitch: a.pitch, rate: a.rate })) toast(canSpeak() ? 'শোনানো গেল না' : 'এই ব্রাউজারে বাংলা কণ্ঠ নেই। খেলায় তখন কথাগুলো লেখায় দেখায়।', !canSpeak());
+    };
+  });
+}
+function editAi(i) {
+  const isNew = i == null;
+  const a = isNew ? { name: '', avatar: '🦊', level: 2, pitch: 1, rate: 1, lines: Object.fromEntries(Object.keys(EVENTS).map(k => [k, []])) } : aiDraft[i];
+  modal(`<h2>${isNew ? 'নতুন AI খেলোয়াড়' : 'AI খেলোয়াড় বদলাও'}</h2>
+    <div class="row2"><label>নাম (১৬ অক্ষর)<input id="ai-name" maxlength="16" value="${esc(a.name)}"></label><label>ছবি (একটা ইমোজি)<input id="ai-av" maxlength="4" value="${esc(a.avatar)}"></label></div>
+    <div class="row2"><label>কঠিনতা<select id="ai-level">${[1, 2, 3].map(l => `<option value="${l}" ${a.level === l ? 'selected' : ''}>${LEVELS[l]}</option>`).join('')}</select></label>
+    <label>কণ্ঠ: উঁচু-নিচু (০.৫ থেকে ২)<input id="ai-pitch" type="number" min="0.5" max="2" step="0.1" value="${a.pitch}"></label></div>
+    <label>কথার গতি (০.৬ থেকে ১.৬)<input id="ai-rate" type="number" min="0.6" max="1.6" step="0.1" value="${a.rate}"></label>
+    <p class="hint">প্রতিটা ঘরে এক লাইনে একটা কথা। খেলায় ঘটনা ঘটলে এর মধ্যে থেকে একটা বলে।</p>
+    ${Object.entries(EVENTS).map(([k, label]) => `<label>${esc(label)}<textarea data-ev="${k}" rows="2" maxlength="1200">${esc(a.lines[k].join('\n'))}</textarea></label>`).join('')}
+    <div class="acts"><button id="ai-x">বাতিল</button><button class="primary" id="ai-ok">ঠিক আছে</button></div>`, c => {
+    c.querySelector('#ai-x').onclick = closeModal;
+    c.querySelector('#ai-ok').onclick = () => {
+      const lines = {};
+      c.querySelectorAll('[data-ev]').forEach(t => { lines[t.dataset.ev] = t.value.split('\n'); });
+      const raw = { name: c.querySelector('#ai-name').value, avatar: c.querySelector('#ai-av').value, level: +c.querySelector('#ai-level').value, pitch: +c.querySelector('#ai-pitch').value, rate: +c.querySelector('#ai-rate').value, lines };
+      if (!raw.name.trim()) { toast('নাম লাগবে', true); return; }
+      const clean = normalizeAi([raw])[0];
+      if (isNew) aiDraft.push(clean); else aiDraft[i] = clean;
+      closeModal(); renderAi(); toast('ঠিক আছে, এবার সেভ করো');
+    };
+  });
+}
+$('#btn-new-ai').onclick = () => { if (aiDraft.length >= 12) { toast('সর্বোচ্চ ১২ জন', true); return; } editAi(null); };
+$('#btn-ai-default').onclick = () => { aiDraft = DEFAULT_AI.map(a => JSON.parse(JSON.stringify(a))); renderAi(); toast('আগের ৪ জন ফিরেছে, সেভ করতে ভুলো না'); };
+$('#btn-save-ai').onclick = async () => {
+  const value = aiDraft.length ? normalizeAi(aiDraft) : [];
+  try { await q(sb.from('app_config').upsert({ key: 'ai_players', value, note: 'AI খেলোয়াড়দের তালিকা (অ্যাডমিনের AI ট্যাব থেকে বদলাও)' }, { onConflict: 'key' })); } catch { return; }
+  toast('AI খেলোয়াড় সেভ হয়েছে');
 };
 
 boot();

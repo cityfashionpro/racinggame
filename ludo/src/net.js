@@ -2,11 +2,12 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=15';
-import { chooseMove } from './bot.js?v=15';
+import * as R from './rules.js?v=16';
+import { chooseMove } from './bot.js?v=16';
+import { DEFAULT_AI, pickLine } from './ai.js?v=16';
 
 export const PROTO = 1;
-export const SEAT_COLORS = { '1v1': ['red', 'yellow'], '2v2': ['red', 'green', 'yellow', 'blue'] };
+export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
 
 export const DEFAULT_TIMING = {
   diceMs: 700,      // dice animation
@@ -14,6 +15,8 @@ export const DEFAULT_TIMING = {
   botThink: 550,    // extra pause before a bot acts
   turnMs: 30000,    // online human turn limit; then the game plays for them
   awayMs: 1500,     // a disconnected player's turn is played after this
+  rejoinMs: 60000,  // online: a player who lost the connection has this long to come back, or their side loses
+  botLevel: 2,      // computer players: 1 easy, 2 normal, 3 hard
 };
 
 export function animMs(state, timing) {
@@ -24,6 +27,7 @@ export function animMs(state, timing) {
     return steps * timing.stepMs + (e.captures && e.captures.length ? 1700 : 120);
   }
   if (e.type === 'roll' || e.type === 'noMove' || e.type === 'threeSixes') return timing.diceMs + (e.type === 'roll' ? 0 : 700);
+  if (e.type === 'out') return 1200;
   return 0;
 }
 
@@ -48,7 +52,7 @@ export class HostCore {
    * me: {pid, name}; send(pid, msg) and broadcast(msg) deliver to remote players.
    * local: true for a game on one device (no remote players, no turn timer).
    */
-  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, restore = null }) {
+  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null }) {
     this.me = me;
     this.code = code;
     this.send = send;
@@ -57,13 +61,21 @@ export class HostCore {
     this.local = local;
     this.onChange = onChange;
     this.onEmoji = onEmoji;
+    this.onSay = onSay;
+    this.ai = ai && ai.length ? ai : DEFAULT_AI;
+    this.saidAt = {};
     this.timer = null;
     this.turnDeadline = 0;
+    this.rejoinTimers = {};
     if (restore) {
       this.mode = restore.mode;
       this.seats = restore.seats.map(s => ({ ...s, connected: s.pid === me.pid || s.kind === 'bot' || (local && s.kind === 'human') }));
       this.state = restore.state;
-      if (this.state && this.state.phase !== 'over') this.schedule();
+      if (this.state && this.state.phase !== 'over') {
+        // remote players have to come back after the host's app restarted
+        this.seats.forEach((s, i) => { if (!local && s.kind === 'human' && !s.connected) this.startRejoin(i); });
+        this.schedule();
+      }
     } else {
       this.mode = mode;
       this.seats = makeSeats(mode);
@@ -75,11 +87,11 @@ export class HostCore {
   snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code }; }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', mic: !!s.mic, connected: s.connected, pid: s.pid })), started: !!this.state, code: this.code };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code };
   }
 
   stateMsg() {
-    return { t: 'state', state: this.state, deadline: this.turnDeadline ? this.turnDeadline - Date.now() : 0 };
+    return { t: 'state', state: this.state, deadline: this.turnDeadline ? this.turnDeadline - Date.now() : 0, turnMs: this.timing.turnMs };
   }
 
   publish(withState = true) {
@@ -102,15 +114,58 @@ export class HostCore {
     this.publish(false);
   }
 
-  setSeatKind(i, kind) {
+  setSeatKind(i, kind, which = null) {
     // host toggles an empty seat between open, bot and (on local play) a person on this device
     if (this.state) return;
     const s = this.seats[i];
     if (!s || (s.kind === 'human' && s.pid && s.pid !== '__local' + i)) return;
-    if (kind === 'bot') this.seats[i] = { ...s, kind: 'bot', pid: null, name: 'কম্পিউটার', avatar: '', connected: true };
+    if (kind === 'bot') this.seats[i] = { ...s, ...this.persona(i, which), kind: 'bot', pid: null, connected: true };
     else if (kind === 'local') this.seats[i] = { ...s, kind: 'human', pid: '__local' + i, name: 'খেলোয়াড় ' + (i + 1), connected: true };
     else this.seats[i] = { ...s, kind: 'open', pid: null, uid: '', name: '', avatar: '', connected: false };
     this.publish(false);
+  }
+
+  // the next AI player that is not seated yet (or a given one)
+  persona(i, which = null) {
+    const used = new Set(this.seats.filter((x, k) => k !== i && x.kind === 'bot').map(x => x.aiIdx));
+    let idx = which != null ? which % this.ai.length : this.ai.findIndex((_, k) => !used.has(k));
+    if (idx < 0) idx = i % this.ai.length;
+    const a = this.ai[idx];
+    return { aiIdx: idx, name: a.name, avatar: a.avatar, level: a.level, voice: [a.pitch, a.rate] };
+  }
+
+  // AI players comment on what happens (sent to every device)
+  say(seat, ev, delay = 0) {
+    const s = this.seats[seat];
+    if (!s || s.kind !== 'bot') return false;
+    const now = Date.now();
+    if (ev !== 'win' && ev !== 'lose' && now - (this.saidAt[seat] || 0) < 2500) return false;
+    const text = pickLine(this.ai[s.aiIdx] || this.ai[0], ev);
+    if (!text) return false;
+    this.saidAt[seat] = now;
+    const msg = { t: 'say', seat, text };
+    setTimeout(() => { this.broadcastRaw(msg); this.onSay(msg); }, delay);
+    return true;
+  }
+
+  talk() {
+    const st = this.state, e = st && st.last;
+    if (!e) return;
+    const wait = Math.max(0, animMs(st, this.timing) - 300);
+    const seatOf = c => st.colors.indexOf(c);
+    if (st.phase === 'over') {
+      const bots = st.colors.map((c, i) => i).filter(i => this.seats[i].kind === 'bot');
+      const winner = bots.find(i => st.teams[st.colors[i]] === st.winnerTeam);
+      if (winner != null) this.say(winner, 'win', wait + 400);
+      else if (bots.length) this.say(bots[0], 'lose', wait + 400);
+      return;
+    }
+    if (e.type === 'roll' && e.dice === 6) this.say(seatOf(e.color), 'six', wait);
+    else if (e.type === 'move') {
+      if (e.captures && e.captures.length) {
+        if (!this.say(seatOf(e.player), 'capture', wait)) this.say(seatOf(e.captures[0].color), 'captured', wait + 200);
+      } else if (e.to === R.HOME) this.say(seatOf(e.player), 'home', wait);
+    }
   }
 
   join(pid, name, avatar = '', uid = '') {
@@ -118,6 +173,7 @@ export class HostCore {
     const existing = this.seats.findIndex(s => s.pid === pid);
     if (existing >= 0) {
       this.seats[existing].connected = true;
+      this.stopRejoin(existing);
       if (uid) this.seats[existing].uid = uid;
       if (name) this.seats[existing].name = name;
       if (avatar) this.seats[existing].avatar = avatar;
@@ -136,12 +192,44 @@ export class HostCore {
     return free;
   }
 
-  leave(pid) {
+  /** quit: the player pressed leave (they lose at once); otherwise the connection dropped and they get time to come back */
+  leave(pid, quit = false) {
     const i = this.seats.findIndex(s => s.pid === pid);
     if (i < 0) return;
     if (!this.state) this.seats[i] = { ...this.seats[i], kind: 'open', pid: null, uid: '', name: '', avatar: '', connected: false };
-    else { this.seats[i].connected = false; this.seats[i].mic = false; }
+    else {
+      this.seats[i].connected = false; this.seats[i].mic = false;
+      if (this.state.phase !== 'over' && !this.local) {
+        if (quit) { this.expire(i); return; }
+        this.startRejoin(i);
+      }
+    }
     this.publish(false);
+    this.schedule();
+  }
+
+  startRejoin(i) {
+    const s = this.seats[i];
+    if (!s || s.gone || this.rejoinTimers[i]) return;
+    s.awayUntil = Date.now() + this.timing.rejoinMs;
+    this.rejoinTimers[i] = setTimeout(() => { delete this.rejoinTimers[i]; if (!this.seats[i].connected) this.expire(i); }, this.timing.rejoinMs);
+  }
+
+  stopRejoin(i) {
+    clearTimeout(this.rejoinTimers[i]);
+    delete this.rejoinTimers[i];
+    delete this.seats[i].awayUntil;
+  }
+
+  // the player did not come back: their side is out
+  expire(i) {
+    this.stopRejoin(i);
+    const s = this.state, seat = this.seats[i];
+    if (!s || s.phase === 'over' || seat.gone) return;
+    seat.gone = true;
+    this.state = R.forfeit(s, s.colors[i]);
+    this.turnDeadline = 0;
+    this.publish();
     this.schedule();
   }
 
@@ -161,8 +249,11 @@ export class HostCore {
     if (!this.canStart()) return false;
     this.state = R.createGame(this.mode, this.seats.map(s => ({ name: s.name, kind: s.kind, id: s.pid })));
     this.state.seq = 1;
+    this.saidAt = {};
     this.publish();
     this.schedule();
+    const firstBot = this.seats.findIndex(x => x.kind === 'bot');
+    if (firstBot >= 0) this.say(firstBot, 'start', 1600);
     return true;
   }
 
@@ -171,6 +262,7 @@ export class HostCore {
     this.state = null;
     clearTimeout(this.timer);
     this.turnDeadline = 0;
+    this.seats.forEach((s, i) => { this.stopRejoin(i); delete s.gone; });
     for (const s of this.seats) if (s.kind === 'human' && !s.connected) Object.assign(s, { kind: 'open', pid: null, uid: '', name: '', avatar: '' });
     this.publish(false);
     this.broadcastRaw({ t: 'rematch' });
@@ -205,6 +297,7 @@ export class HostCore {
     this.turnDeadline = 0;
     this.schedule();
     this.publish();
+    this.talk();
     return true;
   }
 
@@ -213,7 +306,8 @@ export class HostCore {
     if (!s || s.phase === 'over') return;
     if (s.phase === 'roll') this.doAction({ type: 'roll' });
     else {
-      const m = chooseMove(s);
+      const seat = this.seats[s.turn];
+      const m = chooseMove(s, Math.random, seat && seat.kind === 'bot' ? (seat.level || this.timing.botLevel) : 2);
       if (m) this.doAction({ type: 'move', color: m.color, token: m.token });
     }
   }
@@ -262,16 +356,17 @@ export class HostCore {
       case 'emoji': this.emoji(pid, msg.e); break;
       case 'mic': this.setMic(pid, !!msg.on); break;
       case 'sync': this.send(pid, this.lobbyMsg()); if (this.state) this.send(pid, this.stateMsg()); break;
-      case 'bye': this.leave(pid); break;
+      case 'bye': this.leave(pid, true); break;
     }
   }
 
-  destroy() { clearTimeout(this.timer); }
+  destroy() { clearTimeout(this.timer); for (const k in this.rejoinTimers) clearTimeout(this.rejoinTimers[k]); this.rejoinTimers = {}; }
 }
 
 // The client keeps the host's latest lobby and state.
 export class ClientCore {
-  constructor({ me, send, onChange = () => {}, onEmoji = () => {}, onFull = () => {}, onRematch = () => {} }) {
+  constructor({ me, send, onChange = () => {}, onEmoji = () => {}, onSay = () => {}, onFull = () => {}, onRematch = () => {} }) {
+    this.onSay = onSay;
     this.me = me;
     this.sendRaw = send;
     this.onChange = onChange;
@@ -290,6 +385,7 @@ export class ClientCore {
       case 'welcome': this.seat = msg.seat; break;
       case 'lobby':
         this.lobby = msg;
+        for (const s of msg.seats) s.awayUntil = s.away ? Date.now() + s.away : 0;
         if (!msg.started) this.state = null;
         this.seat = msg.seats.findIndex(s => s.pid === this.me.pid);
         this.onChange(this);
@@ -298,10 +394,12 @@ export class ClientCore {
         if (!this.state || !msg.state || msg.state.seq >= this.state.seq || msg.state.seq <= 1) {
           this.state = msg.state;
           this.deadline = msg.deadline ? Date.now() + msg.deadline : 0;
+          if (msg.turnMs) this.turnMs = msg.turnMs;
           this.onChange(this);
         }
         break;
       case 'emoji': this.onEmoji(msg); break;
+      case 'say': if (typeof msg.text === 'string') this.onSay({ seat: msg.seat | 0, text: msg.text.slice(0, 140) }); break;
       case 'full': this.onFull(msg); break;
       case 'rematch': this.state = null; this.onRematch(); this.onChange(this); break;
     }

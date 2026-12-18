@@ -1,15 +1,17 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=15';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=15';
-import { Board, PAL } from './board.js?v=15';
-import { sfx, sound, setSound } from './sound.js?v=15';
-import { chooseMove } from './bot.js?v=15';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=15';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=15';
-import { music } from './music.js?v=15';
-import { VoiceHost, VoiceClient } from './voice.js?v=15';
-import { cloud } from './cloud.js?v=15';
-import { ads, billing, push } from './native.js?v=15';
+import * as R from './rules.js?v=16';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=16';
+import { Board, PAL } from './board.js?v=16';
+import { sfx, sound, setSound } from './sound.js?v=16';
+import { chooseMove } from './bot.js?v=16';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=16';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=16';
+import { music } from './music.js?v=16';
+import { VoiceHost, VoiceClient } from './voice.js?v=16';
+import { cloud } from './cloud.js?v=16';
+import { ads, billing, push } from './native.js?v=16';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=16';
+import { CONFIG } from './config.js?v=16';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -103,7 +105,7 @@ function seatPid(i) { return lobbyOf().seats[i].pid; }
 
 function act(seat, action) {
   if (S.kind === 'client') {
-    if (action.type === 'roll') S.client.roll(); else S.client.move(action.color, action.token);
+    if (action.type === 'roll') { game.preRoll(stateOf()?.colors[seat]); S.client.roll(); } else S.client.move(action.color, action.token);
   } else {
     S.host.act(seatPid(seat), action);
   }
@@ -188,6 +190,18 @@ const game = {
     this.busy = false;
   },
 
+  // start the dice spin the moment the player taps (online), before the host answers
+  preRoll(color) {
+    if (!color) return;
+    const d = this.bar(color).querySelector('.dice');
+    if (!d || d.classList.contains('rolling')) return;
+    d.classList.remove('mine', 'idle');
+    d.classList.add('rolling');
+    sfx.dice();
+    const pre = this.pre = { c: color, t: performance.now() };
+    setTimeout(() => { if (this.pre === pre) { this.pre = null; d.classList.remove('rolling'); } }, 3000);
+  },
+
   async play(st) {
     const e = st.last;
     this.board.setHints([]);
@@ -198,9 +212,13 @@ const game = {
       const d = bar.querySelector('.dice');
       d.classList.remove('mine', 'idle');
       d.classList.add('rolling');
-      sfx.dice();
-      cubeTo(d, e.dice, 2, DEFAULT_TIMING.diceMs - 120);
-      await wait(DEFAULT_TIMING.diceMs - 80);
+      // online: the dice already started spinning when the player tapped, so only the rest of the spin is left
+      const pre = this.pre && this.pre.c === e.color ? performance.now() - this.pre.t : 0;
+      this.pre = null;
+      if (!pre || pre > 2500) sfx.dice();
+      const spin = Math.max(280, DEFAULT_TIMING.diceMs - 120 - (pre > 2500 ? 0 : pre));
+      cubeTo(d, e.dice, 2, spin);
+      await wait(spin + 40);
       d.classList.remove('rolling');
       d.classList.add('landed');
       setTimeout(() => d.classList.remove('landed'), 400);
@@ -208,6 +226,11 @@ const game = {
       if (e.dice === 6) { sfx.six(); d.classList.add('six'); setTimeout(() => d.classList.remove('six'), 900); }
       if (e.type === 'noMove') { toast(e.dice === 6 ? 'চালার মতো গুটি নেই' : 'চাল নেই'); await wait(650); }
       if (e.type === 'threeSixes') { toast('পরপর তিন ছক্কা! পালা বাতিল'); await wait(900); }
+    } else if (e.type === 'out') {
+      const lb = lobbyOf(), i = st.colors.indexOf(e.color);
+      toast(`${(lb && lb.seats[i] && lb.seats[i].name) || COLOR_BN[e.color]} খেলা ছেড়ে চলে গেছে, খেলা থেকে বাদ`);
+      this.board.reset(st);
+      await wait(900);
     } else if (e.type === 'move') {
       await this.board.animateTo(st, {
         stepMs: DEFAULT_TIMING.stepMs,
@@ -234,11 +257,13 @@ const game = {
       b.dataset.color = c;
       b.dataset.seat = i;
       const home = st.tokens[c].filter(p => p === R.HOME).length;
-      b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? '🤖' : (seat && seat.avatar) || [...(st.players[i].name || '?')][0];
-      b.querySelector('.nm').textContent = (seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '');
+      b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? (seat.avatar || '🤖') : (seat && seat.avatar) || [...(st.players[i].name || '?')][0];
+      b.querySelector('.nm').innerHTML = '<span class="nmt">' + esc((seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '')) + '</span>' + (seat && seat.kind === 'bot' ? AI_BADGE : '');
       let sub = `${COLOR_BN[c]} · ঘরে ${bn(home)}/৪`;
       if (st.mode === '2v2') sub = (st.teams[c] === 0 ? 'দল ১' : 'দল ২') + ' · ' + sub;
-      if (seat && seat.kind === 'human' && !seat.connected) { sub = 'সংযোগ নেই, কম্পিউটার খেলছে'; b.classList.add('away'); }
+      b.classList.toggle('out', R.isOut(st, c));
+      if (R.isOut(st, c)) sub = 'খেলা ছেড়ে চলে গেছে';
+      else if (seat && seat.kind === 'human' && !seat.connected) { sub = awayText(seat); b.classList.add('away'); }
       b.querySelector('.sub').textContent = sub;
       const active = st.phase !== 'over' && (rolling ? rolling === c : st.turn === i);
       b.classList.toggle('active', active);
@@ -246,6 +271,19 @@ const game = {
       if (active) this.board.setActive(c);
       const d = b.querySelector('.dice');
       if (!d.dataset.v) this.face(d, this.dice?.[c] || 6);
+    });
+  },
+
+  // the countdown under a player who lost the connection
+  awayTick() {
+    const lb = lobbyOf(), st = stateOf();
+    if (!lb || !st || st.phase === 'over') return;
+    st.colors.forEach((c, i) => {
+      const seat = lb.seats[i];
+      if (!seat || seat.kind !== 'human' || seat.connected || R.isOut(st, c)) return;
+      const sub = this.bar(c).querySelector('.sub');
+      const t = awayText(seat);
+      if (sub.textContent !== t) sub.textContent = t;
     });
   },
 
@@ -309,22 +347,41 @@ const game = {
   },
 
   tick() {
-    // turn timer ring for online games
+    // turn timer ring for online games, with a ticking sound near the end of my turn
     cancelAnimationFrame(this.timerRaf);
+    let lastTick = -1, lastAway = 0;
     const loop = () => {
       const st = stateOf && S ? stateOf() : null;
       $$('.pbar .ring').forEach(r => r.style.background = '');
+      $$('.pbar.hurry').forEach(b => b.classList.remove('hurry'));
+      $$('.pbar .tleft').forEach(e => e.remove());
       if (st && st.phase !== 'over' && S && S.kind !== 'local' && !this.busy) {
         const dl = deadlineOf();
         if (dl) {
           const left = Math.max(0, dl - Date.now());
-          const frac = Math.min(1, left / DEFAULT_TIMING.turnMs);
-          const ring = this.bar(st.colors[st.turn]).querySelector('.ring');
+          const total = (S.kind === 'client' ? S.client.turnMs : S.host.timing.turnMs) || DEFAULT_TIMING.turnMs;
+          const frac = Math.min(1, left / total);
+          const bar = this.bar(st.colors[st.turn]);
+          const ring = bar.querySelector('.ring');
           const col = frac < 0.3 ? '#ff5a4f' : '#ffffffcc';
           ring.style.background = `conic-gradient(${col} ${frac * 360}deg, transparent 0)`;
           ring.style.mask = ring.style.webkitMask = 'radial-gradient(circle, transparent 62%, #000 64%)';
+          const secs = Math.ceil(left / 1000);
+          const mine = mySeats().includes(st.turn);
+          if (secs <= 10 && left > 0) {
+            bar.querySelector('.av').insertAdjacentHTML('beforeend', `<b class="tleft">${bn(secs)}</b>`);
+            if (secs <= 5) bar.classList.add('hurry');
+            // a tick every second from 10, twice a second in the last 5 (only on my own turn)
+            const step = secs <= 5 ? Math.ceil(left / 500) : secs;
+            if (mine && step !== lastTick) {
+              lastTick = step;
+              sfx.tick(secs <= 5);
+              if (secs <= 3 && step % 2 === 0) vibrate(30);
+            }
+          }
         }
       }
+      if (Date.now() - lastAway > 500) { lastAway = Date.now(); if (S && S.kind !== 'local' && !this.busy) this.awayTick(); }
       this.timerRaf = requestAnimationFrame(loop);
     };
     this.timerRaf = requestAnimationFrame(loop);
@@ -341,6 +398,7 @@ const game = {
     if (S.kind === 'local' && mine.length > 1) title = `${names.join(' আর ')} জিতেছে!`;
     else if (iWon || (S.kind === 'local' && winners.some(c => mine.includes(st.colors.indexOf(c))))) title = st.mode === '2v2' ? 'তোমার দল জিতেছে! 🎉' : 'তুমি জিতেছ! 🎉';
     else title = `${names.join(' আর ')} জিতেছে`;
+    if (st.byForfeit && iWon) toast('অন্যরা খেলা ছেড়ে চলে গেছে, তাই তুমি জিতলে');
     const won = title.includes('🎉') || (S.kind === 'local' && mine.length > 1);
     const gameKey = (S.code || 'local') + ':' + st.seq + ':' + st.winnerTeam;
     if (!(S.kind === 'local' && mine.length > 1) && mine.length && this.recorded !== gameKey) {
@@ -385,6 +443,28 @@ const game = {
     if (!canAgain) $('#res-list').insertAdjacentHTML('afterend', '');
     overlay('result', true);
     setBanner(S.kind === 'client' ? 'হোস্ট চাইলে আবার শুরু করবে' : 'খেলা শেষ');
+  },
+
+  // an AI player talks: a speech bubble, and its voice where the phone speaks Bangla
+  say(msg) {
+    const st = stateOf();
+    if (!st || !S) return;
+    const c = st.colors[msg.seat];
+    const seat = lobbyOf()?.seats[msg.seat];
+    if (!c || !seat || seat.kind !== 'bot') return;
+    const b = this.bar(c);
+    b.querySelector('.bubble')?.remove();
+    const el = document.createElement('div');
+    el.className = 'bubble say';
+    el.textContent = msg.text;
+    const ms = Math.min(5000, 1800 + msg.text.length * 60);
+    el.style.animationDuration = ms + 'ms';
+    b.appendChild(el);
+    setTimeout(() => el.remove(), ms);
+    if (settings.aiVoice && settings.sfxOn) {
+      const [pitch, rate] = seat.voice || [1, 1];
+      if (!speak(msg.text, { pitch, rate, volume: settings.sfxVol })) sfx.emoji();
+    } else sfx.emoji();
   },
 
   emoji(msg) {
@@ -465,13 +545,13 @@ function seatCard(s, i, mode, extra = {}, where = '') {
   const key = s.kind + ':' + (s.pid || '') + ':' + s.color;
   const pop = seatKeys[where + i] !== key ? ' pop' : '';
   seatKeys[where + i] = key;
-  const team = mode === '2v2' ? `<span class="team">দল ${i % 2 ? '২' : '১'}</span>` : '';
+  const team = R.isTeamMode(mode) ? `<span class="team">দল ${i % 2 ? '২' : '১'}</span>` : '';
   let nm, sub;
   if (s.kind === 'open') { nm = 'খালি'; sub = extra.openSub || 'বন্ধুর অপেক্ষায়'; }
-  else if (s.kind === 'bot') { nm = 'কম্পিউটার'; sub = extra.botSub || ''; }
+  else if (s.kind === 'bot') { nm = esc(s.name || 'AI') + AI_BADGE; sub = extra.botSub || ['', 'সহজ', 'মাঝারি', 'কঠিন'][s.level || 2] || ''; }
   else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
   const me = s.pid === PID ? ' me' : '';
-  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.mic ? ' mic' : ''}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? '🤖' : s.kind === 'human' ? esc(s.avatar || '') : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
+  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.mic ? ' mic' : ''}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? esc(s.avatar || '🤖') : s.kind === 'human' ? esc(s.avatar || '') : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
 }
 
 function renderLobby(lb) {
@@ -481,7 +561,7 @@ function renderLobby(lb) {
   $('#seg-lobby-mode').classList.toggle('hidden', !isHost);
   $$('#seg-lobby-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === lb.mode));
   const open = lb.seats.filter(s => s.kind === 'open').length;
-  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: 'ছুঁলে কম্পিউটার বসবে', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' }, 'l')).join('');
+  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: 'ছুঁলে AI খেলোয়াড় বসবে', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' }, 'l')).join('');
   $$('#lobby-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat, s = lb.seats[i];
     if (isHost) { if (s.kind === 'open') S.host.setSeatKind(i, 'bot'); else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
@@ -489,10 +569,33 @@ function renderLobby(lb) {
   });
   $('#btn-start').classList.toggle('hidden', !isHost);
   $('#btn-start').disabled = open > 0;
-  const modeTxt = lb.mode === '2v2' ? '2 vs 2: মুখোমুখি দুজন এক দল।' : '1 vs 1।';
+  const modeTxt = MODE_HINT[lb.mode] || '';
   $('#lobby-hint').textContent = isHost
-    ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও। খালি ঘরে কম্পিউটারও বসাতে পারো।` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
+    ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও। খালি ঘরে AI খেলোয়াড়ও বসাতে পারো।` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
     : `${modeTxt} হোস্ট খেলা শুরু করবে।`;
+}
+
+const MODE_HINT = {
+  '1v1': '1 vs 1।',
+  '2v2': '2 vs 2: মুখোমুখি দুজন এক দল।',
+  '3p': '৩ জন, প্রত্যেকে আলাদা। যে আগে চারটা গুটি ঘরে তুলবে সে জিতবে।',
+  '4p': '৪ জন, প্রত্যেকে আলাদা। যে আগে চারটা গুটি ঘরে তুলবে সে জিতবে।',
+};
+function awayText(seat) {
+  const left = seat.awayUntil ? Math.max(0, Math.ceil((seat.awayUntil - Date.now()) / 1000)) : 0;
+  return left ? `সংযোগ নেই, ফেরার জন্য ${bn(left)} সে.` : 'সংযোগ নেই, গেম নিজে চাল দিচ্ছে';
+}
+// AI players: from the admin panel when the server is set up, otherwise the built-in four
+function aiList() { return normalizeAi(C.on() ? cloud.cfg('ai_players', null) : null); }
+const AI_BADGE = '<i class="ai-badge">AI</i>';
+
+// game settings that the admin panel can change (when the server is set up)
+function gameTiming() {
+  const n = (k, d, lo, hi) => { const v = Number(C.on() ? cloud.cfg(k, d) : d); return Math.min(hi, Math.max(lo, isFinite(v) ? v : d)); };
+  return {
+    turnMs: n('turn_seconds', 30, 10, 120) * 1000,
+    rejoinMs: n('rejoin_seconds', 60, 10, 600) * 1000,
+  };
 }
 
 // ---------- local and computer games ----------
@@ -500,7 +603,7 @@ let setupKind = 'bot', setupMode = '1v1', setupSeats = [];
 function openSetup(kind) {
   seatKeys = {};
   setupKind = kind;
-  $('#setup-title').textContent = kind === 'bot' ? 'কম্পিউটারের সাথে' : 'এক ফোনে সবাই';
+  $('#setup-title').textContent = kind === 'bot' ? 'AI-এর সাথে খেলো' : 'এক ফোনে সবাই';
   buildSetupSeats();
   show('setup');
 }
@@ -510,28 +613,35 @@ function buildSetupSeats() {
   const name = myName();
   setupSeats = colors.map((c, i) => i === 0
     ? { color: c, kind: 'human', pid: PID, name, avatar: PROFILE.avatar, connected: true }
-    : setupKind === 'bot' ? { color: c, kind: 'bot', name: 'কম্পিউটার' } : { color: c, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true });
+    : setupKind === 'bot' ? aiSeat(c, i) : { color: c, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true });
   renderSetupSeats();
 }
+function aiSeat(color, i) {
+  const ai = aiList();
+  const used = new Set(setupSeats.filter((x, k) => k !== i && x && x.kind === 'bot').map(x => x.aiIdx));
+  let k = ai.findIndex((_, j) => !used.has(j));
+  if (k < 0) k = i % ai.length;
+  return { color, kind: 'bot', aiIdx: k, name: ai[k].name, avatar: ai[k].avatar, level: ai[k].level };
+}
 function renderSetupSeats() {
-  $('#setup-hint').textContent = (setupMode === '2v2' ? 'মুখোমুখি দুজন এক দল। ' : '') + 'অন্য ঘর ছুঁলে কম্পিউটার আর মানুষ বদলায়।';
+  $('#setup-hint').textContent = MODE_HINT[setupMode] + ' অন্য ঘর ছুঁলে AI খেলোয়াড় আর মানুষ বদলায়।';
   $('#setup-seats').innerHTML = setupSeats.map((s, i) => seatCard(s, i, setupMode, { humanSub: i === 0 ? 'প্রস্তুত' : 'এই ফোনে' }, 's')).join('');
   $$('#setup-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat;
     if (i === 0) return;
     const s = setupSeats[i];
-    setupSeats[i] = s.kind === 'bot' ? { color: s.color, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true } : { color: s.color, kind: 'bot', name: 'কম্পিউটার' };
+    setupSeats[i] = s.kind === 'bot' ? { color: s.color, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true } : aiSeat(s.color, i);
     renderSetupSeats();
   });
 }
 function startLocal(restore = null) {
   endSession();
-  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, onChange: () => onChange(), onEmoji: m => game.emoji(m) });
+  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, timing: gameTiming(), ai: aiList(), onChange: () => onChange(), onEmoji: m => game.emoji(m), onSay: m => game.say(m) });
   S = { kind: 'local', host };
   if (!restore) {
     setupSeats.forEach((s, i) => {
       if (i === 0) return;
-      if (s.kind === 'bot') host.setSeatKind(i, 'bot');
+      if (s.kind === 'bot') host.setSeatKind(i, 'bot', s.aiIdx);
       else { host.setSeatKind(i, 'local'); host.seats[i].name = s.name; }
     });
     host.start();
@@ -545,6 +655,18 @@ function dbg(t) {
   dbgLines.push(new Date().toISOString().slice(14, 19) + ' ' + t);
   const el = $('#lobby-status'); if (el) el.textContent = dbgLines.slice(-6).join(' | ');
 }
+// connection helpers for players behind strict networks; a TURN server can be added in config.js
+const PEER_OPTS = {
+  debug: 0,
+  config: {
+    iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      ...((CONFIG.TURN || []).filter(t => t && t.urls)),
+    ],
+    iceCandidatePoolSize: 4,
+  },
+};
 const ICE_HINT = 'ইন্টারনেট চেক করো। মোবাইল ডেটা আর ওয়াই-ফাই দুটোতেই চলে।';
 
 class PeerHostNet {
@@ -554,7 +676,7 @@ class PeerHostNet {
     this.ping = setInterval(() => this.heartbeat(), 4000);
   }
   open() {
-    this.peer = new Peer(PEER_PREFIX + this.code, { debug: 0 });
+    this.peer = new Peer(PEER_PREFIX + this.code, PEER_OPTS);
     this.peer.on('open', id => { dbg('host open ' + id); this.cb.onOpen(); });
     this.peer.on('connection', conn => { dbg('incoming ' + conn.peer); this.attach(conn); });
     this.peer.on('disconnected', () => { if (!this.dead) setTimeout(() => { try { this.peer.reconnect(); } catch {} }, 1500); });
@@ -593,7 +715,7 @@ class PeerHostNet {
 class PeerClientNet {
   constructor(code, cb) {
     this.code = code; this.cb = cb; this.dead = false; this.tries = 0; this.conn = null; this.last = 0;
-    this.peer = new Peer({ debug: 0 });
+    this.peer = new Peer(PEER_OPTS);
     this.peer.on('open', id => { dbg('client open ' + id); this.connect(); });
     this.peer.on('disconnected', () => { if (!this.dead) setTimeout(() => { try { this.peer.reconnect(); } catch {} }, 1500); });
     this.peer.on('error', e => {
@@ -626,7 +748,7 @@ class PeerClientNet {
   retry() {
     if (this.dead || this.retryT) return;
     this.tries++;
-    if (this.tries > 40) { this.cb.onStatus('giveup'); return; }
+    if (this.tries > 220) { this.cb.onStatus('giveup'); return; }
     this.retryT = setTimeout(() => { this.retryT = null; this.connect(); }, Math.min(3000, 800 + this.tries * 400));
   }
   send(m) { if (this.conn && this.conn.open) try { this.conn.send(m); } catch {} }
@@ -658,9 +780,9 @@ function startHost(mode, restore = null, code = null) {
     },
   });
   host = new HostCore({
-    me: me(), mode, code, restore,
+    me: me(), mode, code, restore, timing: gameTiming(), ai: aiList(),
     send: (pid, m) => net.send(pid, m), broadcast: m => net.broadcast(m),
-    onChange: () => onChange(), onEmoji: m => game.emoji(m),
+    onChange: () => onChange(), onEmoji: m => game.emoji(m), onSay: m => game.say(m),
   });
   S = { kind: 'host', host, net, code };
   setUrl(code);
@@ -691,6 +813,7 @@ function startClient(code) {
     send: m => net.send(m),
     onChange: () => onChange(),
     onEmoji: m => game.emoji(m),
+    onSay: m => game.say(m),
     onFull: m => { endSession(); store.del('room'); message(m.started ? 'এই রুমে খেলা শুরু হয়ে গেছে।' : 'রুমে আর জায়গা নেই।', goHome); },
     onRematch: () => overlay('result', false),
   });
@@ -737,7 +860,7 @@ function refreshResume() {
   const loc = store.get('local');
   const ok = loc && loc.state && loc.state.phase !== 'over';
   $('#btn-resume').classList.toggle('hidden', !ok);
-  if (ok) $('#btn-resume .sub').textContent = (loc.mode === '2v2' ? '2 vs 2' : '1 vs 1') + ', এই ফোনে';
+  if (ok) $('#btn-resume .sub').textContent = (R.MODE_NAME[loc.mode] || '') + ', এই ফোনে';
 }
 
 // ---------- profile ----------
@@ -790,6 +913,8 @@ function renderSettings() {
   document.querySelectorAll('#ov-settings input[type=range]').forEach(r => r.style.setProperty('--p', r.value * 100 + '%'));
   $('#tog-music').classList.toggle('on', settings.musicOn); $('#tog-sfx').classList.toggle('on', settings.sfxOn);
   $('#tog-gmusic').classList.toggle('on', settings.gameMusic);
+  $('#tog-aivoice').classList.toggle('on', settings.aiVoice);
+  $('#aivoice-note').hidden = !settings.aiVoice || canSpeak();
 }
 function wireSettings() {
   $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
@@ -798,6 +923,7 @@ function wireSettings() {
   $('#ov-settings').onclick = e => { if (e.target.id === 'ov-settings') overlay('settings', false); };
   $('#tog-music').onclick = () => { audioCtx(); setSetting('musicOn', !settings.musicOn); renderSettings(); };
   $('#tog-sfx').onclick = () => { setSetting('sfxOn', !settings.sfxOn); renderSettings(); sfx.click(); };
+  $('#tog-aivoice').onclick = () => { setSetting('aiVoice', !settings.aiVoice); renderSettings(); if (settings.aiVoice) speak('আমি তৈরি!', { volume: settings.sfxVol }); };
   $('#tog-gmusic').onclick = () => { audioCtx(); setSetting('gameMusic', !settings.gameMusic); renderSettings(); playMusic(); };
   $('#vol-music').oninput = e => setSetting('musicVol', +e.target.value);
   $('#vol-sfx').oninput = e => setSetting('sfxVol', +e.target.value);
@@ -1081,7 +1207,7 @@ async function cloudStart() {
   cloud.on('live', () => { renderEvent(); if (isNativeApp()) startAds(); });
   cloud.on('notes', () => notesBadge());
   cloud.on('note', n => onNote(n));
-  cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে। তুমি কম্পিউটার আর এক ফোনে খেলতে পারবে।'); });
+  cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে। তুমি AI-এর সাথে আর এক ফোনে খেলতে পারবে।'); });
   cloud.on('roomClosed', ({ code, reason }) => {
     if (!S || S.code !== code) return;
     store.del('host');

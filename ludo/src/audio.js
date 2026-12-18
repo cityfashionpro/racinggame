@@ -1,6 +1,6 @@
 // One shared AudioContext with three volume buses: sound effects, music, voice.
 const KEY = 'ludo:audio';
-const defaults = { sfxOn: true, sfxVol: 1, musicOn: true, musicVol: 0.5, voiceVol: 1, gameMusic: false };
+const defaults = { sfxOn: true, sfxVol: 1, musicOn: true, musicVol: 0.5, voiceVol: 1, gameMusic: false, aiVoice: true };
 export const settings = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}

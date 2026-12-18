@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#121a33">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=15">
+<link rel="stylesheet" href="admin.css?v=16">
 </head>
 <body>
 <div id="setup" class="center hidden">
@@ -36,6 +36,7 @@
       <button data-tab="events">ইভেন্ট</button>
       <button data-tab="offers">অফার</button>
       <button data-tab="notify">নোটিফিকেশন</button>
+      <button data-tab="ai">AI খেলোয়াড়</button>
       <button data-tab="config">সেটিংস</button>
     </nav>
     <span class="who"><span id="who"></span><button id="btn-logout">লগআউট</button></span>
@@ -86,9 +87,15 @@
       <div class="list" id="sent-list"></div>
     </section>
 
+    <section id="tab-ai" class="hidden">
+      <div class="bar"><h2>AI খেলোয়াড়</h2><span class="acts"><button id="btn-ai-default">আগের ৪ জন ফিরিয়ে আনো</button><button id="btn-new-ai">+ নতুন AI</button><button class="primary" id="btn-save-ai">সেভ করো</button></span></div>
+      <p class="hint">খেলায় কম্পিউটারের বদলে এরা বসে। প্রত্যেকের নাম, ছবি (ইমোজি), কঠিনতা আর কথা তুমি ঠিক করো। খেলোয়াড়রা সবসময় নামের পাশে "AI" দেখে, তাই কেউ এদের মানুষ ভাবে না। AI শুধু AI-এর সাথে আর এক ফোনের খেলায় বসে, অনলাইন রুমে নিজে থেকে ঢোকে না। ফোনে বাংলা কণ্ঠ থাকলে কথা শোনা যায়, না থাকলে লেখায় দেখায়।</p>
+      <div class="list" id="ai-list"></div>
+    </section>
+
     <section id="tab-config" class="hidden">
       <div class="bar"><h2>খেলার সেটিংস</h2><button class="primary" id="btn-save-config">সেভ করো</button></div>
-      <p class="hint">কয়েন কত দেওয়া হবে, দিনে কত, বিজ্ঞাপন আর দোকান চালু কিনা: সব এখান থেকে বদলানো যায়। খেলোয়াড়ের অ্যাপ পরের বার খুললে নতুন মান পায়।</p>
+      <p class="hint">কয়েন কত দেওয়া হবে, দিনে কত, বিজ্ঞাপন আর দোকান চালু কিনা, অনলাইনে চালের সময় আর বেরিয়ে গেলে ফেরার সময়: সব এখান থেকে বদলানো যায়। খেলোয়াড়ের অ্যাপ পরের বার খুললে নতুন মান পায়।</p>
       <table class="grid cfg"><tbody id="config-rows"></tbody></table>
     </section>
   </main>
@@ -97,6 +104,6 @@
 <div class="modal hidden" id="modal"><div class="card" id="modal-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=15"></script>
+<script type="module" src="admin.js?v=16"></script>
 </body>
 </html>

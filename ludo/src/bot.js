@@ -1,12 +1,12 @@
 // Computer player: scores every legal move and picks the best.
-import { legalMoves, absPos, isSafeAbs, HOME, LAST_TRACK, START } from './rules.js?v=15';
+import { legalMoves, absPos, isSafeAbs, isOut, HOME, LAST_TRACK, START } from './rules.js?v=16';
 
 // How many squares behind `abs` (1..6) an opponent token sits, on the main track.
 function threatsAt(s, color, abs) {
   if (abs < 0 || isSafeAbs(abs)) return 0;
   let n = 0;
   for (const c of s.colors) {
-    if (s.teams[c] === s.teams[color]) continue;
+    if (s.teams[c] === s.teams[color] || isOut(s, c)) continue;
     for (const p of s.tokens[c]) {
       if (p === -1) {
         // a yard token can come out onto its start square, then needs another roll
@@ -42,12 +42,19 @@ export function scoreMove(s, m) {
   return score;
 }
 
-export function chooseMove(s, rand = Math.random) {
+// level: 1 easy (often careless), 2 normal, 3 hard (always the best move it sees)
+export const BOT_LEVELS = { 1: 'সহজ', 2: 'মাঝারি', 3: 'কঠিন' };
+
+export function chooseMove(s, rand = Math.random, level = 2) {
   const moves = legalMoves(s);
   if (!moves.length) return null;
+  level = level === 1 || level === 3 ? level : 2;
+  // easy: about half the time it just moves any token
+  if (level === 1 && rand() < 0.5) return moves[Math.floor(rand() * moves.length)];
+  const noise = level === 1 ? 30 : level === 2 ? 2 : 0.2;
   let best = null, bestScore = -Infinity;
   for (const m of moves) {
-    const sc = scoreMove(s, m) + rand() * 2; // a little variety
+    const sc = scoreMove(s, m) + rand() * noise;
     if (sc > bestScore) { bestScore = sc; best = m; }
   }
   return best;
