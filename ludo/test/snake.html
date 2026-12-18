@@ -5,7 +5,7 @@
 <button id="rot" class="icon" style="width:auto;padding:0 14px">rotate: <b id="r">0</b></button>
 <script type="module">
 // shows the snake capture again and again: red moves 5 -> 10 and lands on yellow
-import { Board } from '../src/board.js';
+const { Board } = await import('../src/board.js?t=' + Date.now());
 const b = new Board(document.getElementById('board'));
 let q = +(new URLSearchParams(location.search).get('rot') || 0);
 const run = async () => {
