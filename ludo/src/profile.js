@@ -13,6 +13,7 @@ const KEY = 'ludo:profile';
 const blank = () => ({
   name: '', avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
   stats: { played: 0, won: 0, online: 0, onlineWon: 0, captures: 0, homes: 0, streak: 0, best: 0 },
+  coins: 500, xp: 0, // for fun only: no buying, no real money
   account: null, // { provider, id, name }
 });
 
@@ -36,8 +37,19 @@ export function recordGame(p, { won, online, captures = 0, homes = 0 }) {
   s.played++; if (online) s.online++;
   if (won) { s.won++; if (online) s.onlineWon++; s.streak++; s.best = Math.max(s.best, s.streak); } else s.streak = 0;
   s.captures += captures; s.homes += homes;
+  const coins = 10 + (won ? 40 : 0) + captures * 5 + homes * 2;
+  p.coins = (p.coins || 0) + coins;
+  p.xp = (p.xp || 0) + 20 + (won ? 50 : 0) + captures * 5;
   saveProfile(p);
-  return p;
+  return coins;
+}
+
+// level from experience points: each level needs a little more than the last
+export function levelOf(p) {
+  const xp = p.xp || 0;
+  let lv = 1, need = 100, base = 0;
+  while (xp >= base + need) { base += need; lv++; need = 100 + (lv - 1) * 40; }
+  return { level: lv, into: xp - base, need, frac: (xp - base) / need };
 }
 
 // ---------- sign-in providers ----------

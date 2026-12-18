@@ -2,8 +2,8 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=8';
-import { chooseMove } from './bot.js?v=8';
+import * as R from './rules.js?v=9';
+import { chooseMove } from './bot.js?v=9';
 
 export const PROTO = 1;
 export const SEAT_COLORS = { '1v1': ['red', 'yellow'], '2v2': ['red', 'green', 'yellow', 'blue'] };
@@ -75,7 +75,7 @@ export class HostCore {
   snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code }; }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', connected: s.connected, pid: s.pid })), started: !!this.state, code: this.code };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', mic: !!s.mic, connected: s.connected, pid: s.pid })), started: !!this.state, code: this.code };
   }
 
   stateMsg() {
@@ -138,7 +138,7 @@ export class HostCore {
     const i = this.seats.findIndex(s => s.pid === pid);
     if (i < 0) return;
     if (!this.state) this.seats[i] = { ...this.seats[i], kind: 'open', pid: null, name: '', avatar: '', connected: false };
-    else this.seats[i].connected = false;
+    else { this.seats[i].connected = false; this.seats[i].mic = false; }
     this.publish(false);
     this.schedule();
   }
@@ -234,6 +234,13 @@ export class HostCore {
     if (delay != null) this.timer = setTimeout(() => { this.turnDeadline = 0; this.autoAction(); }, delay);
   }
 
+  // voice chat: who has the microphone on (shown to everyone)
+  setMic(pid, on) {
+    let changed = false;
+    for (const s of this.seats) if (s.pid === pid && !!s.mic !== !!on) { s.mic = !!on; changed = true; }
+    if (changed) this.publish();
+  }
+
   emoji(pid, e) {
     const seat = this.seats.findIndex(s => s.pid === pid);
     if (seat < 0 || typeof e !== 'string' || e.length > 40) return;
@@ -251,6 +258,7 @@ export class HostCore {
       case 'move': this.act(pid, { type: 'move', color: msg.color, token: msg.token | 0 }); break;
       case 'sit': this.sit(pid, msg.seat | 0); break;
       case 'emoji': this.emoji(pid, msg.e); break;
+      case 'mic': this.setMic(pid, !!msg.on); break;
       case 'sync': this.send(pid, this.lobbyMsg()); if (this.state) this.send(pid, this.stateMsg()); break;
       case 'bye': this.leave(pid); break;
     }
@@ -300,4 +308,5 @@ export class ClientCore {
   move(color, token) { this.sendRaw({ t: 'move', color, token }); }
   sit(seat) { this.sendRaw({ t: 'sit', seat }); }
   emoji(e) { this.sendRaw({ t: 'emoji', e }); }
+  mic(on) { this.sendRaw({ t: 'mic', on: !!on }); }
 }

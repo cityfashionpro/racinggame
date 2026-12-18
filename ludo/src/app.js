@@ -1,10 +1,13 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=8';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=8';
-import { Board, PAL } from './board.js?v=8';
-import { sfx, sound, setSound } from './sound.js?v=8';
-import { chooseMove } from './bot.js?v=8';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp } from './profile.js?v=8';
+import * as R from './rules.js?v=9';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=9';
+import { Board, PAL } from './board.js?v=9';
+import { sfx, sound, setSound } from './sound.js?v=9';
+import { chooseMove } from './bot.js?v=9';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=9';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=9';
+import { music } from './music.js?v=9';
+import { VoiceHost, VoiceClient } from './voice.js?v=9';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -54,6 +57,9 @@ function show(id) {
     s.classList.toggle('hidden', !on);
   });
   $('#emoji-pop').classList.add('hidden');
+  music.play(id === 'game' ? 'game' : 'menu');
+  if (id === 'home') refreshHome();
+  voiceUI();
 }
 function overlay(id, on) { $('#ov-' + id).classList.toggle('hidden', !on); }
 function message(text, then) {
@@ -101,6 +107,7 @@ function sendEmoji(e) {
 
 function endSession() {
   if (!S) return;
+  voiceStop();
   try { S.host && S.host.destroy(); } catch {}
   try { S.net && S.net.destroy(); } catch {}
   S = null;
@@ -225,6 +232,7 @@ const game = {
       b.querySelector('.sub').textContent = sub;
       const active = st.phase !== 'over' && (rolling ? rolling === c : st.turn === i);
       b.classList.toggle('active', active);
+      b.classList.toggle('mic', !!(seat && seat.mic && seat.connected !== false));
       if (active) this.board.setActive(c);
       const d = b.querySelector('.dice');
       if (!d.dataset.v) this.face(d, this.dice?.[c] || 6);
@@ -328,7 +336,10 @@ const game = {
     if (!(S.kind === 'local' && mine.length > 1) && mine.length && this.recorded !== gameKey) {
       this.recorded = gameKey;
       const homes = mine.reduce((a, i) => a + st.tokens[st.colors[i]].filter(p => p === R.HOME).length, 0);
-      recordGame(PROFILE, { won, online: S.kind !== 'local', captures: this.myCaps || 0, homes });
+      const got = recordGame(PROFILE, { won, online: S.kind !== 'local', captures: this.myCaps || 0, homes });
+      $('#res-coins').innerHTML = `<span class="coin"></span> +${bn(got)} কয়েন`;
+      $('#res-coins').classList.remove('hidden');
+      setTimeout(() => sfx.coin(), 700);
       renderProfile();
     }
     this.myCaps = 0;
@@ -436,7 +447,7 @@ function seatCard(s, i, mode, extra = {}, where = '') {
   else if (s.kind === 'bot') { nm = 'কম্পিউটার'; sub = extra.botSub || ''; }
   else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
   const me = s.pid === PID ? ' me' : '';
-  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? '🤖' : s.kind === 'human' ? esc(s.avatar || '') : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
+  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.mic ? ' mic' : ''}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? '🤖' : s.kind === 'human' ? esc(s.avatar || '') : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
 }
 
 function renderLobby(lb) {
@@ -608,7 +619,7 @@ function startHost(mode, restore = null, code = null) {
   code = code || makeCode();
   let host;
   const net = new PeerHostNet(code, {
-    onOpen: () => { netbar('রুম তৈরি, বন্ধুদের অপেক্ষায়', true, 2500); },
+    onOpen: () => { netbar('রুম তৈরি, বন্ধুদের অপেক্ষায়', true, 2500); if (!V || V.peer !== net.peer) voiceStart(net, 'host', net.code); },
     onData: (pid, m) => host.handle(pid, m),
     onClose: pid => host.leave(pid),
     onError: (type) => {
@@ -639,7 +650,7 @@ function startClient(code) {
   endSession();
   let client;
   const net = new PeerClientNet(code, {
-    onOpen: () => { netbar('সংযুক্ত', true, 1500); client.hello(); },
+    onOpen: () => { netbar('সংযুক্ত', true, 1500); client.hello(); if (!V || V.peer !== net.peer) voiceStart(net, 'client', code); },
     onData: m => client.handle(m),
     onStatus: (s, x) => {
       if (s === 'nohost') netbar(S && S.client && S.client.lobby ? 'হোস্টের সাথে সংযোগ নেই, আবার চেষ্টা করছি…' : `রুম ${code} খুঁজছি… হোস্টের পেজ খোলা আছে তো?`);
@@ -706,26 +717,110 @@ function refreshResume() {
 }
 
 // ---------- profile ----------
+const PAWN_SVG = c => `<svg viewBox="0 0 40 56" class="hpawn hp-${c}"><ellipse cx="20" cy="52" rx="14" ry="4" fill="#0006"/><path d="M7 50 Q7 40 14.5 36 Q11.5 31 12.5 27 Q13.5 20 20 20 Q26.5 20 27.5 27 Q28.5 31 25.5 36 Q33 40 33 50 Z" fill="url(#hg-${c})"/><circle cx="20" cy="13" r="9" fill="url(#hg-${c})"/><ellipse cx="16.5" cy="9.5" rx="3.2" ry="2.2" fill="#fff9"/><ellipse cx="14" cy="40" rx="2.5" ry="5" fill="#fff5"/></svg>`;
+const HERO_COL = { red: ['#ffb3ba', '#e8384f', '#8f1328'], green: ['#a8f0c8', '#1fae68', '#0b5e36'], yellow: ['#fff0a8', '#f5b40b', '#a35f00'], blue: ['#b5d3ff', '#2f74e6', '#123c8c'] };
+function heroStage() {
+  const grads = Object.entries(HERO_COL).map(([c, [l, m, d]]) => `<radialGradient id="hg-${c}" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="${l}"/><stop offset=".45" stop-color="${m}"/><stop offset="1" stop-color="${d}"/></radialGradient>`).join('');
+  $('#hero-stage').innerHTML = `<svg width="0" height="0" style="position:absolute"><defs>${grads}</defs></svg>
+    <div class="hero-board"><i class="q red"></i><i class="q green"></i><i class="q yellow"></i><i class="q blue"></i><i class="mid"></i></div>
+    ${Object.keys(HERO_COL).map(PAWN_SVG).join('')}
+    <div class="hero-shadow"></div><div class="hero-dice">${CUBE}</div>`;
+}
+function refreshHome() {
+  $('#pc-av').textContent = PROFILE.avatar;
+  $('#pc-name').textContent = PROFILE.name || 'নাম দাও';
+  const lv = levelOf(PROFILE);
+  $('#pc-lvl').textContent = bn(lv.level);
+  $('#pc-xp').style.width = Math.round(lv.frac * 100) + '%';
+  $('#pc-coins b').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
+}
 function renderProfile() {
-  $('#btn-avatar').textContent = PROFILE.avatar;
+  refreshHome();
   const st = PROFILE.stats;
-  $('#prof-stats').innerHTML = st.played
+  const lv = levelOf(PROFILE);
+  $('#prof-stats').innerHTML = `<span><b>লেভেল ${bn(lv.level)}</b> (${bn(lv.into)}/${bn(lv.need)})</span>` + (st.played
     ? `<span><b>${bn(st.played)}</b> খেলা</span><span><b>${bn(st.won)}</b> জয়</span><span><b>${bn(st.captures)}</b> কাটা</span><span><b>${bn(st.best)}</b> টানা জয়</span>`
-    : '<span>প্রথম খেলাটা খেলো, এখানে তোমার হিসাব জমবে</span>';
+    : '<span>প্রথম খেলাটা খেলো, এখানে তোমার হিসাব জমবে</span>');
   const acc = PROFILE.account;
   const pg = $('#btn-pg');
   pg.classList.toggle('hidden', !providers.playgames.available());
   pg.classList.toggle('on', !!acc);
   pg.querySelector('.tx').textContent = acc ? `Play Games: ${acc.name || 'লগইন করা'}` : 'Google Play Games দিয়ে লগইন';
 }
-function openAvatars() {
+function openProfile() {
   const g = $('#avatar-grid');
   g.innerHTML = AVATARS.map(a => `<button class="${a === PROFILE.avatar ? 'on' : ''}">${a}</button>`).join('');
   g.querySelectorAll('button').forEach(b => b.onclick = () => {
-    PROFILE.avatar = b.textContent; saveProfile(PROFILE); renderProfile(); overlay('avatar', false);
+    sfx.click();
+    PROFILE.avatar = b.textContent; saveProfile(PROFILE); renderProfile();
+    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   });
-  overlay('avatar', true);
+  renderProfile();
+  overlay('profile', true);
 }
+function closeProfile() { myName(); renderProfile(); overlay('profile', false); }
+
+// ---------- settings ----------
+function renderSettings() {
+  $('#vol-music').value = settings.musicVol; $('#vol-sfx').value = settings.sfxVol; $('#vol-voice').value = settings.voiceVol;
+  document.querySelectorAll('#ov-settings input[type=range]').forEach(r => r.style.setProperty('--p', r.value * 100 + '%'));
+  $('#tog-music').classList.toggle('on', settings.musicOn); $('#tog-sfx').classList.toggle('on', settings.sfxOn);
+}
+function wireSettings() {
+  $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
+  $('#btn-settings2').onclick = () => { overlay('menu', false); renderSettings(); overlay('settings', true); };
+  $('#btn-close-settings').onclick = () => overlay('settings', false);
+  $('#ov-settings').onclick = e => { if (e.target.id === 'ov-settings') overlay('settings', false); };
+  $('#tog-music').onclick = () => { audioCtx(); setSetting('musicOn', !settings.musicOn); renderSettings(); };
+  $('#tog-sfx').onclick = () => { setSetting('sfxOn', !settings.sfxOn); renderSettings(); sfx.click(); };
+  $('#vol-music').oninput = e => setSetting('musicVol', +e.target.value);
+  $('#vol-sfx').oninput = e => setSetting('sfxVol', +e.target.value);
+  $('#vol-sfx').onchange = () => sfx.click();
+  document.querySelectorAll('#ov-settings input[type=range]').forEach(r => r.addEventListener('input', () => r.style.setProperty('--p', r.value * 100 + '%')));
+  $('#vol-voice').oninput = e => { setSetting('voiceVol', +e.target.value); V && V.setVolume(+e.target.value); };
+}
+
+// ---------- voice chat ----------
+let V = null; // VoiceHost or VoiceClient while in an online room
+function voiceStart(net, kind, code) {
+  voiceStop();
+  try {
+    if (!net || !net.peer || !window.RTCPeerConnection) return;
+    V = kind === 'host' ? new VoiceHost(net.peer, voiceUI) : new VoiceClient(net.peer, PEER_PREFIX + code, PID, voiceUI);
+    V.setVolume(settings.voiceVol);
+  } catch (e) { V = null; }
+  voiceUI();
+}
+function voiceStop() { if (V) { try { V.destroy(); } catch {} V = null; } voiceUI(); }
+async function toggleMic() {
+  if (!V) return;
+  sfx.unlock(); V.resume();
+  const want = !V.micOn;
+  try {
+    const on = await V.setMic(want);
+    if (S && S.kind === 'host') S.host.setMic(PID, on); else if (S && S.kind === 'client') S.client.mic(on);
+    if (on) netbar('মাইক চালু: সবাই তোমার কথা শুনছে', true, 2200);
+  } catch (e) {
+    netbar('মাইক চালু করা যায়নি (অনুমতি দেওয়া হয়নি)। খেলা আগের মতোই চলবে।', false, 4000);
+  }
+  voiceUI();
+}
+function toggleSpk() { if (!V) return; sfx.unlock(); V.resume(); V.setSpeaker(!V.speaker); voiceUI(); }
+function voiceUI() {
+  const on = !!V;
+  duckMusic(!!(V && (V.micOn || V.connected())));
+  ['#btn-mic', '#btn-spk'].forEach(id => $(id).classList.toggle('hidden', !on));
+  $('#lobby-voice').classList.toggle('hidden', !on);
+  if (!on) return;
+  $('#btn-mic').classList.toggle('off', !V.micOn);
+  $('#btn-spk').classList.toggle('off', !V.speaker);
+  $('#btn-mic2').classList.toggle('on', V.micOn);
+  $('#btn-mic2 b').textContent = V.micOn ? 'মাইক বন্ধ করো' : 'মাইক চালু করো';
+  $('#btn-spk2').classList.toggle('on', V.speaker);
+  $('#btn-spk2 span').textContent = V.speaker ? '🔊' : '🔇';
+  $('#btn-spk2 b').textContent = V.speaker ? 'শুনছি' : 'শব্দ বন্ধ';
+}
+
 async function playGamesSignIn(silent) {
   try {
     const acc = await providers.playgames.signIn(silent);
@@ -740,9 +835,18 @@ async function playGamesSignIn(silent) {
 // ---------- wiring ----------
 function wire() {
   $('#in-name').value = PROFILE.name || store.get('name') || '';
-  $('#btn-avatar').onclick = () => { sfx.unlock(); openAvatars(); };
+  $('#btn-profile').onclick = () => { sfx.unlock(); sfx.click(); openProfile(); };
+  $('#btn-profile-ok').onclick = () => closeProfile();
+  $('#ov-profile').onclick = e => { if (e.target.id === 'ov-profile') closeProfile(); };
+  $('#in-name').addEventListener('keydown', e => { if (e.key === 'Enter') closeProfile(); });
+  wireSettings();
+  $('#btn-mic').onclick = $('#btn-mic2').onclick = () => toggleMic();
+  $('#btn-spk').onclick = $('#btn-spk2').onclick = () => toggleSpk();
+  // first tap anywhere: browsers allow sound only after it
+  const first = () => { audioCtx(); music.wake(); V && V.resume(); };
+  document.addEventListener('pointerdown', first, { passive: true });
+  $$('.mega, .minib, .round-btn').forEach(b => b.addEventListener('click', () => sfx.click()));
   $('#btn-pg').onclick = () => { sfx.unlock(); playGamesSignIn(false); };
-  $('#ov-avatar').onclick = e => { if (e.target.id === 'ov-avatar') overlay('avatar', false); };
   $('#in-name').addEventListener('change', () => myName());
   $$('[data-go]').forEach(b => b.addEventListener('click', () => {
     sfx.unlock();
@@ -774,9 +878,6 @@ function wire() {
   $('#btn-lobby-leave').onclick = () => quitGame();
   $('#btn-menu').onclick = () => { $('#btn-share2').classList.toggle('hidden', !(S && S.code)); overlay('menu', true); };
   $('#btn-close-menu').onclick = () => overlay('menu', false);
-  const soundTxt = () => $('#btn-sound').textContent = 'শব্দ: ' + (sound.on ? 'চালু' : 'বন্ধ');
-  soundTxt();
-  $('#btn-sound').onclick = () => { setSound(!sound.on); soundTxt(); sfx.unlock(); };
   $('#btn-rules2').onclick = () => message($$('.rules li').map(l => '• ' + l.textContent).join('\n'));
   $('#btn-quit').onclick = () => {
     overlay('menu', false);
@@ -800,7 +901,7 @@ function wire() {
 }
 
 function boot() {
-  $('#logo-cube').innerHTML = CUBE;
+  heroStage();
   renderProfile();
   if (providers.playgames.available()) playGamesSignIn(true);
   game.init();
@@ -827,6 +928,7 @@ function boot() {
     return;
   }
   show('home');
+  if (!PROFILE.name) setTimeout(openProfile, 900);
 }
 
 window.__ludo = { get S() { return S; }, game, R };

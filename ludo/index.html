@@ -7,34 +7,38 @@
 <title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, কম্পিউটারের সাথে বা এক ফোনে।">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="app">
 
   <!-- home -->
-  <section id="scr-home" class="screen">
-    <div class="logo">
-      <div class="logo-cube" id="logo-cube"></div>
-      <h1>লুডু আড্ডা</h1>
-      <p class="tag">বন্ধুদের সাথে লুডু, যেখানেই থাকো</p>
+  <section id="scr-home" class="screen home">
+    <div class="hbar">
+      <button class="pchip" id="btn-profile" aria-label="প্রোফাইল">
+        <span class="pc-av" id="pc-av">🐯</span>
+        <span class="pc-info"><b id="pc-name">খেলোয়াড়</b><span class="lvl"><i id="pc-lvl">১</i><span class="xpbar"><span id="pc-xp"></span></span></span></span>
+      </button>
+      <div class="coins" id="pc-coins" title="কয়েন (শুধু মজার জন্য)"><span class="coin"></span><b>৫০০</b></div>
     </div>
-    <div class="profile">
-      <button class="avatar" id="btn-avatar" aria-label="ছবি বদলাও">🐯</button>
-      <div class="pf-main">
-        <input id="in-name" maxlength="16" autocomplete="nickname" placeholder="তোমার নাম লেখো" aria-label="তোমার নাম">
-        <div class="pf-stats" id="prof-stats"></div>
-      </div>
+    <div class="hero">
+      <button class="round-btn rb-left" id="btn-settings" aria-label="সেটিংস"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.7 7.7 0 0 0-2.6-1.5L14 2.4h-4l-.4 2.5A7.7 7.7 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.7 7.7 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.7 7.7 0 0 0 2.6-1.5l2.4.9 2-3.4z"/></svg></button>
+      <button class="round-btn rb-right" data-go="rules" aria-label="নিয়ম">?</button>
+      <div class="hero-stage" id="hero-stage"></div>
+      <h1 class="wordmark"><span class="w1">লুডু</span><span class="w2">আড্ডা</span></h1>
+    </div>
+    <button class="mega m-online" data-go="online">
+      <span class="mega-in"><span class="mega-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></span><b>অনলাইন খেলা</b><small><i class="live"></i>বন্ধুদের সাথে, রুম কোড দিয়ে</small></span>
+    </button>
+    <button class="mega m-bot" data-go="bot">
+      <span class="mega-in"><span class="vs">VS</span><b>কম্পিউটার</b><small>একা খেলো, 1vs1 বা 2vs2</small></span>
+    </button>
+    <div class="mini">
+      <button class="minib" data-go="local"><span>📱</span>এক ফোনে সবাই</button>
+      <button class="minib b-resume hidden" id="btn-resume"><span>▶</span>আগের খেলা<small class="sub"></small></button>
     </div>
     <button class="pg hidden" id="btn-pg"><span class="pg-ic">▶</span><span class="tx">Google Play Games দিয়ে লগইন</span></button>
-    <div class="menu">
-      <button class="big b-online" data-go="online"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></span><span class="tx"><b>বন্ধুদের সাথে অনলাইন</b><span>রুম কোড বা লিংক দিয়ে</span></span><span class="chev">›</span></button>
-      <button class="big b-bot" data-go="bot"><span class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/></svg></span><span class="tx"><b>কম্পিউটারের সাথে</b><span>একা খেলো</span></span><span class="chev">›</span></button>
-      <button class="big b-local" data-go="local"><span class="ic"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg></span><span class="tx"><b>এক ফোনে সবাই</b><span>পালা করে চাল দাও</span></span><span class="chev">›</span></button>
-      <button class="big b-resume hidden" id="btn-resume"><span class="ic"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></span><span class="tx"><b>আগের খেলা চালিয়ে যাও</b><span class="sub"></span></span><span class="chev">›</span></button>
-    </div>
-    <button class="link" data-go="rules">নিয়মগুলো দেখো</button>
   </section>
 
   <!-- online: make or join a room -->
@@ -83,6 +87,10 @@
       <button data-mode="1v1">1 vs 1</button>
       <button data-mode="2v2">2 vs 2</button>
     </div>
+    <div class="voice-row hidden" id="lobby-voice">
+      <button id="btn-mic2"><span>🎤</span><b>মাইক চালু করো</b></button>
+      <button id="btn-spk2"><span>🔊</span><b>শুনছি</b></button>
+    </div>
     <div id="lobby-seats" class="seats"></div>
     <button class="primary" id="btn-start">খেলা শুরু</button>
     <p class="status" id="lobby-status"></p>
@@ -93,6 +101,8 @@
     <div class="topbar">
       <button class="icon" id="btn-menu" aria-label="মেনু">☰</button>
       <div class="banner" id="banner"></div>
+      <button class="icon vbtn hidden" id="btn-mic" aria-label="মাইক"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="slash" d="M4 4l16 16"/></svg></button>
+      <button class="icon vbtn hidden" id="btn-spk" aria-label="অন্যদের কথা শোনা"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="slash" d="M4 4l16 16"/></svg></button>
       <button class="icon" id="btn-emoji" aria-label="ইমোজি">😊</button>
     </div>
     <div class="arena">
@@ -123,7 +133,7 @@
   <div class="overlay hidden" id="ov-menu">
     <div class="sheet">
       <h3>মেনু</h3>
-      <button id="btn-sound">শব্দ: চালু</button>
+      <button id="btn-settings2">সেটিংস (গান, শব্দ, ভয়েস)</button>
       <button id="btn-rules2">নিয়ম</button>
       <button id="btn-share2" class="hidden">বন্ধুকে লিংক পাঠাও</button>
       <button id="btn-quit" class="danger">খেলা ছেড়ে দাও</button>
@@ -134,13 +144,30 @@
     <div class="sheet result">
       <div class="trophy">🏆</div>
       <h2 id="res-title"></h2>
+      <div class="res-coins hidden" id="res-coins"></div>
       <ol id="res-list"></ol>
       <button class="primary" id="btn-again">আবার খেলো</button>
       <button id="btn-home">মূল মেনু</button>
     </div>
   </div>
-  <div class="overlay hidden" id="ov-avatar">
-    <div class="sheet"><h3>তোমার ছবি বেছে নাও</h3><div class="avatar-grid" id="avatar-grid"></div></div>
+  <div class="overlay hidden" id="ov-profile">
+    <div class="sheet profile-sheet">
+      <h3>তোমার প্রোফাইল</h3>
+      <input id="in-name" maxlength="16" autocomplete="nickname" placeholder="তোমার নাম লেখো" aria-label="তোমার নাম">
+      <div class="avatar-grid" id="avatar-grid"></div>
+      <div class="pf-stats" id="prof-stats"></div>
+      <button class="primary" id="btn-profile-ok">ঠিক আছে</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-settings">
+    <div class="sheet settings">
+      <h3>সেটিংস</h3>
+      <div class="set-row"><span class="sl">🎵 গান</span><input type="range" id="vol-music" min="0" max="1" step="0.05"><button class="tog" id="tog-music" aria-label="গান চালু/বন্ধ"></button></div>
+      <div class="set-row"><span class="sl">🔔 শব্দ</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05"><button class="tog" id="tog-sfx" aria-label="শব্দ চালু/বন্ধ"></button></div>
+      <div class="set-row"><span class="sl">🎧 ভয়েস</span><input type="range" id="vol-voice" min="0" max="1" step="0.05"><span class="tog-sp"></span></div>
+      <p class="fine">গানগুলো লুডু আড্ডার জন্য নিজে বানানো। ভয়েস চ্যাট শুধু অনলাইন রুমে, মাইক চালু করলে তবেই অনুমতি চাওয়া হয়।</p>
+      <button class="primary" id="btn-close-settings">ঠিক আছে</button>
+    </div>
   </div>
   <div class="overlay hidden" id="ov-msg">
     <div class="sheet"><p id="msg-text"></p><button class="primary" id="msg-ok">ঠিক আছে</button></div>
@@ -148,6 +175,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=8"></script>
+<script type="module" src="src/app.js?v=9"></script>
 </body>
 </html>

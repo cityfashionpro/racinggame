@@ -1,16 +1,11 @@
 // Small synthesized sounds (no audio files).
-let ctx = null;
-export const sound = { on: localStorage.getItem('ludo:sound') !== '0' };
+import { audioCtx, bus, settings, setSetting } from './audio.js?v=9';
+export const sound = { get on() { return settings.sfxOn; } };
 
 function ac() {
-  if (!sound.on) return null;
-  if (!ctx) {
-    const C = window.AudioContext || window.webkitAudioContext;
-    if (!C) return null;
-    ctx = new C();
-  }
-  if (ctx.state === 'suspended') ctx.resume();
-  return ctx;
+  const a = audioCtx();
+  if (!a || !settings.sfxOn) return null;
+  return a;
 }
 
 function tone(freq, dur, { type = 'sine', vol = 0.18, at = 0, slide = 0 } = {}) {
@@ -23,7 +18,7 @@ function tone(freq, dur, { type = 'sine', vol = 0.18, at = 0, slide = 0 } = {}) 
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(vol, t + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
-  o.connect(g).connect(a.destination);
+  o.connect(g).connect(bus.sfx);
   o.start(t); o.stop(t + dur + 0.02);
 }
 
@@ -37,12 +32,14 @@ function noise(dur, { vol = 0.15, at = 0, freq = 1800 } = {}) {
   const src = a.createBufferSource(); src.buffer = buf;
   const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.2;
   const g = a.createGain(); g.gain.value = vol;
-  src.connect(f).connect(g).connect(a.destination);
+  src.connect(f).connect(g).connect(bus.sfx);
   src.start(t);
 }
 
 export const sfx = {
-  unlock() { ac(); },
+  unlock() { audioCtx(); },
+  click() { tone(900, 0.05, { type: 'triangle', vol: 0.08 }); tone(1350, 0.06, { type: 'sine', vol: 0.05, at: 0.03 }); },
+  coin() { [1320, 1760].forEach((f, i) => tone(f, 0.12, { type: 'square', vol: 0.05, at: i * 0.07 })); },
   dice() { for (let i = 0; i < 6; i++) noise(0.05, { at: i * 0.07 + Math.random() * 0.02, freq: 1400 + Math.random() * 1600, vol: 0.22 }); },
   step(p) { tone(520 + (p % 6) * 40, 0.07, { type: 'triangle', vol: 0.12 }); },
   capture() { tone(660, 0.12, { type: 'square', vol: 0.08 }); tone(330, 0.35, { type: 'sawtooth', vol: 0.08, at: 0.1, slide: -200 }); },
@@ -54,4 +51,4 @@ export const sfx = {
   lose() { [440, 392, 330].forEach((f, i) => tone(f, 0.3, { type: 'sine', vol: 0.12, at: i * 0.18 })); },
 };
 
-export function setSound(on) { sound.on = on; localStorage.setItem('ludo:sound', on ? '1' : '0'); }
+export function setSound(on) { setSetting('sfxOn', !!on); }
