@@ -430,6 +430,12 @@ function startLocal(restore = null) {
 }
 
 // ---------- online: PeerJS transport ----------
+const dbgLines = [];
+function dbg(t) {
+  if (!TAB) return;
+  dbgLines.push(new Date().toISOString().slice(14, 19) + ' ' + t);
+  const el = $('#lobby-status'); if (el) el.textContent = dbgLines.slice(-6).join(' | ');
+}
 const ICE_HINT = 'ইন্টারনেট চেক করো। মোবাইল ডেটা আর ওয়াই-ফাই দুটোতেই চলে।';
 
 class PeerHostNet {
@@ -440,10 +446,10 @@ class PeerHostNet {
   }
   open() {
     this.peer = new Peer(PEER_PREFIX + this.code, { debug: 0 });
-    this.peer.on('open', () => this.cb.onOpen());
-    this.peer.on('connection', conn => this.attach(conn));
+    this.peer.on('open', id => { dbg('host open ' + id); this.cb.onOpen(); });
+    this.peer.on('connection', conn => { dbg('incoming ' + conn.peer); this.attach(conn); });
     this.peer.on('disconnected', () => { if (!this.dead) setTimeout(() => { try { this.peer.reconnect(); } catch {} }, 1500); });
-    this.peer.on('error', e => this.cb.onError(e.type, e));
+    this.peer.on('error', e => { dbg('host err ' + e.type); this.cb.onError(e.type, e); });
   }
   attach(conn) {
     let pid = null;
@@ -479,9 +485,10 @@ class PeerClientNet {
   constructor(code, cb) {
     this.code = code; this.cb = cb; this.dead = false; this.tries = 0; this.conn = null; this.last = 0;
     this.peer = new Peer({ debug: 0 });
-    this.peer.on('open', () => this.connect());
+    this.peer.on('open', id => { dbg('client open ' + id); this.connect(); });
     this.peer.on('disconnected', () => { if (!this.dead) setTimeout(() => { try { this.peer.reconnect(); } catch {} }, 1500); });
     this.peer.on('error', e => {
+      dbg('client err ' + e.type);
       if (e.type === 'peer-unavailable') { this.cb.onStatus('nohost'); this.retry(); }
       else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') { this.cb.onStatus('net'); this.retry(); }
       else this.cb.onStatus('error', e.type);
@@ -495,8 +502,9 @@ class PeerClientNet {
     if (this.peer.disconnected) { try { this.peer.reconnect(); } catch {} }
     const conn = this.peer.connect(PEER_PREFIX + this.code, { reliable: true, serialization: 'json' });
     this.conn = conn;
-    const to = setTimeout(() => { if (!conn.open) { try { conn.close(); } catch {} this.retry(); } }, 12000);
-    conn.on('open', () => { clearTimeout(to); this.tries = 0; this.last = Date.now(); this.cb.onOpen(); });
+    dbg('connecting…');
+    const to = setTimeout(() => { if (!conn.open) { dbg('conn timeout'); try { conn.close(); } catch {} this.retry(); } }, 12000);
+    conn.on('open', () => { dbg('conn open'); clearTimeout(to); this.tries = 0; this.last = Date.now(); this.cb.onOpen(); });
     conn.on('data', m => {
       this.last = Date.now();
       if (m && m.t === 'ping') { try { conn.send({ t: 'pong' }); } catch {} return; }
