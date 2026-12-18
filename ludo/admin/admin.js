@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=19';
-import { Board, PAL } from '../src/board.js?v=19';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=19';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=20';
+import { Board, PAL } from '../src/board.js?v=20';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=20';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -48,12 +48,13 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 
 // ---------------------------------------------------------------- sign in
 async function boot() {
-  if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); return; }
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=19'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
+  $('#btn-login').disabled = true;
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=20'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
+  $('#btn-login').disabled = false;
   if (session && session.user && session.user.email) await enter(session.user);
-  else $('#login').classList.remove('hidden');
 }
 $('#login-form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -67,7 +68,7 @@ async function enter(user) {
   if (!data || !data.length) {
     await sb.auth.signOut();
     $('#login').classList.remove('hidden');
-    $('#login-err').textContent = 'এই একাউন্টের অ্যাডমিন অনুমতি নেই। README-র ধাপ ৪ দেখো।';
+    $('#login-err').textContent = 'এই আইডি অ্যাডমিন হিসেবে যোগ করা নেই। Supabase-এর SQL Editor-এ অ্যাডমিন যোগের লাইনটা চালাও।';
     return;
   }
   me = user;
@@ -79,6 +80,21 @@ async function enter(user) {
   setInterval(() => { if (tab === 'dash') loadStats(); if (tab === 'rooms') loadRooms(); }, 30000);
 }
 $('#btn-logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('#btn-pass').onclick = () => modal(`<h2>পাসওয়ার্ড বদলাও</h2>
+  <label>নতুন পাসওয়ার্ড (অন্তত ১০ অক্ষর)<input id="np1" type="password" autocomplete="new-password"></label>
+  <label>আবার লেখো<input id="np2" type="password" autocomplete="new-password"></label>
+  <p class="err" id="np-err"></p>
+  <div class="row"><button class="primary" id="np-save">বদলাও</button><button id="np-cancel">বাতিল</button></div>`, card => {
+  card.querySelector('#np-cancel').onclick = closeModal;
+  card.querySelector('#np-save').onclick = async () => {
+    const a = card.querySelector('#np1').value, b = card.querySelector('#np2').value, err = card.querySelector('#np-err');
+    if (a.length < 10) { err.textContent = 'পাসওয়ার্ড অন্তত ১০ অক্ষরের দাও।'; return; }
+    if (a !== b) { err.textContent = 'দুইবার একই পাসওয়ার্ড লেখো।'; return; }
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) { err.textContent = 'বদলানো যায়নি: ' + (error.message || ''); return; }
+    closeModal(); toast('পাসওয়ার্ড বদলেছে। পরের বার নতুনটা দিয়ে লগইন করো।');
+  };
+});
 
 function show(t) {
   tab = t;

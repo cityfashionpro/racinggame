@@ -6,23 +6,18 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#121a33">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=19">
+<link rel="stylesheet" href="admin.css?v=20">
 </head>
 <body>
-<div id="setup" class="center hidden">
-  <div class="card narrow">
-    <h1>লুডু আড্ডা অ্যাডমিন</h1>
-    <p>সার্ভার এখনো যুক্ত করা হয়নি। <code>ludo/src/config.js</code>-এ Supabase-এর URL আর anon key বসাও, তারপর এই পেজ আবার খোলো। ধাপগুলো <code>ludo/backend/README.md</code>-এ আছে।</p>
-  </div>
-</div>
-
-<div id="login" class="center hidden">
+<div id="login" class="center">
   <form class="card narrow" id="login-form">
-    <h1>লুডু আড্ডা অ্যাডমিন</h1>
-    <label>ইমেইল<input id="in-email" type="email" autocomplete="username" required></label>
+    <h1>🎲 লুডু আড্ডা অ্যাডমিন</h1>
+    <p class="lead">শুধু অ্যাডমিনদের জন্য। তোমার অ্যাডমিন আইডি (ইমেইল) আর পাসওয়ার্ড দাও।</p>
+    <label>অ্যাডমিন আইডি (ইমেইল)<input id="in-email" type="email" autocomplete="username" required></label>
     <label>পাসওয়ার্ড<input id="in-pass" type="password" autocomplete="current-password" required></label>
-    <button class="primary" type="submit">লগইন</button>
+    <button class="primary" type="submit" id="btn-login">লগইন</button>
     <p class="err" id="login-err"></p>
+    <p class="lead hidden" id="setup">সার্ভার এখনো যুক্ত হয়নি, তাই লগইন এখন বন্ধ।</p>
   </form>
 </div>
 
@@ -39,7 +34,7 @@
       <button data-tab="ai">AI খেলোয়াড়</button>
       <button data-tab="config">সেটিংস</button>
     </nav>
-    <span class="who"><span id="who"></span><button id="btn-logout">লগআউট</button></span>
+    <span class="who"><span id="who"></span><button id="btn-pass">পাসওয়ার্ড বদলাও</button><button id="btn-logout">লগআউট</button></span>
   </header>
 
   <main>
@@ -104,6 +99,6 @@
 <div class="modal hidden" id="modal"><div class="card" id="modal-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=19"></script>
+<script type="module" src="admin.js?v=20"></script>
 </body>
 </html>

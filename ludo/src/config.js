@@ -6,8 +6,8 @@ export const CONFIG = {
   // Supabase: Dashboard > Project Settings > API (Data API)
   // The anon / publishable key is meant to be public; it is safe in this file.
   // Never put the service_role / secret key here.
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_URL: 'https://gaixnnhulwhekywmdxny.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_lb_IMrWTC6I3TfZcfXD2bQ_hiqDlPaq',
 
   // Android app only. Google's public test ids are used until you put your own.
   ADMOB: {

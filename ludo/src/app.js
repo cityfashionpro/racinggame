@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=19';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=19';
-import { Board, PAL } from './board.js?v=19';
-import { sfx, sound, setSound } from './sound.js?v=19';
-import { chooseMove } from './bot.js?v=19';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=19';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=19';
-import { music } from './music.js?v=19';
-import { VoiceHost, VoiceClient } from './voice.js?v=19';
-import { cloud } from './cloud.js?v=19';
-import { ads, billing, push } from './native.js?v=19';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=19';
-import { CONFIG } from './config.js?v=19';
-import { probe, Door } from './match.js?v=19';
+import * as R from './rules.js?v=20';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=20';
+import { Board, PAL } from './board.js?v=20';
+import { sfx, sound, setSound } from './sound.js?v=20';
+import { chooseMove } from './bot.js?v=20';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=20';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=20';
+import { music } from './music.js?v=20';
+import { VoiceHost, VoiceClient } from './voice.js?v=20';
+import { cloud } from './cloud.js?v=20';
+import { ads, billing, push } from './native.js?v=20';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=20';
+import { CONFIG } from './config.js?v=20';
+import { probe, Door } from './match.js?v=20';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows

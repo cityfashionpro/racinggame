@@ -99,6 +99,10 @@ button.primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #a35a00;
 main > section:not(.hidden) { animation: fadeup .35s ease both; }
 @keyframes fadeup { from { opacity: 0; transform: translateY(10px); } }
 
-/* v19: game switches */
+/* v19: login and game switches */
+#login-form h1 { margin: 0; font-size: 22px; }
+#login-form .lead { margin: 0; color: var(--muted); font-size: 13px; }
+#login-form button:disabled, #login-form input:disabled { opacity: .5; }
+.who button + button { margin-left: 6px; }
 .cfg-h th { text-align: left; padding: 16px 8px 6px; font-size: 14px; }
 .cfg-sw td:first-child { font-weight: 600; }
