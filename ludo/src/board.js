@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=12';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=13';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -306,7 +306,7 @@ export class Board {
         if (first) {
           // the snake bites the first captured pawn
           await this.snakeBite(first.cg, {
-            onHiss,
+            onHiss, mover: g,
             onBite: () => {
               onCapture && onCapture();
               const [bx, by] = first.cg.pos;
@@ -318,6 +318,8 @@ export class Board {
           });
           await this.frames(140, k => { const [x, y] = first.cg.pos; this.place(first.cg, x, y, 1 - 0.25 * Math.sin(Math.PI * k), 0, 1 + 0.25 * Math.sin(Math.PI * k * 2), 1 - 0.3 * Math.sin(Math.PI * k)); });
         } else onCapture && onCapture();
+        this.place(g, cur[0], cur[1]); // the winner settles back on its square
+        if (first) this.squash(g, 120);
         await Promise.all(victims.map(({ cp, cg }) => {
           this.shown[cp.color][cp.token] = -1;
           const a = cg.pos, b = spot(cp.color, -1, cp.token);
@@ -340,7 +342,7 @@ export class Board {
    * slides back down. onHiss fires as it rises, onBite at the moment of the bite.
    * Resolves when the bite has landed; the snake finishes leaving on its own.
    */
-  snakeBite(target, { onHiss, onBite } = {}) {
+  snakeBite(target, { onHiss, onBite, mover = null } = {}) {
     if (!this.snakeDefs) {
       this.snakeDefs = true;
       const defs = el('defs', {}, this.svg);
@@ -357,8 +359,18 @@ export class Board {
     const dx = 7.5 - tx, dy = 7.5 - ty;
     const sx = dx * Math.cos(r) - dy * Math.sin(r);
     const side = sx >= 0 ? 1 : -1; // +1: snake sits to the right of the pawn
+    // push the two pawns apart: the bitten one towards the snake, the winner away
+    const ux = Math.cos(r), uy = -Math.sin(r); // one screen step to the right, in board units
+    this.tokenLayer.appendChild(target);
+    const tFrom = [tx, ty], tTo = [tx + side * 0.22 * ux, ty + side * 0.22 * uy];
+    const mFrom = mover && mover.pos, mTo = mFrom && [mFrom[0] - side * 0.24 * ux, mFrom[1] - side * 0.24 * uy];
+    this.frames(200, k => {
+      const e = 1 - Math.pow(1 - k, 3);
+      this.place(target, tFrom[0] + (tTo[0] - tFrom[0]) * e, tFrom[1] + (tTo[1] - tFrom[1]) * e, 0.92);
+      if (mover) this.place(mover, mFrom[0] + (mTo[0] - mFrom[0]) * e, mFrom[1] + (mTo[1] - mFrom[1]) * e, 0.92);
+    });
     const root = el('g', { 'pointer-events': 'none' }, this.fxLayer);
-    root.setAttribute('transform', `translate(${tx} ${ty}) rotate(${-this.rotation * 90}) scale(${-side} 1) translate(-1.15 0.32)`);
+    root.setAttribute('transform', `translate(${tx} ${ty}) rotate(${-this.rotation * 90}) scale(${-side * 1.12} 1.12) translate(-1.15 0.32)`);
     // in this frame the hole is at 0,0 and the pawn's head at about (1.15, -0.55)
     const hole = el('ellipse', { cx: 0, cy: 0.02, rx: 0, ry: 0, fill: 'url(#snakeHole)' }, root);
     const cid = 'snakeClip' + (++Board.clipN);
@@ -384,7 +396,7 @@ export class Board {
     el('path', { d: 'M-0.03 -0.22 L0.16 -0.17', stroke: '#1d5f27', 'stroke-width': 0.04, 'stroke-linecap': 'round' }, head);
 
     const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-    const rest = [0.36, -1.05], aim = [0.86, -0.5];
+    const rest = [0.36, -1.05], aim = [0.66, -0.48];
     let hx = rest[0], hy = rest[1], lift = 1.4, ang = 0, open = 0, tongueOut = 0;
     const draw = () => {
       const d = bodyD(hx, hy);
