@@ -33,13 +33,13 @@ export function saveProfile(p) { try { localStorage.setItem(KEY, JSON.stringify(
 
 // Called once per finished game with the colours this player controlled.
 // With an online account (src/cloud.js) the server pays the coins: pass noCoins.
-export function recordGame(p, { won, online, captures = 0, homes = 0, noCoins = false }) {
+export function recordGame(p, { won, online, captures = 0, homes = 0, noCoins = false, coinsOff = false }) {
   const s = p.stats;
   s.played++; if (online) s.online++;
   if (won) { s.won++; if (online) s.onlineWon++; s.streak++; s.best = Math.max(s.best, s.streak); } else s.streak = 0;
   s.captures += captures; s.homes += homes;
   if (noCoins) { saveProfile(p); return 0; }
-  const coins = 10 + (won ? 40 : 0) + captures * 5 + homes * 2;
+  const coins = coinsOff ? 0 : 10 + (won ? 40 : 0) + captures * 5 + homes * 2;
   p.coins = (p.coins || 0) + coins;
   p.xp = (p.xp || 0) + 20 + (won ? 50 : 0) + captures * 5;
   saveProfile(p);

@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=18';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=18';
-import { Board, PAL } from './board.js?v=18';
-import { sfx, sound, setSound } from './sound.js?v=18';
-import { chooseMove } from './bot.js?v=18';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=18';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=18';
-import { music } from './music.js?v=18';
-import { VoiceHost, VoiceClient } from './voice.js?v=18';
-import { cloud } from './cloud.js?v=18';
-import { ads, billing, push } from './native.js?v=18';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=18';
-import { CONFIG } from './config.js?v=18';
-import { probe, Door } from './match.js?v=18';
+import * as R from './rules.js?v=19';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=19';
+import { Board, PAL } from './board.js?v=19';
+import { sfx, sound, setSound } from './sound.js?v=19';
+import { chooseMove } from './bot.js?v=19';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=19';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=19';
+import { music } from './music.js?v=19';
+import { VoiceHost, VoiceClient } from './voice.js?v=19';
+import { cloud } from './cloud.js?v=19';
+import { ads, billing, push } from './native.js?v=19';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=19';
+import { CONFIG } from './config.js?v=19';
+import { probe, Door } from './match.js?v=19';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -433,7 +433,21 @@ const game = {
       this.recorded = gameKey;
       const homes = mine.reduce((a, i) => a + st.tokens[st.colors[i]].filter(p => p === R.HOME).length, 0);
       const online = S.kind !== 'local', caps = this.myCaps || 0;
-      if (C.on()) {
+      const people = lb.seats.filter(x => x.kind === 'human').length;
+      const pays = !flag('coins_online_only') || (online && people >= 2);
+      const noCoinNote = '<span class="nc"><b>কয়েন শুধু অনলাইনে মানুষের সাথে খেলায়</b><small>AI বা এক ফোনের খেলায় কয়েন নেই</small></span>';
+      $('#res-coins').classList.toggle('nocoin', !pays);
+      if (C.on() && !pays) {
+        recordGame(PROFILE, { won, online, captures: caps, homes, noCoins: true });
+        $('#res-coins').innerHTML = noCoinNote;
+        $('#res-coins').classList.remove('hidden');
+        cloud.reportGame({ room: S.code, online, won, captures: caps, homes }).then(() => renderProfile()).catch(() => {});
+        maybeInterstitial();
+      } else if (!pays) {
+        recordGame(PROFILE, { won, online, captures: caps, homes, coinsOff: true });
+        $('#res-coins').innerHTML = noCoinNote;
+        $('#res-coins').classList.remove('hidden');
+      } else if (C.on()) {
         recordGame(PROFILE, { won, online, captures: caps, homes, noCoins: true });
         $('#res-coins').innerHTML = '<span class="coin"></span> কয়েন যোগ হচ্ছে…';
         $('#res-coins').classList.remove('hidden');
@@ -590,17 +604,17 @@ function renderLobby(lb) {
   $('#seg-lobby-mode').classList.toggle('hidden', !isHost);
   $$('#seg-lobby-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === lb.mode));
   const open = lb.seats.filter(s => s.kind === 'open').length;
-  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: 'ছুঁলে AI খেলোয়াড় বসবে', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' }, 'l')).join('');
+  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: aiOn() ? 'ছুঁলে AI খেলোয়াড় বসবে' : 'বন্ধুর অপেক্ষায়', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' }, 'l')).join('');
   $$('#lobby-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat, s = lb.seats[i];
-    if (isHost) { if (s.kind === 'open') S.host.setSeatKind(i, 'bot'); else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
+    if (isHost) { if (s.kind === 'open') { if (aiOn()) S.host.setSeatKind(i, 'bot'); } else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
     else if (s.kind === 'open') S.client.sit(i);
   });
   $('#btn-start').classList.toggle('hidden', !isHost);
   $('#btn-start').disabled = open > 0;
   const modeTxt = MODE_HINT[lb.mode] || '';
   $('#lobby-hint').textContent = isHost
-    ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও। খালি ঘরে AI খেলোয়াড়ও বসাতে পারো।` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
+    ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও।${aiOn() ? ' খালি ঘরে AI খেলোয়াড়ও বসাতে পারো।' : ''}` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
     : `${modeTxt} হোস্ট খেলা শুরু করবে।`;
 }
 
@@ -630,6 +644,8 @@ function gameTiming() {
 // ---------- local and computer games ----------
 let setupKind = 'bot', setupMode = '1v1', setupSeats = [];
 function openSetup(kind) {
+  if (kind === 'bot' && !botModeOn()) { message('AI-এর সাথে খেলা এখন বন্ধ আছে। অনলাইনে মানুষের সাথে খেলো!'); return; }
+  if (kind === 'local' && !localOn()) { message('এক ফোনে খেলা এখন বন্ধ আছে। অনলাইনে বন্ধুদের সাথে খেলো!'); return; }
   seatKeys = {};
   setupKind = kind;
   $('#setup-title').textContent = kind === 'bot' ? 'AI-এর সাথে' : 'এক ফোনে সবাই';
@@ -654,11 +670,11 @@ function aiSeat(color, i) {
   return { color, kind: 'bot', aiIdx: k, name: ai[k].name, avatar: ai[k].avatar, level: ai[k].level };
 }
 function renderSetupSeats() {
-  $('#setup-hint').textContent = MODE_HINT[setupMode] + ' অন্য ঘর ছুঁলে AI খেলোয়াড় আর মানুষ বদলায়।';
+  $('#setup-hint').textContent = MODE_HINT[setupMode] + (aiOn() ? ' অন্য ঘর ছুঁলে AI খেলোয়াড় আর মানুষ বদলায়।' : '');
   $('#setup-seats').innerHTML = setupSeats.map((s, i) => seatCard(s, i, setupMode, { humanSub: i === 0 ? 'প্রস্তুত' : 'এই ফোনে' }, 's')).join('');
   $$('#setup-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat;
-    if (i === 0) return;
+    if (i === 0 || !aiOn()) return;
     const s = setupSeats[i];
     setupSeats[i] = s.kind === 'bot' ? { color: s.color, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true } : aiSeat(s.color, i);
     renderSetupSeats();
@@ -865,6 +881,26 @@ function startClient(code) {
   if (!MM) netbar(`রুম ${code}-এ যোগ দিচ্ছি…`);
 }
 
+// ---------- what the admin has switched on ----------
+const FLAG_DEF = { ai_mode_enabled: true, local_mode_enabled: true, ai_players_enabled: true, coins_online_only: true };
+let FLAGS = { ...FLAG_DEF, ...(store.get('flags') || {}) };
+function flag(k) { return FLAGS[k] !== false; }
+function aiOn() { return flag('ai_players_enabled'); }
+function botModeOn() { return aiOn() && flag('ai_mode_enabled'); }
+function localOn() { return flag('local_mode_enabled'); }
+function applyFlags() {
+  if (C.on()) {
+    const c = {};
+    for (const k in FLAG_DEF) { const v = cloud.cfg(k, FLAG_DEF[k]); c[k] = v !== false && v !== 'false'; }
+    FLAGS = c; store.set('flags', c);
+  }
+  $('#scr-home .m-bot').classList.toggle('hidden', !botModeOn());
+  $('#scr-home .m-local').classList.toggle('hidden', !localOn());
+  $('#scr-home .m-local small').textContent = aiOn() ? '১ থেকে ৪ জন, যেকোনো ঘরে AI' : '২ থেকে ৪ জন, এক ফোনে';
+  refreshResume();
+  if (curScreen === 'setup' && ((setupKind === 'bot' && !botModeOn()) || (setupKind === 'local' && !localOn()))) goHome();
+}
+
 // ---------- auto match ----------
 const MODE_SEATS = { '1v1': 2, '2v2': 4, '3p': 3, '4p': 4 };
 const MM_WAIT = 40000;   // after this long the player may fill the room with AI
@@ -935,7 +971,7 @@ async function mmTick() {
   mmRender();
 }
 function mmFill() {
-  if (!MM || !S || S.kind !== 'host') return;
+  if (!MM || !S || S.kind !== 'host' || !aiOn()) return;
   const lb = lobbyOf();
   lb.seats.forEach((x, i) => { if (x.kind === 'open') S.host.setSeatKind(i, 'bot'); });
   // the room is full now; mmChange starts it
@@ -968,10 +1004,12 @@ function mmRender() {
   const offer = my.phase === 'host' && !full && !my.starting && Date.now() > my.until;
   if (offer && !acts.dataset.on) {
     acts.dataset.on = '1';
-    acts.innerHTML = `<p>${people > 1 ? 'আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?' : 'এখন কাউকে পাওয়া যাচ্ছে না।'}</p>
+    acts.innerHTML = aiOn()
+      ? `<p>${people > 1 ? 'আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?' : 'এখন কাউকে পাওয়া যাচ্ছে না।'}</p>
       <button class="primary green" id="btn-mm-ai"><span class="bi">▶</span>${people > 1 ? 'বাকি ঘরে AI বসিয়ে শুরু' : 'AI-এর সাথে খেলো'}</button>
-      <button id="btn-mm-more">আরো খুঁজো</button>`;
-    $('#btn-mm-ai').onclick = () => { sfx.unlock(); mmFill(); };
+      <button id="btn-mm-more">আরো খুঁজো</button>`
+      : `<p>এখন কাউকে পাওয়া যাচ্ছে না। একটু পরে আরো অনেকে আসতে পারে।</p><button class="primary green" id="btn-mm-more"><span class="bi">⟳</span>আরো খুঁজো</button>`;
+    if ($('#btn-mm-ai')) $('#btn-mm-ai').onclick = () => { sfx.unlock(); mmFill(); };
     $('#btn-mm-more').onclick = () => { if (MM) MM.until = Date.now() + MM_WAIT; acts.dataset.on = ''; acts.innerHTML = ''; };
   } else if (!offer && acts.dataset.on) { acts.dataset.on = ''; acts.innerHTML = ''; }
 }
@@ -1005,7 +1043,8 @@ async function copy(text, done) {
 
 function refreshResume() {
   const loc = store.get('local');
-  const ok = loc && loc.state && loc.state.phase !== 'over';
+  const seats = (loc && loc.seats) || [], bots = seats.some(x => x.kind === 'bot'), people = seats.length - seats.filter(x => x.kind === 'bot' || x.kind === 'open').length;
+  const ok = loc && loc.state && loc.state.phase !== 'over' && (people >= 2 ? localOn() : botModeOn()) && (!bots || aiOn());
   $('#btn-resume').classList.toggle('hidden', !ok);
   if (ok) $('#btn-resume .sub').textContent = (R.MODE_NAME[loc.mode] || '') + ', এই ফোনে';
 }
@@ -1369,10 +1408,10 @@ async function cloudStart() {
     if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
     if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
   });
-  cloud.on('live', () => { renderEvent(); if (isNativeApp()) startAds(); });
+  cloud.on('live', () => { applyFlags(); renderEvent(); if (isNativeApp()) startAds(); });
   cloud.on('notes', () => notesBadge());
   cloud.on('note', n => onNote(n));
-  cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে। তুমি AI-এর সাথে আর এক ফোনে খেলতে পারবে।'); });
+  cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।' + (botModeOn() || localOn() ? ' তুমি ' + [botModeOn() && 'AI-এর সাথে', localOn() && 'এক ফোনে'].filter(Boolean).join(' আর ') + ' খেলতে পারবে।' : '')); });
   cloud.on('roomClosed', ({ code, reason }) => {
     if (!S || S.code !== code) return;
     store.del('host');
@@ -1486,6 +1525,7 @@ function wire() {
 }
 
 function boot() {
+  applyFlags();
   heroStage();
   cloudStart();
   renderProfile();

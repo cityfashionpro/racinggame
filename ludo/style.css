@@ -707,3 +707,9 @@ input::placeholder { letter-spacing: normal; text-transform: none; font-family: 
 #ov-shop, #ov-match { overflow-y: auto; place-items: safe center; padding-top: 34px; }
 .shop-sheet { max-height: none; overflow: visible; }
 .sh-ad .sh-tx b { font-size: 16px; }
+
+/* v19: coins only in online games with people */
+.res-coins.nocoin::before { filter: grayscale(1); opacity: .6; flex: none; }
+.res-coins.nocoin .nc { display: flex; flex-direction: column; text-align: left; line-height: 1.3; }
+.res-coins.nocoin .nc b { font-size: 14px; color: #6b6880; }
+.res-coins.nocoin .nc small { font-size: 12px; }

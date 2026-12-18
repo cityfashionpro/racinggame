@@ -98,3 +98,7 @@ button.primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #a35a00;
 .item, .room { transition: transform .15s, border-color .15s; }
 main > section:not(.hidden) { animation: fadeup .35s ease both; }
 @keyframes fadeup { from { opacity: 0; transform: translateY(10px); } }
+
+/* v19: game switches */
+.cfg-h th { text-align: left; padding: 16px 8px 6px; font-size: 14px; }
+.cfg-sw td:first-child { font-weight: 600; }

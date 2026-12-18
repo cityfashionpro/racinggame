@@ -148,7 +148,11 @@ insert into public.app_config (key, value, note) values
   ('shop_enabled', 'true', 'অ্যাপে কয়েন কেনা চালু'),
   ('turn_seconds', '30', 'অনলাইনে প্রতি চালের সময় (সেকেন্ড, ১০ থেকে ১২০)'),
   ('rejoin_seconds', '60', 'অনলাইনে বেরিয়ে গেলে ফেরার সময় (সেকেন্ড, ১০ থেকে ৬০০); না ফিরলে অন্যরা জেতে'),
-  ('ai_players', '[]', 'AI খেলোয়াড়দের তালিকা (অ্যাডমিনের AI ট্যাব থেকে বদলাও)')
+  ('ai_players', '[]', 'AI খেলোয়াড়দের তালিকা (অ্যাডমিনের AI ট্যাব থেকে বদলাও)'),
+  ('ai_mode_enabled', 'true', 'হোমে "AI-এর সাথে" খেলা চালু'),
+  ('local_mode_enabled', 'true', 'হোমে "এক ফোনে সবাই" খেলা চালু'),
+  ('ai_players_enabled', 'true', 'কম্পিউটার (AI) খেলোয়াড় চালু: বন্ধ করলে কোনো খেলায় AI বসে না'),
+  ('coins_online_only', 'true', 'কয়েন শুধু অনলাইনে মানুষের সাথে খেলায় (AI বা এক ফোনের খেলায় কয়েন নেই)')
 on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------- helpers
@@ -164,6 +168,11 @@ $$;
 create or replace function public.cfgn(k text, d numeric) returns numeric
 language sql stable security definer set search_path = public as $$
   select coalesce((select (value #>> '{}')::numeric from public.app_config where key = k), d);
+$$;
+
+create or replace function public.cfgb(k text, d boolean) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select (value #>> '{}')::boolean from public.app_config where key = k and jsonb_typeof(value) = 'boolean'), d);
 $$;
 
 create or replace function public.today_bd() returns date
@@ -265,32 +274,35 @@ end $$;
 -- minimum gap between games, and online wins only from a room that really ran.
 create or replace function public.report_game(p_room text, p_mode text, p_won boolean, p_captures int, p_homes int) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare p public.profiles; r public.rooms; base numeric; reward int; gain_xp int; ev record; bal bigint; online boolean := p_mode = 'online'; day_count int;
+declare p public.profiles; r public.rooms; base numeric; reward int; gain_xp int; ev record; bal bigint; online boolean := p_mode = 'online'; day_count int; pays boolean;
 begin
   p := public.me_checked();
-  if p.last_game is not null and now() - p.last_game < interval '45 seconds' then
-    return jsonb_build_object('ok', false, 'reason', 'too_fast', 'coins', p.coins);
-  end if;
   day_count := case when p.game_day = public.today_bd() then p.game_count else 0 end;
   if online then
     select * into r from public.rooms where code = upper(p_room);
     if r.code is null or r.started_at is null or now() - r.started_at < make_interval(secs => public.cfgn('min_online_sec', 120))
-       or not (r.players @> jsonb_build_array(jsonb_build_object('uid', p.id::text))) then
-      online := false;  -- still a game, paid like an offline one
+       or not (r.players @> jsonb_build_array(jsonb_build_object('uid', p.id::text)))
+       or jsonb_array_length(coalesce(r.players, '[]'::jsonb)) < 2 then
+      online := false;  -- not a game against real people: paid like an offline one
     end if;
+  end if;
+  -- with coins_online_only on, AI and one-phone games earn no coins and don't use up the daily game limit
+  pays := online or not public.cfgb('coins_online_only', true);
+  if pays and p.last_game is not null and now() - p.last_game < interval '45 seconds' then
+    return jsonb_build_object('ok', false, 'reason', 'too_fast', 'coins', p.coins);
   end if;
   select * into ev from public.event_now();
   base := public.cfgn('play_coins', 10)
         + case when p_won then public.cfgn('win_coins', 40) else 0 end
         + least(greatest(coalesce(p_captures, 0), 0), 12) * public.cfgn('capture_coins', 5)
         + least(greatest(coalesce(p_homes, 0), 0), 8) * public.cfgn('home_coins', 2);
-  if not online then base := base * public.cfgn('offline_factor', 0.5); end if;
-  reward := case when day_count >= public.cfgn('games_per_day', 40) then 0 else round(base * ev.multiplier)::int end;
+  if not pays then base := 0; elsif not online then base := base * public.cfgn('offline_factor', 0.5); end if;
+  reward := case when not pays or day_count >= public.cfgn('games_per_day', 40) then 0 else round(base * ev.multiplier)::int end;
   gain_xp := 20 + case when p_won then 50 else 0 end + least(greatest(coalesce(p_captures, 0), 0), 12) * 5;
   update public.profiles set played = played + 1, won = won + (case when p_won then 1 else 0 end), xp = profiles.xp + gain_xp,
-    last_game = now(), game_day = public.today_bd(), game_count = day_count + 1 where id = p.id;
+    last_game = case when pays then now() else profiles.last_game end, game_day = public.today_bd(), game_count = day_count + (case when pays then 1 else 0 end) where id = p.id;
   bal := case when reward > 0 then public.add_coins(p.id, reward, 'game', p_mode || coalesce(':' || upper(p_room), '')) else p.coins end;
-  return jsonb_build_object('ok', true, 'reward', reward, 'xp', gain_xp, 'coins', bal, 'online', online, 'capped', day_count >= public.cfgn('games_per_day', 40), 'event', ev.title);
+  return jsonb_build_object('ok', true, 'reward', reward, 'xp', gain_xp, 'coins', bal, 'online', online, 'pays', pays, 'capped', pays and day_count >= public.cfgn('games_per_day', 40), 'event', ev.title);
 end $$;
 
 create or replace function public.claim_ad_reward() returns jsonb
