@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=11';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=12';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -280,7 +280,7 @@ export class Board {
   }
 
   /** animate the change from the shown positions to `state`; calls onStep each square */
-  async animateTo(state, { stepMs = 160, onStep, onCapture, onHome } = {}) {
+  async animateTo(state, { stepMs = 160, onStep, onCapture, onHiss, onHome } = {}) {
     const ev = state.last;
     if (ev && ev.type === 'move' && this.shown[ev.color]) {
       const g = this.tokens[ev.color][ev.token];
@@ -301,19 +301,31 @@ export class Board {
       this.ripple(cur[0], cur[1], PAL[ev.color].main);
       this.shown[ev.color][ev.token] = ev.to;
       if (ev.captures && ev.captures.length) {
-        onCapture && onCapture();
-        this.burst(cur[0], cur[1], PAL[ev.captures[0].color].main, 22);
-        this.burst(cur[0], cur[1], '#ffffff', 10, true);
-        await Promise.all(ev.captures.map(cp => {
-          const cg = this.tokens[cp.color] && this.tokens[cp.color][cp.token];
-          if (!cg) return null;
+        const victims = ev.captures.map(cp => ({ cp, cg: this.tokens[cp.color] && this.tokens[cp.color][cp.token] })).filter(v => v.cg);
+        const first = victims[0];
+        if (first) {
+          // the snake bites the first captured pawn
+          await this.snakeBite(first.cg, {
+            onHiss,
+            onBite: () => {
+              onCapture && onCapture();
+              const [bx, by] = first.cg.pos;
+              this.burst(bx, by, PAL[first.cp.color].main, 22);
+              this.burst(bx, by, '#ffffff', 10, true);
+              this.burst(bx, by, '#7ee06b', 8);
+              for (const v of victims) v.cg.classList.add('bitten');
+            },
+          });
+          await this.frames(140, k => { const [x, y] = first.cg.pos; this.place(first.cg, x, y, 1 - 0.25 * Math.sin(Math.PI * k), 0, 1 + 0.25 * Math.sin(Math.PI * k * 2), 1 - 0.3 * Math.sin(Math.PI * k)); });
+        } else onCapture && onCapture();
+        await Promise.all(victims.map(({ cp, cg }) => {
           this.shown[cp.color][cp.token] = -1;
           const a = cg.pos, b = spot(cp.color, -1, cp.token);
           // knocked pawn spins away in an arc back to its yard
-          return this.frames(700, k => {
+          return this.frames(620, k => {
             const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
             this.place(cg, a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, 1 + 0.4 * Math.sin(Math.PI * k), 2.2 * Math.sin(Math.PI * k), 1, 1, k * 720);
-          }).then(() => this.squash(cg, 120));
+          }).then(() => { cg.classList.remove('bitten'); return this.squash(cg, 120); });
         }));
       }
       if (ev.to === HOME) { onHome && onHome(); this.burst(7.5, 7.5, '#f2b62c', 20, true); this.burst(7.5, 7.5, PAL[ev.color].main, 16); }
@@ -321,6 +333,97 @@ export class Board {
     // whatever else differs (reconnects, missed messages): snap
     for (const c of state.colors) if (this.shown[c]) this.shown[c] = state.tokens[c].slice();
     this.layout();
+  }
+
+  /**
+   * A cartoon snake pops out of a hole next to the captured pawn, bites it and
+   * slides back down. onHiss fires as it rises, onBite at the moment of the bite.
+   * Resolves when the bite has landed; the snake finishes leaving on its own.
+   */
+  snakeBite(target, { onHiss, onBite } = {}) {
+    if (!this.snakeDefs) {
+      this.snakeDefs = true;
+      const defs = el('defs', {}, this.svg);
+      const body = el('linearGradient', { id: 'snakeBody', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+      el('stop', { offset: 0, 'stop-color': '#2f8f3a' }, body); el('stop', { offset: 0.5, 'stop-color': '#6fd65a' }, body); el('stop', { offset: 1, 'stop-color': '#237a31' }, body);
+      const head = el('radialGradient', { id: 'snakeHead', cx: 0.4, cy: 0.35, r: 0.8 }, defs);
+      el('stop', { offset: 0, 'stop-color': '#9be87a' }, head); el('stop', { offset: 0.55, 'stop-color': '#45b24a' }, head); el('stop', { offset: 1, 'stop-color': '#1f6e2b' }, head);
+      const hole = el('radialGradient', { id: 'snakeHole', cx: 0.5, cy: 0.45, r: 0.6 }, defs);
+      el('stop', { offset: 0, 'stop-color': '#0b0604' }, hole); el('stop', { offset: 0.7, 'stop-color': '#2a1a0e' }, hole); el('stop', { offset: 1, 'stop-color': '#5a3d22', 'stop-opacity': 0.6 }, hole);
+    }
+    const [tx, ty] = target.pos;
+    // come from the side that faces the middle of the board, as seen on screen
+    const r = this.rotation * Math.PI / 2;
+    const dx = 7.5 - tx, dy = 7.5 - ty;
+    const sx = dx * Math.cos(r) - dy * Math.sin(r);
+    const side = sx >= 0 ? 1 : -1; // +1: snake sits to the right of the pawn
+    const root = el('g', { 'pointer-events': 'none' }, this.fxLayer);
+    root.setAttribute('transform', `translate(${tx} ${ty}) rotate(${-this.rotation * 90}) scale(${-side} 1) translate(-1.15 0.32)`);
+    // in this frame the hole is at 0,0 and the pawn's head at about (1.15, -0.55)
+    const hole = el('ellipse', { cx: 0, cy: 0.02, rx: 0, ry: 0, fill: 'url(#snakeHole)' }, root);
+    const cid = 'snakeClip' + (++Board.clipN);
+    const clip = el('clipPath', { id: cid }, root);
+    el('rect', { x: -1.5, y: -3, width: 4, height: 3.04 }, clip);
+    const clipped = el('g', { 'clip-path': `url(#${cid})` }, root);
+    const snake = el('g', {}, clipped);
+    const bodyD = (hx, hy) => `M0 0.4 L0 0.05 C -0.4 -0.25, 0.38 -0.42, 0.04 -0.7 S ${hx - 0.34} ${hy + 0.08}, ${hx} ${hy}`;
+    const body = el('path', { fill: 'none', stroke: 'url(#snakeBody)', 'stroke-width': 0.28, 'stroke-linecap': 'round' }, snake);
+    const belly = el('path', { fill: 'none', stroke: '#e8f7a8', 'stroke-width': 0.08, 'stroke-linecap': 'round', opacity: 0.85 }, snake);
+    const spots = el('path', { fill: 'none', stroke: '#1d5f27', 'stroke-width': 0.16, 'stroke-dasharray': '0.05 0.2', 'stroke-linecap': 'round', opacity: 0.55 }, snake);
+    const head = el('g', {}, snake);
+    // tongue (behind the head)
+    const tongue = el('path', { d: 'M0.2 0.06 L0.5 0.06 L0.6 0 M0.5 0.06 L0.6 0.12', fill: 'none', stroke: '#e8384f', 'stroke-width': 0.045, 'stroke-linecap': 'round' }, head);
+    const jaw = el('g', {}, head);
+    el('path', { d: 'M-0.18 0.04 Q0.05 0.2 0.3 0.06 Q0.1 0.04 -0.18 0.04 Z', fill: '#2f8f3a', stroke: '#1d5f27', 'stroke-width': 0.025 }, jaw);
+    el('path', { d: 'M-0.1 0.07 Q0.08 0.15 0.26 0.07', fill: 'none', stroke: '#f6a5b0', 'stroke-width': 0.04 }, jaw);
+    el('path', { d: 'M-0.24 0.02 C -0.26 -0.2, 0.0 -0.26, 0.2 -0.17 C 0.34 -0.11, 0.38 0.0, 0.32 0.05 Q 0.05 0.06 -0.24 0.02 Z', fill: 'url(#snakeHead)', stroke: '#1d5f27', 'stroke-width': 0.03 }, head);
+    el('path', { d: 'M0.22 0.04 L0.25 0.13 L0.28 0.04 Z M0.11 0.05 L0.14 0.13 L0.17 0.05 Z', fill: '#fff' }, head);
+    el('circle', { cx: 0.31, cy: -0.05, r: 0.018, fill: '#0e3a14' }, head);
+    el('circle', { cx: 0.07, cy: -0.12, r: 0.085, fill: '#fff', stroke: '#1d5f27', 'stroke-width': 0.02 }, head);
+    const pupil = el('ellipse', { cx: 0.095, cy: -0.115, rx: 0.025, ry: 0.05, fill: '#111' }, head);
+    el('path', { d: 'M-0.03 -0.22 L0.16 -0.17', stroke: '#1d5f27', 'stroke-width': 0.04, 'stroke-linecap': 'round' }, head);
+
+    const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const rest = [0.36, -1.05], aim = [0.86, -0.5];
+    let hx = rest[0], hy = rest[1], lift = 1.4, ang = 0, open = 0, tongueOut = 0;
+    const draw = () => {
+      const d = bodyD(hx, hy);
+      body.setAttribute('d', d); belly.setAttribute('d', d); spots.setAttribute('d', d);
+      snake.setAttribute('transform', `translate(0 ${lift})`);
+      head.setAttribute('transform', `translate(${hx} ${hy}) rotate(${ang})`);
+      jaw.setAttribute('transform', `rotate(${open} -0.18 0.04)`);
+      tongue.setAttribute('opacity', tongueOut);
+      tongue.setAttribute('transform', `scale(${0.4 + 0.6 * tongueOut} 1)`);
+    };
+    draw();
+    const done = (async () => {
+      await this.frames(110, k => { hole.setAttribute('rx', 0.5 * ease(k)); hole.setAttribute('ry', 0.16 * ease(k)); });
+      onHiss && onHiss();
+      await this.frames(380, k => {
+        lift = 1.4 * (1 - ease(k));
+        ang = Math.sin(k * Math.PI * 3) * 14;
+        tongueOut = (Math.sin(k * Math.PI * 6) + 1) / 2;
+        pupil.setAttribute('cx', 0.095 + 0.02 * Math.sin(k * 9));
+        draw();
+      });
+      // wind up: pull back and open wide
+      await this.frames(150, k => { const e = ease(k); hx = rest[0] - 0.14 * e; hy = rest[1] - 0.05 * e; ang = -14 * e; open = 38 * e; tongueOut = 0; draw(); });
+      // strike
+      const from = [hx, hy];
+      await this.frames(110, k => { const e = k * k; hx = from[0] + (aim[0] - from[0]) * e; hy = from[1] + (aim[1] - from[1]) * e; ang = -14 + 34 * e; open = 38 * (1 - e * 0.2); draw(); });
+      open = 4; draw();
+      onBite && onBite();
+    })();
+    // after the bite: hold on, let go and slide back into the hole
+    done.then(async () => {
+      await wait(160);
+      const from = [hx, hy];
+      await this.frames(260, k => { const e = ease(k); hx = from[0] + (rest[0] - from[0]) * e; hy = from[1] + (rest[1] - from[1]) * e; ang = 20 * (1 - e); open = 4 + 10 * Math.sin(Math.PI * k); tongueOut = e; draw(); });
+      await this.frames(300, k => { lift = 1.5 * k * k; tongueOut = 1 - k; draw(); });
+      await this.frames(140, k => { hole.setAttribute('rx', 0.5 * (1 - k)); hole.setAttribute('ry', 0.16 * (1 - k)); });
+      root.remove();
+    });
+    return done;
   }
 
   /** highlight tokens the player may move; moves: [{color, token, ...}] */
@@ -364,3 +467,4 @@ export class Board {
     if (best) { e.preventDefault(); this.onTap(best); }
   }
 }
+Board.clipN = 0;

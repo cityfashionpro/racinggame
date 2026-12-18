@@ -132,6 +132,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px #7c5cff40; back
 .board-wrap { position: relative; width: min(100%, calc(100vh - 240px - var(--safe-t) - var(--safe-b))); aspect-ratio: 1; margin: 0 auto; }
 .board-wrap.enter { animation: boardin .8s var(--spring) both; }
 @keyframes boardin { from { opacity: 0; transform: scale(.7) rotate(-12deg); } }
+.token.bitten { animation: bitten .5s ease-out; }
+@keyframes bitten { 0%, 40% { filter: brightness(1.8) drop-shadow(0 0 .15px #ff2d3d); } 100% { filter: none; } }
 .board-wrap.shake { animation: shake .45s ease-in-out; }
 @keyframes shake { 20% { transform: translate(-5px, 2px) rotate(-.6deg); } 40% { transform: translate(5px, -2px) rotate(.6deg); } 60% { transform: translate(-3px, 1px); } 80% { transform: translate(2px, 0); } }
 #board { width: 100%; height: 100%; display: block; filter: drop-shadow(0 18px 30px #000a); touch-action: manipulation; }

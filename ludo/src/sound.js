@@ -1,5 +1,5 @@
 // Small synthesized sounds (no audio files).
-import { audioCtx, bus, settings, setSetting } from './audio.js?v=11';
+import { audioCtx, bus, settings, setSetting } from './audio.js?v=12';
 export const sound = { get on() { return settings.sfxOn; } };
 
 function ac() {
@@ -43,6 +43,14 @@ export const sfx = {
   dice() { for (let i = 0; i < 6; i++) noise(0.05, { at: i * 0.07 + Math.random() * 0.02, freq: 1400 + Math.random() * 1600, vol: 0.22 }); },
   step(p) { tone(520 + (p % 6) * 40, 0.07, { type: 'triangle', vol: 0.12 }); },
   capture() { tone(660, 0.12, { type: 'square', vol: 0.08 }); tone(330, 0.35, { type: 'sawtooth', vol: 0.08, at: 0.1, slide: -200 }); },
+  // the snake: a rising hiss, then a snapping bite and a little wail from the pawn
+  hiss() { noise(0.5, { freq: 6500, vol: 0.16 }); noise(0.35, { freq: 4200, vol: 0.08, at: 0.12 }); },
+  bite() {
+    noise(0.05, { freq: 2600, vol: 0.4 });
+    tone(150, 0.14, { type: 'square', vol: 0.22, slide: -80 });
+    tone(1100, 0.04, { type: 'triangle', vol: 0.12, at: 0.01 });
+    tone(620, 0.32, { type: 'sawtooth', vol: 0.09, at: 0.12, slide: -380 });
+  },
   home() { [660, 880, 1100].forEach((f, i) => tone(f, 0.2, { type: 'triangle', vol: 0.14, at: i * 0.09 })); },
   six() { tone(880, 0.1, { type: 'triangle', vol: 0.12 }); tone(1320, 0.18, { type: 'triangle', vol: 0.1, at: 0.08 }); },
   myTurn() { tone(740, 0.12, { vol: 0.12 }); tone(990, 0.16, { vol: 0.1, at: 0.1 }); },

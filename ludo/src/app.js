@@ -1,13 +1,13 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=11';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=11';
-import { Board, PAL } from './board.js?v=11';
-import { sfx, sound, setSound } from './sound.js?v=11';
-import { chooseMove } from './bot.js?v=11';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=11';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=11';
-import { music } from './music.js?v=11';
-import { VoiceHost, VoiceClient } from './voice.js?v=11';
+import * as R from './rules.js?v=12';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=12';
+import { Board, PAL } from './board.js?v=12';
+import { sfx, sound, setSound } from './sound.js?v=12';
+import { chooseMove } from './bot.js?v=12';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=12';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=12';
+import { music } from './music.js?v=12';
+import { VoiceHost, VoiceClient } from './voice.js?v=12';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -207,7 +207,8 @@ const game = {
       await this.board.animateTo(st, {
         stepMs: DEFAULT_TIMING.stepMs,
         onStep: p => sfx.step(p),
-        onCapture: () => { sfx.capture(); toast('কেটে দিয়েছে!'); vibrate(80); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; },
+        onHiss: () => sfx.hiss(),
+        onCapture: () => { sfx.bite(); toast('🐍 সাপে কেটে দিল!'); vibrate(80); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; },
         onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); },
       });
     }

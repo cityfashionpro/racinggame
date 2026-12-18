@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Snake capture test</title>
+<link rel="stylesheet" href="../style.css">
+<style>body{overflow:auto}#wrap{width:min(96vw,520px);margin:12px auto}#rot{margin:8px auto;display:block}</style>
+<div id="wrap" class="board-wrap"><svg id="board"></svg></div>
+<button id="rot" class="icon" style="width:auto;padding:0 14px">rotate: <b id="r">0</b></button>
+<script type="module">
+// shows the snake capture again and again: red moves 5 -> 10 and lands on yellow
+import { Board } from '../src/board.js';
+const b = new Board(document.getElementById('board'));
+let q = +(new URLSearchParams(location.search).get('rot') || 0);
+const run = async () => {
+  b.setRotation(q); document.getElementById('r').textContent = q;
+  b.reset({ colors: ['red', 'yellow'], tokens: { red: [5, -1, -1, -1], yellow: [36, -1, -1, -1] } });
+  await new Promise(r => setTimeout(r, 400));
+  await b.animateTo({ colors: ['red', 'yellow'], tokens: { red: [10, -1, -1, -1], yellow: [-1, -1, -1, -1] },
+    last: { type: 'move', color: 'red', token: 0, from: 5, to: 10, captures: [{ color: 'yellow', token: 0 }] } }, { stepMs: 160 });
+  setTimeout(run, 900);
+};
+document.getElementById('rot').onclick = () => { q = (q + 1) % 4; };
+run();
+</script>
