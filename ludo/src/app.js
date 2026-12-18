@@ -17,7 +17,9 @@ const store = {
   set(k, v) { try { localStorage.setItem('ludo:' + k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem('ludo:' + k); } catch {} },
 };
-let PID = store.get('pid');
+const PARAMS = new URLSearchParams(location.search);
+const TAB = (PARAMS.get('tab') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
+let PID = TAB ? 'tab' + TAB : store.get('pid');
 if (!PID) { PID = rid(); store.set('pid', PID); }
 function myName() {
   const v = $('#in-name').value.trim().slice(0, 16);
@@ -97,7 +99,7 @@ const game = {
     this.board = new Board($('#board'));
     this.board.onTap = m => this.tapMove(m);
     $$('.pbar').forEach(b => {
-      b.innerHTML = '<div class="av"><span></span><div class="ring"></div></div><div class="info"><div class="nm"></div><div class="sub"></div></div><div class="dice"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>';
+      b.innerHTML = '<div class="av"><span></span><div class="ring"></div></div><div class="info"><div class="nm"></div><div class="sub"></div></div><button class="dice" aria-label="ছক্কা চালো"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></button>';
       b.querySelector('.dice').addEventListener('click', () => this.tapDice(b));
     });
   },
@@ -192,7 +194,7 @@ const game = {
       const home = st.tokens[c].filter(p => p === R.HOME).length;
       b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? '🤖' : (st.players[i].name || '?').slice(0, 1);
       b.querySelector('.nm').textContent = (seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '');
-      let sub = `${COLOR_BN[c]} · ঘরে ${home}/4`;
+      let sub = `${COLOR_BN[c]} · ঘরে ${bn(home)}/৪`;
       if (st.mode === '2v2') sub = (st.teams[c] === 0 ? 'দল ১' : 'দল ২') + ' · ' + sub;
       if (seat && seat.kind === 'human' && !seat.connected) { sub = 'সংযোগ নেই, কম্পিউটার খেলছে'; b.classList.add('away'); }
       b.querySelector('.sub').textContent = sub;
@@ -230,7 +232,7 @@ const game = {
       if (myTurn) {
         const moves = R.legalMoves(st);
         this.board.setHints(moves);
-        setBanner(`${who}কোন গুটি চালবে? (${st.dice})`);
+        setBanner(`${who}কোন গুটি চালবে? (${bn(st.dice)})`);
         // only one real choice: play it
         const distinct = new Set(moves.map(m => m.color + m.from));
         if (distinct.size === 1) setTimeout(() => { if (this.shownSeq === st.seq && !this.busy) this.tapMove(moves[0]); }, 380);
@@ -301,7 +303,7 @@ const game = {
     $('#res-list').innerHTML = order.map(c => {
       const i = st.colors.indexOf(c);
       const home = st.tokens[c].filter(p => p === R.HOME).length;
-      return `<li><span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)} <small>(${COLOR_BN[c]}, ঘরে ${home}/4)</small></li>`;
+      return `<li><span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)} <small>(${COLOR_BN[c]}, ঘরে ${bn(home)}/৪)</small></li>`;
     }).join('');
     const canAgain = S.kind !== 'client';
     $('#btn-again').classList.toggle('hidden', !canAgain);
@@ -327,6 +329,7 @@ const game = {
   },
 };
 
+function bn(n) { return String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]); }
 function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
@@ -354,7 +357,7 @@ function onChange() {
 
 // ---------- seat cards (lobby and setup) ----------
 function seatCard(s, i, mode, extra = {}) {
-  const team = mode === '2v2' ? `<span class="team">দল ${i % 2 ? 2 : 1}</span>` : '';
+  const team = mode === '2v2' ? `<span class="team">দল ${i % 2 ? '২' : '১'}</span>` : '';
   let nm, sub;
   if (s.kind === 'open') { nm = 'খালি'; sub = extra.openSub || 'বন্ধুর অপেক্ষায়'; }
   else if (s.kind === 'bot') { nm = '🤖 কম্পিউটার'; sub = extra.botSub || ''; }
@@ -514,6 +517,7 @@ class PeerClientNet {
 }
 
 function roomUrl(code) { return location.origin + location.pathname + '?r=' + code; }
+function setUrl(code) { history.replaceState(null, '', code ? '?r=' + code + (TAB ? '&tab=' + TAB : '') : location.pathname + (TAB ? '?tab=' + TAB : '')); }
 
 function startHost(mode, restore = null, code = null) {
   if (typeof Peer === 'undefined') { message('অনলাইন খেলার ফাইল লোড হয়নি। পেজটা আবার খোলো।'); return; }
@@ -527,7 +531,7 @@ function startHost(mode, restore = null, code = null) {
     onError: (type) => {
       if (type === 'unavailable-id') {
         if (restore) { netbar('আগের রুম আবার খুলছি…'); setTimeout(() => { try { net.peer.destroy(); } catch {} net.open(); }, 4000); }
-        else { const nc = makeCode(); net.code = nc; S.code = nc; host.code = nc; try { net.peer.destroy(); } catch {} net.open(); history.replaceState(null, '', '?r=' + nc); onChange(); }
+        else { const nc = makeCode(); net.code = nc; S.code = nc; host.code = nc; try { net.peer.destroy(); } catch {} net.open(); setUrl(nc); onChange(); }
       } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
         netbar('সার্ভারের সাথে সংযোগ নেই। ' + ICE_HINT);
       } else if (type === 'browser-incompatible') {
@@ -541,7 +545,7 @@ function startHost(mode, restore = null, code = null) {
     onChange: () => onChange(), onEmoji: m => game.emoji(m),
   });
   S = { kind: 'host', host, net, code };
-  history.replaceState(null, '', '?r=' + code);
+  setUrl(code);
   $('#btn-share2').classList.remove('hidden');
   if (restore && restore.state) { netbar('খেলা আবার চালু হলো', true, 2500); }
   onChange();
@@ -573,7 +577,7 @@ function startClient(code) {
   });
   S = { kind: 'client', client, net, code };
   store.set('room', { code, t: Date.now() });
-  history.replaceState(null, '', '?r=' + code);
+  setUrl(code);
   $('#room-code').textContent = code;
   $('#lobby-seats').innerHTML = '';
   $('#lobby-hint').textContent = 'রুমে ঢুকছি…';
@@ -587,7 +591,7 @@ function startClient(code) {
 function goHome() {
   endSession();
   overlay('result', false); overlay('menu', false);
-  history.replaceState(null, '', location.pathname);
+  setUrl(null);
   refreshResume();
   show('home');
 }
@@ -683,7 +687,7 @@ function boot() {
   const code = (new URLSearchParams(location.search).get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   if (code.length === 5) {
     const h = store.get('host');
-    if (h && h.code === code && Date.now() - h.t < 3 * 3600e3) { startHost(h.snap.mode, h.snap, code); return; }
+    if (!TAB && h && h.code === code && Date.now() - h.t < 3 * 3600e3) { startHost(h.snap.mode, h.snap, code); return; }
     $('#in-code').value = code;
     if (store.get('name')) { startClient(code); return; }
     show('online');

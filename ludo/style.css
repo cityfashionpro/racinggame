@@ -92,8 +92,8 @@ input:focus { border-color: var(--gold); }
 .pbar .sub { font-size: 11px; opacity: .8; }
 .pbar .ring { position: absolute; inset: -4px; border-radius: 15px; pointer-events: none; }
 .pbar.away .av { filter: grayscale(1); }
-.dice { width: 54px; height: 54px; flex: none; border-radius: 13px; background: var(--cream); box-shadow: 0 4px 0 #c9b38a, 0 6px 12px #0006; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 8px; visibility: hidden; }
-.pbar.active .dice { visibility: visible; }
+.dice { width: 54px; height: 54px; flex: none; border-radius: 13px; opacity: 0; pointer-events: none; transition: opacity .15s; background: var(--cream); box-shadow: 0 4px 0 #c9b38a, 0 6px 12px #0006; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 8px; }
+.pbar.active .dice { opacity: 1; pointer-events: auto; }
 .dice i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); place-self: center; visibility: hidden; }
 .dice.mine { cursor: pointer; animation: pulse 1s ease-in-out infinite; }
 .dice.rolling { animation: shake .12s linear infinite; }
