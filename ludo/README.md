@@ -11,3 +11,6 @@ Browser Ludo: online with friends by room code or link (peer to peer over WebRTC
 ## Profile and Google Play Games
 - Home screen has a player profile: avatar, name and stats (games, wins, captures, best streak), kept in the browser (`src/profile.js`). Avatars show in the lobby and on the game bars for every player.
 - Sign-in goes through providers in `src/profile.js`. `playgames` works only inside the Android app in `android-app/` (see its README for the Play Console steps).
+
+## কয়েন, বন্ধু, দোকান, খবর, অ্যাডমিন প্যানেল
+সার্ভার (Supabase ফ্রি প্ল্যান), অ্যাডমিন প্যানেল (`admin/`), বিজ্ঞাপন আর কয়েন কেনা: সেটআপের সব ধাপ `backend/README.md`-এ। চাবি না বসালে গেম আগের মতোই চলে।

@@ -7,7 +7,7 @@
 <title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, কম্পিউটারের সাথে বা এক ফোনে।">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -22,6 +22,13 @@
       </button>
       <div class="coins" id="pc-coins" title="কয়েন (শুধু মজার জন্য)"><span class="coin"></span><b>৫০০</b></div>
     </div>
+    <div class="qbar hidden" id="qbar">
+      <button class="qb" id="qb-daily"><span class="qi">🎁</span>বোনাস<i class="dot hidden"></i></button>
+      <button class="qb" id="qb-friends"><span class="qi">👥</span>বন্ধু</button>
+      <button class="qb" id="qb-shop"><span class="qi">🛒</span>দোকান</button>
+      <button class="qb" id="qb-notes"><span class="qi">🔔</span>খবর<i class="badge hidden" id="notes-badge"></i></button>
+    </div>
+    <div class="event-strip hidden" id="event-strip"></div>
     <div class="hero">
       <button class="round-btn rb-left" id="btn-settings" aria-label="সেটিংস"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.7 7.7 0 0 0-2.6-1.5L14 2.4h-4l-.4 2.5A7.7 7.7 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.7 7.7 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.7 7.7 0 0 0 2.6-1.5l2.4.9 2-3.4z"/></svg></button>
       <button class="round-btn rb-right" data-go="rules" aria-label="নিয়ম">?</button>
@@ -91,6 +98,7 @@
       <button id="btn-mic2"><span>🎤</span><b>মাইক চালু করো</b></button>
       <button id="btn-spk2"><span>🔊</span><b>শুনছি</b></button>
     </div>
+    <button class="invite-btn hidden" id="btn-invite">👥 বন্ধুকে ডাকো</button>
     <div id="lobby-seats" class="seats"></div>
     <button class="primary" id="btn-start">খেলা শুরু</button>
     <p class="status" id="lobby-status"></p>
@@ -170,12 +178,39 @@
       <button class="primary" id="btn-close-settings">ঠিক আছে</button>
     </div>
   </div>
+  <div class="overlay hidden" id="ov-friends">
+    <div class="sheet list-sheet">
+      <h3 id="fr-title">বন্ধুরা</h3>
+      <div id="fr-add-row" class="fr-add">
+        <div class="mycode">তোমার কোড <b id="my-code">------</b><button id="btn-copy-mycode">কপি</button></div>
+        <div class="fr-in"><input id="in-friend" maxlength="6" placeholder="বন্ধুর কোড" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="primary" id="btn-add-friend">যোগ করো</button></div>
+      </div>
+      <ul class="rows" id="friend-list"></ul>
+      <button id="btn-close-friends">বন্ধ করো</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-shop">
+    <div class="sheet list-sheet">
+      <h3>দোকান</h3>
+      <ul class="rows shop" id="shop-list"></ul>
+      <p class="fine" id="shop-note"></p>
+      <button id="btn-close-shop">বন্ধ করো</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-notes">
+    <div class="sheet list-sheet">
+      <h3>খবর</h3>
+      <ul class="rows notes" id="note-list"></ul>
+      <button id="btn-close-notes">বন্ধ করো</button>
+    </div>
+  </div>
+  <div class="invite-pop hidden" id="invite-pop" role="alert"></div>
   <div class="overlay hidden" id="ov-msg">
     <div class="sheet"><p id="msg-text"></p><button class="primary" id="msg-ok">ঠিক আছে</button></div>
   </div>
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=14"></script>
+<script type="module" src="src/app.js?v=15"></script>
 </body>
 </html>

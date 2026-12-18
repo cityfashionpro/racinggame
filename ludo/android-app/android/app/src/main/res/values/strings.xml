@@ -6,4 +6,7 @@
     <string name="custom_url_scheme">com.ludoadda.game</string>
     <!-- Replace with the number shown in Play Console > Play Games Services > Setup and management > Configuration ("Project ID") -->
     <string name="game_services_project_id" translatable="false">000000000000</string>
+    <!-- AdMob app id. This is Google's TEST id: replace it with yours from AdMob > Apps > App settings
+         (looks like ca-app-pub-1234567890123456~1234567890) before you publish. -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

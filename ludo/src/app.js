@@ -1,13 +1,15 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=14';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=14';
-import { Board, PAL } from './board.js?v=14';
-import { sfx, sound, setSound } from './sound.js?v=14';
-import { chooseMove } from './bot.js?v=14';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=14';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=14';
-import { music } from './music.js?v=14';
-import { VoiceHost, VoiceClient } from './voice.js?v=14';
+import * as R from './rules.js?v=15';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=15';
+import { Board, PAL } from './board.js?v=15';
+import { sfx, sound, setSound } from './sound.js?v=15';
+import { chooseMove } from './bot.js?v=15';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=15';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=15';
+import { music } from './music.js?v=15';
+import { VoiceHost, VoiceClient } from './voice.js?v=15';
+import { cloud } from './cloud.js?v=15';
+import { ads, billing, push } from './native.js?v=15';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -47,7 +49,7 @@ function myName() {
   if (v) { store.set('name', v); if (PROFILE.name !== v) { PROFILE.name = v; saveProfile(PROFILE); renderProfile(); } return v; }
   return PROFILE.name || store.get('name') || 'খেলোয়াড়';
 }
-function me() { return { pid: PID, name: myName(), avatar: PROFILE.avatar }; }
+function me() { return { pid: PID, uid: cloud.ready ? cloud.uid : '', name: myName(), avatar: PROFILE.avatar }; }
 
 // ---------- screens ----------
 let curScreen = 'home';
@@ -64,6 +66,8 @@ function show(id) {
   playMusic();
   if (id === 'home') refreshHome();
   voiceUI();
+  if (ads.started) ads.banner(id === 'home');
+  if (cloud.enabled) cloudUI();
 }
 function overlay(id, on) { $('#ov-' + id).classList.toggle('hidden', !on); }
 function message(text, then) {
@@ -111,6 +115,7 @@ function sendEmoji(e) {
 
 function endSession() {
   if (!S) return;
+  if (S.kind === 'host' && cloud.ready) cloud.roomEnd(S.code);
   voiceStop();
   try { S.host && S.host.destroy(); } catch {}
   try { S.net && S.net.destroy(); } catch {}
@@ -341,10 +346,24 @@ const game = {
     if (!(S.kind === 'local' && mine.length > 1) && mine.length && this.recorded !== gameKey) {
       this.recorded = gameKey;
       const homes = mine.reduce((a, i) => a + st.tokens[st.colors[i]].filter(p => p === R.HOME).length, 0);
-      const got = recordGame(PROFILE, { won, online: S.kind !== 'local', captures: this.myCaps || 0, homes });
-      $('#res-coins').innerHTML = `<span class="coin"></span> +${bn(got)} কয়েন`;
-      $('#res-coins').classList.remove('hidden');
-      setTimeout(() => sfx.coin(), 700);
+      const online = S.kind !== 'local', caps = this.myCaps || 0;
+      if (C.on()) {
+        recordGame(PROFILE, { won, online, captures: caps, homes, noCoins: true });
+        $('#res-coins').innerHTML = '<span class="coin"></span> কয়েন যোগ হচ্ছে…';
+        $('#res-coins').classList.remove('hidden');
+        cloud.reportGame({ room: S.code, online, won, captures: caps, homes }).then(r => {
+          const note = !r.ok ? (r.reason === 'too_fast' ? ' (খুব তাড়াতাড়ি পরপর খেলা)' : '') : r.capped ? ' (আজকের সীমা শেষ)' : '';
+          $('#res-coins').innerHTML = `<span class="coin"></span> +${bn((r.ok && r.reward) || 0)} কয়েন<small>${esc(note)}</small>`;
+          if (r.ok && r.reward) sfx.coin();
+          renderProfile();
+        }).catch(e => { $('#res-coins').textContent = cloudErr(e); });
+        maybeInterstitial();
+      } else {
+        const got = recordGame(PROFILE, { won, online, captures: caps, homes });
+        $('#res-coins').innerHTML = `<span class="coin"></span> +${bn(got)} কয়েন`;
+        $('#res-coins').classList.remove('hidden');
+        setTimeout(() => sfx.coin(), 700);
+      }
       renderProfile();
     }
     this.myCaps = 0;
@@ -428,7 +447,7 @@ function onChange() {
   const lb = lobbyOf();
   const st = stateOf();
   if (S.kind === 'local') store.set('local', S.host.snapshot());
-  if (S.kind === 'host') store.set('host', { code: S.code, t: Date.now(), snap: S.host.snapshot() });
+  if (S.kind === 'host') { store.set('host', { code: S.code, t: Date.now(), snap: S.host.snapshot() }); syncRoom(); }
   if (st) {
     if (game.gameId == null) game.begin(st);
     else game.push(st);
@@ -763,7 +782,7 @@ function openProfile() {
   renderProfile();
   overlay('profile', true);
 }
-function closeProfile() { myName(); renderProfile(); overlay('profile', false); }
+function closeProfile() { myName(); renderProfile(); overlay('profile', false); if (C.on()) cloud.saveProfile({ name: PROFILE.name, avatar: PROFILE.avatar }).catch(() => {}); }
 
 // ---------- settings ----------
 function renderSettings() {
@@ -839,6 +858,257 @@ async function playGamesSignIn(silent) {
   } catch (e) { if (!silent) netbar('Play Games পাওয়া যাচ্ছে না', false, 3000); }
 }
 
+// ---------- online account: coins, daily bonus, friends, notifications, shop ----------
+// Everything here stays hidden until src/config.js has the Supabase keys.
+const C = {
+  on() { return cloud.ready && !cloud.banned; },
+  coinAnim(el) { if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); },
+};
+function cloudProfile(p) {
+  if (!p) return;
+  const before = PROFILE.coins;
+  PROFILE.coins = p.coins; PROFILE.xp = Math.max(PROFILE.xp || 0, p.xp || 0);
+  saveProfile(PROFILE);
+  refreshHome();
+  if (before !== p.coins) C.coinAnim($('#pc-coins'));
+  $('#qb-daily .dot').classList.toggle('hidden', !p.daily_ready);
+  $('#my-code').textContent = p.code || '------';
+}
+function cloudUI() {
+  const on = C.on();
+  $('#qbar').classList.toggle('hidden', !on);
+  $('#btn-invite').classList.toggle('hidden', !on || !(S && S.code));
+  renderEvent();
+}
+function renderEvent() {
+  const ev = C.on() && cloud.event();
+  const el = $('#event-strip');
+  el.classList.toggle('hidden', !ev);
+  if (!ev) return;
+  const parts = [];
+  if (+ev.coin_multiplier > 1) parts.push(`খেলায় ${bn(ev.coin_multiplier)}× কয়েন`);
+  if (+ev.daily_bonus_extra > 0) parts.push(`ডেইলি বোনাসে +${bn(ev.daily_bonus_extra)}`);
+  el.innerHTML = `<span class="ev-em">${esc(ev.emoji || '🎉')}</span><span class="ev-tx"><b>${esc(ev.title)}</b><small>${esc([ev.body, parts.join(', ')].filter(Boolean).join(' · '))}</small></span>`;
+}
+function notesBadge() {
+  const n = cloud.unread();
+  const b = $('#notes-badge');
+  b.textContent = n > 9 ? '৯+' : bn(n);
+  b.classList.toggle('hidden', !n);
+}
+function timeAgo(t) {
+  const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+  if (s < 60) return 'এইমাত্র';
+  if (s < 3600) return bn(Math.floor(s / 60)) + ' মিনিট আগে';
+  if (s < 86400) return bn(Math.floor(s / 3600)) + ' ঘণ্টা আগে';
+  return bn(Math.floor(s / 86400)) + ' দিন আগে';
+}
+function openNotes() {
+  const list = $('#note-list');
+  list.innerHTML = cloud.notes.length ? cloud.notes.map(n => `<li class="nk-${esc(n.kind)}">
+      <b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${timeAgo(n.created_at)}</small>
+      ${n.kind === 'invite' && n.data && n.data.room ? `<button data-room="${esc(n.data.room)}">যোগ দাও</button>` : ''}
+    </li>`).join('') : '<li class="empty">এখনো কোনো খবর নেই</li>';
+  list.querySelectorAll('button[data-room]').forEach(b => b.onclick = () => { overlay('notes', false); joinInvite(b.dataset.room); });
+  cloud.markSeen(); notesBadge();
+  overlay('notes', true);
+}
+function joinInvite(room) {
+  if (S && S.code === room) return;
+  if (S) quitGame();
+  myName(); startClient(room);
+}
+let inviteT = null;
+function showInvite(n) {
+  const el = $('#invite-pop');
+  el.innerHTML = `<span class="ip-av">${esc((n.data && n.data.avatar) || '🎲')}</span><span class="ip-tx"><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>
+    <button class="ip-go">যোগ দাও</button><button class="ip-x" aria-label="বন্ধ">✕</button>`;
+  el.classList.remove('hidden');
+  sfx.coin();
+  el.querySelector('.ip-go').onclick = () => { el.classList.add('hidden'); joinInvite(n.data.room); };
+  el.querySelector('.ip-x').onclick = () => el.classList.add('hidden');
+  clearTimeout(inviteT); inviteT = setTimeout(() => el.classList.add('hidden'), 20000);
+}
+function onNote(n) {
+  notesBadge();
+  if (n.kind === 'invite' && n.data && n.data.room) { if (!(S && S.code === n.data.room)) showInvite(n); return; }
+  netbar(`🔔 ${n.title}${n.body ? ': ' + n.body : ''}`, true, 4500);
+}
+async function claimDaily() {
+  if (!C.on()) return;
+  const b = $('#qb-daily'); b.disabled = true;
+  try {
+    const r = await cloud.claimDaily();
+    if (r.ok) { sfx.coin(); confetti(); message(`🎁 ডেইলি বোনাস: +${bn(r.reward)} কয়েন!\nটানা ${bn(r.streak)} দিন। কাল আবার এলে আরও বেশি পাবে।`); }
+    else message('আজকের বোনাস নেওয়া হয়ে গেছে। কাল আবার এসো।');
+  } catch (e) { message(cloudErr(e)); }
+  b.disabled = false;
+}
+function cloudErr(e) {
+  if (cloud.banned) return 'তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।';
+  return 'সার্ভারে পৌঁছানো গেল না। ইন্টারনেট চেক করে আবার চেষ্টা করো।';
+}
+
+// friends
+let friendsMode = null; // null, or a room code to invite friends to
+async function openFriends(inviteRoom = null) {
+  if (!C.on()) return;
+  friendsMode = inviteRoom;
+  $('#fr-title').textContent = inviteRoom ? `বন্ধুকে রুম ${inviteRoom}-এ ডাকো` : 'বন্ধুরা';
+  $('#fr-add-row').classList.toggle('hidden', !!inviteRoom);
+  overlay('friends', true);
+  await renderFriends();
+}
+async function renderFriends() {
+  const list = $('#friend-list');
+  list.innerHTML = '<li class="empty">লোড হচ্ছে…</li>';
+  let fs = [];
+  try { fs = await cloud.friends(); } catch (e) { list.innerHTML = `<li class="empty">${esc(cloudErr(e))}</li>`; return; }
+  if (friendsMode) fs = fs.filter(f => f.status === 'accepted');
+  if (!fs.length) { list.innerHTML = `<li class="empty">${friendsMode ? 'এখনো কোনো বন্ধু নেই। মূল মেনুর "বন্ধু" থেকে কোড দিয়ে যোগ করো।' : 'বন্ধুর কোড লিখে যোগ করো, বা তোমার কোডটা বন্ধুকে পাঠাও।'}</li>`; return; }
+  list.innerHTML = fs.map(f => `<li data-id="${esc(f.id)}">
+      <span class="fr-av">${esc(f.avatar)}<i class="${f.online ? 'on' : ''}"></i></span>
+      <span class="fr-tx"><b>${esc(f.name)}</b><small>${f.status === 'pending' ? (f.incoming ? 'তোমাকে বন্ধু হতে বলেছে' : 'অনুরোধ পাঠানো হয়েছে') : (f.online ? 'অনলাইনে আছে' : timeAgo(f.last_seen) + ' দেখা গেছে')}</small></span>
+      ${f.incoming ? '<button class="fr-yes">নাও</button><button class="fr-no">না</button>'
+        : friendsMode ? '<button class="fr-inv">ডাকো</button>'
+        : f.status === 'accepted' && S && S.code ? '<button class="fr-inv">রুমে ডাকো</button>' : ''}
+    </li>`).join('');
+  list.querySelectorAll('li[data-id]').forEach(li => {
+    const id = li.dataset.id;
+    const yes = li.querySelector('.fr-yes'), no = li.querySelector('.fr-no'), inv = li.querySelector('.fr-inv');
+    if (yes) yes.onclick = async () => { try { await cloud.respond(id, true); sfx.coin(); renderFriends(); } catch (e) { message(cloudErr(e)); } };
+    if (no) no.onclick = async () => { try { await cloud.respond(id, false); renderFriends(); } catch (e) { message(cloudErr(e)); } };
+    if (inv) inv.onclick = async () => {
+      const room = friendsMode || (S && S.code);
+      if (!room) return;
+      inv.disabled = true;
+      try {
+        const r = await cloud.invite(id, room);
+        inv.textContent = r.ok ? 'ডাকা হয়েছে ✓' : r.reason === 'too_fast' ? 'একটু পরে' : 'হলো না';
+      } catch (e) { inv.textContent = 'হলো না'; }
+    };
+  });
+}
+async function addFriend() {
+  const inp = $('#in-friend');
+  const code = inp.value.trim().toUpperCase();
+  if (code.length !== 6) { netbar('বন্ধুর ৬ অক্ষরের কোড লেখো', false, 2500); return; }
+  try {
+    const r = await cloud.addFriend(code);
+    const why = { not_found: 'এই কোডে কাউকে পাওয়া গেল না', self: 'এটা তোমার নিজের কোড', already: 'আগে থেকেই বন্ধু', pending: 'অনুরোধ আগেই পাঠানো আছে', limit: 'আজ অনেক অনুরোধ পাঠিয়েছ, কাল চেষ্টা করো' };
+    if (r.ok) { inp.value = ''; sfx.coin(); netbar(r.accepted ? `${r.name} এখন তোমার বন্ধু` : `${r.name}-কে অনুরোধ পাঠানো হয়েছে`, true, 3000); renderFriends(); }
+    else netbar(why[r.reason] || 'হলো না', false, 3000);
+  } catch (e) { message(cloudErr(e)); }
+}
+
+// shop: buying coins and the rewarded ad, only in the Android app
+let shopBusy = false;
+async function openShop() {
+  if (!C.on()) return;
+  overlay('shop', true);
+  const app = isNativeApp();
+  const shopOn = cloud.cfg('shop_enabled', true) !== false && billing.available();
+  const adsOn = cloud.cfg('ads_enabled', true) !== false && ads.available();
+  const list = $('#shop-list');
+  const offers = cloud.live.offers || [];
+  const prices = shopOn ? await billing.products(offers.map(o => o.product_id)) : {};
+  let html = '';
+  if (adsOn) html += `<li class="sh-ad"><span class="sh-ic">▶</span><span class="sh-tx"><b>বিজ্ঞাপন দেখো</b><small>শেষ পর্যন্ত দেখলে +${bn(cloud.cfg('ad_coins', 30))} কয়েন</small></span><button id="btn-watch-ad">দেখো</button></li>`;
+  html += offers.map(o => `<li data-pid="${esc(o.product_id)}">
+      <span class="sh-ic"><span class="coin"></span></span>
+      <span class="sh-tx"><b>${esc(o.title)}</b><small>${bn(o.coins)} কয়েন${o.bonus ? ` + ${bn(o.bonus)} বোনাস` : ''}${o.ends_at ? ' · অফার শেষ ' + new Date(o.ends_at).toLocaleDateString('bn-BD') : ''}</small></span>
+      ${o.badge ? `<em>${esc(o.badge)}</em>` : ''}
+      <button class="sh-buy" ${shopOn && prices[o.product_id] ? '' : 'disabled'}>${shopOn ? (prices[o.product_id] ? esc(prices[o.product_id].price) : 'পাওয়া যাচ্ছে না') : 'অ্যাপে'}</button>
+    </li>`).join('');
+  list.innerHTML = html || '<li class="empty">এখন কোনো অফার নেই</li>';
+  $('#shop-note').textContent = app
+    ? 'কয়েন শুধু খেলার ভেতরে মজার জন্য: টাকায় ফেরত, অন্যকে পাঠানো বা বাজি ধরা যায় না। কেনাকাটা Google Play দিয়ে হয়।'
+    : 'কয়েন কেনা আর বিজ্ঞাপন দেখে কয়েন পাওয়া শুধু Android অ্যাপে। কয়েন শুধু খেলার ভেতরে মজার জন্য।';
+  const w = $('#btn-watch-ad');
+  if (w) w.onclick = watchAd;
+  list.querySelectorAll('.sh-buy').forEach(b => b.onclick = () => buyCoins(b.closest('li').dataset.pid, b));
+}
+async function watchAd() {
+  if (shopBusy) return;
+  shopBusy = true;
+  const b = $('#btn-watch-ad'); if (b) b.disabled = true;
+  try {
+    music.play(null);
+    const ok = await ads.rewarded();
+    if (!ok) { netbar('বিজ্ঞাপন পুরোটা দেখা হয়নি, তাই কয়েন যোগ হয়নি', false, 3000); return; }
+    const r = await cloud.claimAd();
+    if (r.ok) { sfx.coin(); netbar(`+${bn(r.reward)} কয়েন যোগ হয়েছে`, true, 3000); }
+    else netbar(r.reason === 'limit' ? 'আজকের বিজ্ঞাপনের সীমা শেষ, কাল আবার' : 'একটু পরে আবার দেখো', false, 3000);
+  } catch (e) { message(cloudErr(e)); }
+  finally { shopBusy = false; if (b) b.disabled = false; playMusic(); }
+}
+async function verifyPurchases(list) {
+  let added = 0;
+  for (const p of list) {
+    if (p.state !== undefined && p.state !== 1) continue;   // 1 = paid; pending payments wait
+    try {
+      const { data, error } = await cloud.sb.functions.invoke('verify-purchase', { body: { productId: p.productId, token: p.token } });
+      if (error) throw error;
+      if (data && data.ok) { added += data.added || 0; billing.consume(p.token); }
+      if (data && typeof data.coins === 'number') cloud.setCoins(data.coins);
+    } catch (e) { console.warn('verify', e); }
+  }
+  return added;
+}
+async function buyCoins(pid, btn) {
+  if (shopBusy || !pid) return;
+  shopBusy = true; btn.disabled = true;
+  try {
+    const r = await billing.buy(pid, cloud.uid);
+    if (r && r.cancelled) return;
+    const pending = ((r && r.purchases) || []).filter(p => p.state === 2);
+    const added = await verifyPurchases((r && r.purchases) || []);
+    if (added) { sfx.coin(); confetti(); message(`+${bn(added)} কয়েন যোগ হয়েছে। ধন্যবাদ!`); }
+    else if (pending.length) message('পেমেন্ট এখনো শেষ হয়নি। শেষ হলে কয়েন নিজেই যোগ হবে।');
+    else message('কেনা নিশ্চিত করা যায়নি। টাকা কাটা গেলে অ্যাপটা আবার খুললে কয়েন যোগ হবে।');
+  } catch (e) { message('কেনা গেল না। আবার চেষ্টা করো।'); }
+  finally { shopBusy = false; btn.disabled = false; }
+}
+async function cloudStart() {
+  if (!cloud.enabled) return;
+  cloud.on('profile', p => cloudProfile(p));
+  cloud.on('ready', () => {
+    cloudUI(); notesBadge();
+    // purchases that were paid but not yet counted (for example the app closed)
+    if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
+    if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
+  });
+  cloud.on('live', () => { renderEvent(); if (isNativeApp()) startAds(); });
+  cloud.on('notes', () => notesBadge());
+  cloud.on('note', n => onNote(n));
+  cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে। তুমি কম্পিউটার আর এক ফোনে খেলতে পারবে।'); });
+  cloud.on('roomClosed', ({ code, reason }) => {
+    if (!S || S.code !== code) return;
+    store.del('host');
+    endSession();
+    message('এই রুমটা বন্ধ করে দেওয়া হয়েছে।' + (reason ? '\n' + reason : ''), goHome);
+  });
+  await cloud.start({ name: PROFILE.name, avatar: PROFILE.avatar, platform: isNativeApp() ? 'android' : 'web' });
+}
+async function startAds() {
+  if (!C.on() || cloud.cfg('ads_enabled', true) === false || !ads.available()) return;
+  if (await ads.start()) ads.banner(curScreen === 'home');
+}
+let gamesSinceAd = 0;
+function maybeInterstitial() {
+  const every = +cloud.cfg('interstitial_every', 3) || 0;
+  if (!C.on() || !every || cloud.cfg('ads_enabled', true) === false || !ads.started) return;
+  if (++gamesSinceAd >= every) { gamesSinceAd = 0; ads.interstitial(); }
+}
+function roomPlayers() {
+  return S.host.seats.filter(s => s.kind !== 'open').map(s => ({ uid: s.uid || '', name: s.name, avatar: s.avatar || '', color: s.color, kind: s.kind, connected: !!s.connected }));
+}
+function syncRoom() {
+  if (!S || S.kind !== 'host' || !C.on()) return;
+  const st = S.host.state;
+  cloud.roomSync(S.code, S.host.mode, !st ? 'lobby' : st.phase === 'over' ? 'ended' : 'playing', roomPlayers(), st);
+}
+
 // ---------- wiring ----------
 function wire() {
   $('#in-name').value = PROFILE.name || store.get('name') || '';
@@ -904,11 +1174,25 @@ function wire() {
   pop.innerHTML = EMOJIS.map(e => `<button class="${e.length > 3 ? 'txt' : ''}">${e}</button>`).join('');
   pop.querySelectorAll('button').forEach(b => b.onclick = () => { pop.classList.add('hidden'); S && sendEmoji(b.textContent); });
   $('#btn-emoji').onclick = () => pop.classList.toggle('hidden');
+  $('#qb-daily').onclick = () => claimDaily();
+  $('#qb-friends').onclick = () => openFriends();
+  $('#qb-shop').onclick = () => openShop();
+  $('#qb-notes').onclick = () => openNotes();
+  $('#btn-invite').onclick = () => S && S.code && openFriends(S.code);
+  $('#btn-add-friend').onclick = () => addFriend();
+  $('#in-friend').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+  $('#in-friend').addEventListener('keydown', e => { if (e.key === 'Enter') addFriend(); });
+  $('#btn-copy-mycode').onclick = () => cloud.profile && copy(cloud.profile.code, 'তোমার কোড কপি হয়েছে');
+  for (const id of ['friends', 'shop', 'notes']) {
+    $('#btn-close-' + id).onclick = () => overlay(id, false);
+    $('#ov-' + id).onclick = e => { if (e.target.id === 'ov-' + id) overlay(id, false); };
+  }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.kind === 'client' && S.client.lobby) S.net.send({ t: 'sync' }); });
 }
 
 function boot() {
   heroStage();
+  cloudStart();
   renderProfile();
   if (providers.playgames.available()) playGamesSignIn(true);
   game.init();
@@ -938,5 +1222,5 @@ function boot() {
   if (!PROFILE.name) setTimeout(openProfile, 900);
 }
 
-window.__ludo = { get S() { return S; }, game, R };
+window.__ludo = { get S() { return S; }, game, R, cloud };
 boot();

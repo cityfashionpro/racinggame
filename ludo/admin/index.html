@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#121a33">
+<title>লুডু আড্ডা: অ্যাডমিন</title>
+<link rel="stylesheet" href="admin.css?v=15">
+</head>
+<body>
+<div id="setup" class="center hidden">
+  <div class="card narrow">
+    <h1>লুডু আড্ডা অ্যাডমিন</h1>
+    <p>সার্ভার এখনো যুক্ত করা হয়নি। <code>ludo/src/config.js</code>-এ Supabase-এর URL আর anon key বসাও, তারপর এই পেজ আবার খোলো। ধাপগুলো <code>ludo/backend/README.md</code>-এ আছে।</p>
+  </div>
+</div>
+
+<div id="login" class="center hidden">
+  <form class="card narrow" id="login-form">
+    <h1>লুডু আড্ডা অ্যাডমিন</h1>
+    <label>ইমেইল<input id="in-email" type="email" autocomplete="username" required></label>
+    <label>পাসওয়ার্ড<input id="in-pass" type="password" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">লগইন</button>
+    <p class="err" id="login-err"></p>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <b class="logo">🎲 লুডু আড্ডা <small>অ্যাডমিন</small></b>
+    <nav id="tabs">
+      <button data-tab="dash" class="on">ড্যাশবোর্ড</button>
+      <button data-tab="rooms">লাইভ খেলা</button>
+      <button data-tab="players">খেলোয়াড়</button>
+      <button data-tab="events">ইভেন্ট</button>
+      <button data-tab="offers">অফার</button>
+      <button data-tab="notify">নোটিফিকেশন</button>
+      <button data-tab="config">সেটিংস</button>
+    </nav>
+    <span class="who"><span id="who"></span><button id="btn-logout">লগআউট</button></span>
+  </header>
+
+  <main>
+    <section id="tab-dash">
+      <div class="stats" id="stats"></div>
+      <p class="hint">সংখ্যাগুলো ৩০ সেকেন্ড পরপর নিজেই নতুন হয়। "অনলাইন" মানে গত ২ মিনিটে অ্যাপ খোলা ছিল।</p>
+    </section>
+
+    <section id="tab-rooms" class="hidden">
+      <div class="bar"><h2>লাইভ খেলা</h2><label class="chk"><input type="checkbox" id="chk-ended"> শেষ হওয়া রুমও দেখাও</label></div>
+      <p class="hint">অনলাইন রুমের হোস্টের অ্যাপ প্রতি সেকেন্ডে বোর্ডের অবস্থা পাঠায়। কোনো রুমে চাপলে বড় করে লাইভ দেখা যায়, আর দরকার হলে রুমটা বন্ধ করা যায়।</p>
+      <div class="rooms" id="room-list"></div>
+    </section>
+
+    <section id="tab-players" class="hidden">
+      <div class="bar"><h2>খেলোয়াড়</h2><input id="in-search" placeholder="নাম বা বন্ধু-কোড দিয়ে খোঁজো"></div>
+      <table class="grid"><thead><tr><th></th><th>নাম</th><th>কোড</th><th>কয়েন</th><th>খেলা / জয়</th><th>শেষ দেখা</th><th></th></tr></thead><tbody id="player-rows"></tbody></table>
+    </section>
+
+    <section id="tab-events" class="hidden">
+      <div class="bar"><h2>ইভেন্ট</h2><button class="primary" id="btn-new-event">+ নতুন ইভেন্ট</button></div>
+      <p class="hint">ইভেন্ট চলার সময় খেলায় কয়েন গুণ হয় (১ থেকে ৫ গুণ) আর ডেইলি বোনাসে বাড়তি কয়েন যোগ হয়। খেলার হোম স্ক্রিনে ইভেন্টের নাম দেখায়।</p>
+      <div class="list" id="event-list"></div>
+    </section>
+
+    <section id="tab-offers" class="hidden">
+      <div class="bar"><h2>কয়েনের অফার</h2><button class="primary" id="btn-new-offer">+ নতুন অফার</button></div>
+      <p class="hint">প্রতিটা অফারের "প্রোডাক্ট আইডি" Google Play Console-এর in-app product-এর আইডির সাথে হুবহু মিলতে হবে। দাম Play Console-এ ঠিক হয়, এখানে নয়।</p>
+      <div class="list" id="offer-list"></div>
+    </section>
+
+    <section id="tab-notify" class="hidden">
+      <h2>নোটিফিকেশন পাঠাও</h2>
+      <form class="card" id="notify-form">
+        <label>কাকে<select id="nt-to"><option value="all">সবাইকে</option><option value="one">একজনকে (বন্ধু-কোড দিয়ে)</option></select></label>
+        <label id="nt-code-row" class="hidden">খেলোয়াড়ের বন্ধু-কোড<input id="nt-code" maxlength="6" placeholder="যেমন AB12CD"></label>
+        <label>ধরন<select id="nt-kind"><option value="admin">সাধারণ খবর</option><option value="event">ইভেন্ট</option><option value="offer">অফার</option></select></label>
+        <label>শিরোনাম<input id="nt-title" maxlength="80" required></label>
+        <label>লেখা<textarea id="nt-body" maxlength="400" rows="3"></textarea></label>
+        <label class="chk"><input type="checkbox" id="nt-push"> ফোনে পুশ নোটিফিকেশনও পাঠাও (Firebase আর send-push ফাংশন লাগবে)</label>
+        <button class="primary" type="submit">পাঠাও</button>
+        <p class="hint" id="nt-msg"></p>
+      </form>
+      <h3>আগে পাঠানো</h3>
+      <div class="list" id="sent-list"></div>
+    </section>
+
+    <section id="tab-config" class="hidden">
+      <div class="bar"><h2>খেলার সেটিংস</h2><button class="primary" id="btn-save-config">সেভ করো</button></div>
+      <p class="hint">কয়েন কত দেওয়া হবে, দিনে কত, বিজ্ঞাপন আর দোকান চালু কিনা: সব এখান থেকে বদলানো যায়। খেলোয়াড়ের অ্যাপ পরের বার খুললে নতুন মান পায়।</p>
+      <table class="grid cfg"><tbody id="config-rows"></tbody></table>
+    </section>
+  </main>
+</div>
+
+<div class="modal hidden" id="modal"><div class="card" id="modal-card"></div></div>
+<div class="toast hidden" id="toast"></div>
+
+<script type="module" src="admin.js?v=15"></script>
+</body>
+</html>

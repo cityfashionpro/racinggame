@@ -40,3 +40,8 @@ Android Studio-তে ফোন লাগিয়ে Run চাপলে অ্
 - অনলাইন খেলা অ্যাপ আর ওয়েব দুটোতেই একসাথে চলে: অ্যাপ থেকে পাঠানো রুম লিংক ওয়েবের ঠিকানায় খোলে, আর বন্ধু অ্যাপে রুম কোড দিয়েও ঢুকতে পারে।
 - Play Games লগইন শুধু খেলোয়াড় চেনার জন্য। লিডারবোর্ড বা অ্যাচিভমেন্ট চাইলে Play Console-এ বানিয়ে `PlayGamesPlugin.java`-তে যোগ করা যায়।
 - `play-services-games-v2`-এর সংস্করণ `android/variables.gradle`-এ আছে; Android Studio নতুন সংস্করণ দেখালে বাড়িয়ে নিতে পারো।
+
+## বিজ্ঞাপন, কয়েন কেনা, পুশ
+- `@capacitor-community/admob` (AdMob বিজ্ঞাপন), `@capacitor/push-notifications` (পুশ), আর নিজের `PlayBillingPlugin.java` (Google Play Billing 9, কয়েনের প্যাক)।
+- এখন Google-এর **টেস্ট** AdMob আইডি বসানো। নিজের আইডি কোথায় বসাতে হবে, কয়েন কেনা কীভাবে যাচাই হয়, পুশের জন্য কী লাগবে: সব `../backend/README.md`-এ।
+- পুশের জন্য `google-services.json` না রাখলে `src/config.js`-এ `PUSH_ENABLED` false রাখো।

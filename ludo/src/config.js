@@ -1,0 +1,25 @@
+// লুডু আড্ডা settings that come from your own accounts.
+// Leave a value empty ('') and that part simply stays off; the game still works.
+// See backend/README.md for where each value comes from.
+
+export const CONFIG = {
+  // Supabase: Dashboard > Project Settings > API (Data API)
+  // The anon / publishable key is meant to be public; it is safe in this file.
+  // Never put the service_role / secret key here.
+  SUPABASE_URL: '',
+  SUPABASE_ANON_KEY: '',
+
+  // Android app only. Google's public test ids are used until you put your own.
+  ADMOB: {
+    APP_ID: 'ca-app-pub-3940256099942544~3347511713',          // also set in android-app (see README)
+    BANNER: 'ca-app-pub-3940256099942544/6300978111',
+    INTERSTITIAL: 'ca-app-pub-3940256099942544/1033173712',
+    REWARDED: 'ca-app-pub-3940256099942544/5224354917',
+    TESTING: true,                                              // set false only with your own ids
+  },
+
+  // Android push notifications need a Firebase project (google-services.json).
+  PUSH_ENABLED: false,
+};
+
+export const cloudConfigured = () => !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
