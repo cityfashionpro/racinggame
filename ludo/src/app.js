@@ -1,9 +1,9 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js';
-import { Board, PAL } from './board.js';
-import { sfx, sound, setSound } from './sound.js';
-import { chooseMove } from './bot.js';
+import * as R from './rules.js?v=5';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=5';
+import { Board, PAL } from './board.js?v=5';
+import { sfx, sound, setSound } from './sound.js?v=5';
+import { chooseMove } from './bot.js?v=5';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
