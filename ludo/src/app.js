@@ -1,9 +1,10 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=6';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=6';
-import { Board, PAL } from './board.js?v=6';
-import { sfx, sound, setSound } from './sound.js?v=6';
-import { chooseMove } from './bot.js?v=6';
+import * as R from './rules.js?v=7';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=7';
+import { Board, PAL } from './board.js?v=7';
+import { sfx, sound, setSound } from './sound.js?v=7';
+import { chooseMove } from './bot.js?v=7';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp } from './profile.js?v=7';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -37,11 +38,13 @@ const TAB = (PARAMS.get('tab') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
 const AUTO = !!TAB && PARAMS.has('auto'); // test only: this tab plays itself
 let PID = TAB ? 'tab' + TAB : store.get('pid');
 if (!PID) { PID = rid(); store.set('pid', PID); }
+let PROFILE = loadProfile();
 function myName() {
   const v = $('#in-name').value.trim().slice(0, 16);
-  if (v) { store.set('name', v); return v; }
-  return store.get('name') || 'খেলোয়াড়';
+  if (v) { store.set('name', v); if (PROFILE.name !== v) { PROFILE.name = v; saveProfile(PROFILE); renderProfile(); } return v; }
+  return PROFILE.name || store.get('name') || 'খেলোয়াড়';
 }
+function me() { return { pid: PID, name: myName(), avatar: PROFILE.avatar }; }
 
 // ---------- screens ----------
 function show(id) {
@@ -193,7 +196,7 @@ const game = {
       await this.board.animateTo(st, {
         stepMs: DEFAULT_TIMING.stepMs,
         onStep: p => sfx.step(p),
-        onCapture: () => { sfx.capture(); toast('কেটে দিয়েছে!'); vibrate(80); shake(); },
+        onCapture: () => { sfx.capture(); toast('কেটে দিয়েছে!'); vibrate(80); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; },
         onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); },
       });
     }
@@ -214,7 +217,7 @@ const game = {
       b.dataset.color = c;
       b.dataset.seat = i;
       const home = st.tokens[c].filter(p => p === R.HOME).length;
-      b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? '🤖' : (st.players[i].name || '?').slice(0, 1);
+      b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? '🤖' : (seat && seat.avatar) || [...(st.players[i].name || '?')][0];
       b.querySelector('.nm').textContent = (seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '');
       let sub = `${COLOR_BN[c]} · ঘরে ${bn(home)}/৪`;
       if (st.mode === '2v2') sub = (st.teams[c] === 0 ? 'দল ১' : 'দল ২') + ' · ' + sub;
@@ -321,6 +324,14 @@ const game = {
     else if (iWon || (S.kind === 'local' && winners.some(c => mine.includes(st.colors.indexOf(c))))) title = st.mode === '2v2' ? 'তোমার দল জিতেছে! 🎉' : 'তুমি জিতেছ! 🎉';
     else title = `${names.join(' আর ')} জিতেছে`;
     const won = title.includes('🎉') || (S.kind === 'local' && mine.length > 1);
+    const gameKey = (S.code || 'local') + ':' + st.seq + ':' + st.winnerTeam;
+    if (!(S.kind === 'local' && mine.length > 1) && mine.length && this.recorded !== gameKey) {
+      this.recorded = gameKey;
+      const homes = mine.reduce((a, i) => a + st.tokens[st.colors[i]].filter(p => p === R.HOME).length, 0);
+      recordGame(PROFILE, { won, online: S.kind !== 'local', captures: this.myCaps || 0, homes });
+      renderProfile();
+    }
+    this.myCaps = 0;
     won ? sfx.win() : sfx.lose();
     if (won) confetti();
     $('.trophy').textContent = won ? '🏆' : '🎲';
@@ -425,7 +436,7 @@ function seatCard(s, i, mode, extra = {}, where = '') {
   else if (s.kind === 'bot') { nm = '🤖 কম্পিউটার'; sub = extra.botSub || ''; }
   else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
   const me = s.pid === PID ? ' me' : '';
-  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}"></div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
+  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? '🤖' : s.kind === 'human' ? esc(s.avatar || '') : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
 }
 
 function renderLobby(lb) {
@@ -480,7 +491,7 @@ function renderSetupSeats() {
 }
 function startLocal(restore = null) {
   endSession();
-  const host = new HostCore({ me: { pid: PID, name: myName() }, mode: setupMode, local: true, restore, onChange: () => onChange(), onEmoji: m => game.emoji(m) });
+  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, onChange: () => onChange(), onEmoji: m => game.emoji(m) });
   S = { kind: 'local', host };
   if (!restore) {
     setupSeats.forEach((s, i) => {
@@ -587,7 +598,8 @@ class PeerClientNet {
   destroy() { this.dead = true; clearInterval(this.watch); clearTimeout(this.retryT); this.send({ t: 'bye' }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 300); }
 }
 
-function roomUrl(code) { return location.origin + location.pathname + '?r=' + code; }
+const WEB_URL = 'https://cityfashionpro.github.io/racinggame/ludo/';
+function roomUrl(code) { return (isNativeApp() ? WEB_URL : location.origin + location.pathname) + '?r=' + code; }
 function setUrl(code) { history.replaceState(null, '', code ? '?r=' + code + (TAB ? '&tab=' + TAB : '') : location.pathname + (TAB ? '?tab=' + TAB : '')); }
 
 function startHost(mode, restore = null, code = null) {
@@ -611,7 +623,7 @@ function startHost(mode, restore = null, code = null) {
     },
   });
   host = new HostCore({
-    me: { pid: PID, name: myName() }, mode, code, restore,
+    me: me(), mode, code, restore,
     send: (pid, m) => net.send(pid, m), broadcast: m => net.broadcast(m),
     onChange: () => onChange(), onEmoji: m => game.emoji(m),
   });
@@ -640,7 +652,7 @@ function startClient(code) {
     },
   });
   client = new ClientCore({
-    me: { pid: PID, name: myName() },
+    me: me(),
     send: m => net.send(m),
     onChange: () => onChange(),
     onEmoji: m => game.emoji(m),
@@ -693,9 +705,44 @@ function refreshResume() {
   if (ok) $('#btn-resume .sub').textContent = (loc.mode === '2v2' ? '2 vs 2' : '1 vs 1') + ', এই ফোনে';
 }
 
+// ---------- profile ----------
+function renderProfile() {
+  $('#btn-avatar').textContent = PROFILE.avatar;
+  const st = PROFILE.stats;
+  $('#prof-stats').innerHTML = st.played
+    ? `<span><b>${bn(st.played)}</b> খেলা</span><span><b>${bn(st.won)}</b> জয়</span><span><b>${bn(st.captures)}</b> কাটা</span><span><b>${bn(st.best)}</b> টানা জয়</span>`
+    : '<span>প্রথম খেলাটা খেলো, এখানে তোমার হিসাব জমবে</span>';
+  const acc = PROFILE.account;
+  const pg = $('#btn-pg');
+  pg.classList.toggle('hidden', !providers.playgames.available());
+  pg.classList.toggle('on', !!acc);
+  pg.querySelector('.tx').textContent = acc ? `Play Games: ${acc.name || 'লগইন করা'}` : 'Google Play Games দিয়ে লগইন';
+}
+function openAvatars() {
+  const g = $('#avatar-grid');
+  g.innerHTML = AVATARS.map(a => `<button class="${a === PROFILE.avatar ? 'on' : ''}">${a}</button>`).join('');
+  g.querySelectorAll('button').forEach(b => b.onclick = () => {
+    PROFILE.avatar = b.textContent; saveProfile(PROFILE); renderProfile(); overlay('avatar', false);
+  });
+  overlay('avatar', true);
+}
+async function playGamesSignIn(silent) {
+  try {
+    const acc = await providers.playgames.signIn(silent);
+    if (!acc) { if (!silent) netbar('Play Games লগইন হয়নি', false, 3000); return; }
+    PROFILE.account = acc;
+    if (!PROFILE.name && acc.name) { PROFILE.name = acc.name.slice(0, 16); $('#in-name').value = PROFILE.name; store.set('name', PROFILE.name); }
+    saveProfile(PROFILE); renderProfile();
+    if (!silent) netbar('Play Games-এ লগইন হয়েছে', true, 2500);
+  } catch (e) { if (!silent) netbar('Play Games পাওয়া যাচ্ছে না', false, 3000); }
+}
+
 // ---------- wiring ----------
 function wire() {
-  $('#in-name').value = store.get('name') || '';
+  $('#in-name').value = PROFILE.name || store.get('name') || '';
+  $('#btn-avatar').onclick = () => { sfx.unlock(); openAvatars(); };
+  $('#btn-pg').onclick = () => { sfx.unlock(); playGamesSignIn(false); };
+  $('#ov-avatar').onclick = e => { if (e.target.id === 'ov-avatar') overlay('avatar', false); };
   $('#in-name').addEventListener('change', () => myName());
   $$('[data-go]').forEach(b => b.addEventListener('click', () => {
     sfx.unlock();
@@ -754,6 +801,8 @@ function wire() {
 
 function boot() {
   $('#logo-cube').innerHTML = CUBE;
+  renderProfile();
+  if (providers.playgames.available()) playGamesSignIn(true);
   game.init();
   wire();
   refreshResume();

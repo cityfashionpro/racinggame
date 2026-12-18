@@ -2,8 +2,8 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=6';
-import { chooseMove } from './bot.js?v=6';
+import * as R from './rules.js?v=7';
+import { chooseMove } from './bot.js?v=7';
 
 export const PROTO = 1;
 export const SEAT_COLORS = { '1v1': ['red', 'yellow'], '2v2': ['red', 'green', 'yellow', 'blue'] };
@@ -39,7 +39,7 @@ export function makeCode(n = 5) {
 export function makeSeats(mode, old = []) {
   return SEAT_COLORS[mode].map((color, i) => {
     const o = old[i];
-    return o && o.kind !== 'open' ? { ...o, color } : { color, kind: 'open', pid: null, name: '', connected: false };
+    return o && o.kind !== 'open' ? { ...o, color } : { color, kind: 'open', pid: null, name: '', avatar: '', connected: false };
   });
 }
 
@@ -67,7 +67,7 @@ export class HostCore {
     } else {
       this.mode = mode;
       this.seats = makeSeats(mode);
-      this.seats[0] = { ...this.seats[0], kind: 'human', pid: me.pid, name: me.name, connected: true };
+      this.seats[0] = { ...this.seats[0], kind: 'human', pid: me.pid, name: me.name, avatar: me.avatar || '', connected: true };
       this.state = null;
     }
   }
@@ -75,7 +75,7 @@ export class HostCore {
   snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code }; }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, connected: s.connected, pid: s.pid })), started: !!this.state, code: this.code };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', connected: s.connected, pid: s.pid })), started: !!this.state, code: this.code };
   }
 
   stateMsg() {
@@ -107,17 +107,18 @@ export class HostCore {
     if (this.state) return;
     const s = this.seats[i];
     if (!s || (s.kind === 'human' && s.pid && s.pid !== '__local' + i)) return;
-    if (kind === 'bot') this.seats[i] = { ...s, kind: 'bot', pid: null, name: 'কম্পিউটার', connected: true };
+    if (kind === 'bot') this.seats[i] = { ...s, kind: 'bot', pid: null, name: 'কম্পিউটার', avatar: '', connected: true };
     else if (kind === 'local') this.seats[i] = { ...s, kind: 'human', pid: '__local' + i, name: 'খেলোয়াড় ' + (i + 1), connected: true };
-    else this.seats[i] = { ...s, kind: 'open', pid: null, name: '', connected: false };
+    else this.seats[i] = { ...s, kind: 'open', pid: null, name: '', avatar: '', connected: false };
     this.publish(false);
   }
 
-  join(pid, name) {
+  join(pid, name, avatar = '') {
     const existing = this.seats.findIndex(s => s.pid === pid);
     if (existing >= 0) {
       this.seats[existing].connected = true;
       if (name) this.seats[existing].name = name;
+      if (avatar) this.seats[existing].avatar = avatar;
       this.send(pid, { t: 'welcome', proto: PROTO, seat: existing });
       this.publish();
       this.schedule();
@@ -127,7 +128,7 @@ export class HostCore {
     const order = this.seats.map((_, i) => i);
     const free = order.find(i => this.seats[i].kind === 'open');
     if (free == null) { this.send(pid, { t: 'full' }); return -1; }
-    this.seats[free] = { ...this.seats[free], kind: 'human', pid, name: name || 'বন্ধু', connected: true };
+    this.seats[free] = { ...this.seats[free], kind: 'human', pid, name: name || 'বন্ধু', avatar, connected: true };
     this.send(pid, { t: 'welcome', proto: PROTO, seat: free });
     this.publish();
     return free;
@@ -136,7 +137,7 @@ export class HostCore {
   leave(pid) {
     const i = this.seats.findIndex(s => s.pid === pid);
     if (i < 0) return;
-    if (!this.state) this.seats[i] = { ...this.seats[i], kind: 'open', pid: null, name: '', connected: false };
+    if (!this.state) this.seats[i] = { ...this.seats[i], kind: 'open', pid: null, name: '', avatar: '', connected: false };
     else this.seats[i].connected = false;
     this.publish(false);
     this.schedule();
@@ -148,7 +149,7 @@ export class HostCore {
     const to = this.seats[seat];
     if (from < 0 || !to || to.kind !== 'open') return;
     this.seats[seat] = { ...this.seats[from], color: to.color };
-    this.seats[from] = { color: this.seats[from].color, kind: 'open', pid: null, name: '', connected: false };
+    this.seats[from] = { color: this.seats[from].color, kind: 'open', pid: null, name: '', avatar: '', connected: false };
     this.publish(false);
   }
 
@@ -168,7 +169,7 @@ export class HostCore {
     this.state = null;
     clearTimeout(this.timer);
     this.turnDeadline = 0;
-    for (const s of this.seats) if (s.kind === 'human' && !s.connected) Object.assign(s, { kind: 'open', pid: null, name: '' });
+    for (const s of this.seats) if (s.kind === 'human' && !s.connected) Object.assign(s, { kind: 'open', pid: null, name: '', avatar: '' });
     this.publish(false);
     this.broadcastRaw({ t: 'rematch' });
   }
@@ -245,7 +246,7 @@ export class HostCore {
   handle(pid, msg) {
     if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {
-      case 'hello': this.join(pid, String(msg.name || '').slice(0, 16)); break;
+      case 'hello': this.join(pid, String(msg.name || '').slice(0, 16), [...String(msg.avatar || '')].slice(0, 2).join('')); break;
       case 'roll': this.act(pid, { type: 'roll' }); break;
       case 'move': this.act(pid, { type: 'move', color: msg.color, token: msg.token | 0 }); break;
       case 'sit': this.sit(pid, msg.seat | 0); break;
@@ -272,7 +273,7 @@ export class ClientCore {
     this.seat = -1;
     this.deadline = 0;
   }
-  hello() { this.sendRaw({ t: 'hello', proto: PROTO, name: this.me.name, pid: this.me.pid }); }
+  hello() { this.sendRaw({ t: 'hello', proto: PROTO, name: this.me.name, avatar: this.me.avatar || '', pid: this.me.pid }); }
   handle(msg) {
     if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {

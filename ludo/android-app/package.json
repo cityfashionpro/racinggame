@@ -1,0 +1,18 @@
+{
+  "name": "ludo-adda-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ludo Adda Android app (Capacitor) with Google Play Games sign-in",
+  "scripts": {
+    "web": "node copy-web.mjs",
+    "sync": "node copy-web.mjs && npx cap sync android",
+    "open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}

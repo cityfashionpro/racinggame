@@ -7,3 +7,7 @@ Browser Ludo: online with friends by room code or link (peer to peer over WebRTC
 - `src/rules.js` নিয়ম (pure), `src/bot.js` কম্পিউটার খেলোয়াড়, `src/net.js` হোস্ট/ক্লায়েন্ট সেশন, `src/board.js` SVG বোর্ড, `src/app.js` স্ক্রিন আর PeerJS।
 - পরীক্ষা: `node ludo/test/rules.test.mjs` আর `node ludo/test/net.test.mjs`
 - PeerJS 1.5.5 (MIT) `vendor/`-এ। সিগন্যালিং PeerJS-এর ফ্রি সার্ভার দিয়ে, খেলার ডেটা সরাসরি ফোন থেকে ফোনে।
+
+## Profile and Google Play Games
+- Home screen has a player profile: avatar, name and stats (games, wins, captures, best streak), kept in the browser (`src/profile.js`). Avatars show in the lobby and on the game bars for every player.
+- Sign-in goes through providers in `src/profile.js`. `playgames` works only inside the Android app in `android-app/` (see its README for the Play Console steps).

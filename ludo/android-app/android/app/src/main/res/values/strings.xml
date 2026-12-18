@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ludo Adda</string>
+    <string name="title_activity_main">Ludo Adda</string>
+    <string name="package_name">com.ludoadda.game</string>
+    <string name="custom_url_scheme">com.ludoadda.game</string>
+    <!-- Replace with the number shown in Play Console > Play Games Services > Setup and management > Configuration ("Project ID") -->
+    <string name="game_services_project_id" translatable="false">000000000000</string>
+</resources>
