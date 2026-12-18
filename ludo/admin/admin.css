@@ -80,3 +80,21 @@ table.grid { width: 100%; border-collapse: collapse; background: var(--card); bo
 
 .bar .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .ai-tag { font: 800 10px/1.6 system-ui, sans-serif; padding: 0 5px; border-radius: 6px; color: #04263a; background: linear-gradient(180deg, #a8f4ff, #4dc9ff); vertical-align: 2px; font-style: normal; }
+
+/* v17: a little more game-like */
+body { background: radial-gradient(120% 70% at 15% -10%, #2c3a78, transparent 60%), radial-gradient(90% 60% at 100% 0%, #5a2fc044, transparent 60%), var(--bg); background-attachment: fixed; }
+header { background: linear-gradient(180deg, #141c3cf2, #0e1428ee); box-shadow: 0 8px 20px -12px #000; }
+.logo { font-weight: 800; }
+nav button { border-radius: 99px; padding: 7px 14px; transition: background .2s, color .2s; }
+nav button.on { background: linear-gradient(180deg, #ffe48a, #ffb020); color: #2a1a00; font-weight: 700; box-shadow: 0 3px 0 #a35a00; }
+button.primary { box-shadow: 0 4px 0 #a35a00; transition: transform .1s, box-shadow .1s; }
+button.primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #a35a00; }
+.stat { position: relative; overflow: hidden; background: linear-gradient(165deg, var(--card2), var(--card)); }
+.stat::after { content: ''; position: absolute; right: -30px; top: -30px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle, #ffb02022, transparent 70%); }
+.stat b { background: linear-gradient(180deg, #fff, #ffd36b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat.live b { background: linear-gradient(180deg, #b8ffd9, #22c87a); -webkit-background-clip: text; background-clip: text; }
+.item, .room, .card, table.grid { background: linear-gradient(165deg, var(--card2), var(--card)); }
+.item:hover, .room:hover { border-color: #ffb02066; transform: translateY(-1px); }
+.item, .room { transition: transform .15s, border-color .15s; }
+main > section:not(.hidden) { animation: fadeup .35s ease both; }
+@keyframes fadeup { from { opacity: 0; transform: translateY(10px); } }

@@ -1,17 +1,17 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=16';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=16';
-import { Board, PAL } from './board.js?v=16';
-import { sfx, sound, setSound } from './sound.js?v=16';
-import { chooseMove } from './bot.js?v=16';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=16';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=16';
-import { music } from './music.js?v=16';
-import { VoiceHost, VoiceClient } from './voice.js?v=16';
-import { cloud } from './cloud.js?v=16';
-import { ads, billing, push } from './native.js?v=16';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=16';
-import { CONFIG } from './config.js?v=16';
+import * as R from './rules.js?v=17';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=17';
+import { Board, PAL } from './board.js?v=17';
+import { sfx, sound, setSound } from './sound.js?v=17';
+import { chooseMove } from './bot.js?v=17';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=17';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=17';
+import { music } from './music.js?v=17';
+import { VoiceHost, VoiceClient } from './voice.js?v=17';
+import { cloud } from './cloud.js?v=17';
+import { ads, billing, push } from './native.js?v=17';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=17';
+import { CONFIG } from './config.js?v=17';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -93,6 +93,33 @@ function netbar(text, ok = false, ms = 0) {
 let S = null;
 
 function lobbyOf() { return S.kind === 'client' ? S.client.lobby : S.host.lobbyMsg(); }
+// the room code as five letter tiles
+function setRoomCode(code) {
+  const el = $('#room-code');
+  if (el.dataset.code === code) return;
+  el.dataset.code = code;
+  el.setAttribute('aria-label', code);
+  el.innerHTML = [...code].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('');
+}
+
+// game-style tiles for picking how many play (same buttons, richer look)
+const PAWN = c => `<svg class="pw ${c}" viewBox="0 0 20 26"><circle cx="10" cy="7" r="5.4"/><path d="M3.6 24.5c0-6.4 2.8-10.6 6.4-10.6s6.4 4.2 6.4 10.6z"/></svg>`;
+const MODE_TILE = {
+  '1v1': { art: PAWN('red') + '<i class="mvs">VS</i>' + PAWN('green'), sub: 'দুজনে' },
+  '2v2': { art: '<span class="pair">' + PAWN('red') + PAWN('yellow') + '</span><i class="mvs">VS</i><span class="pair">' + PAWN('green') + PAWN('blue') + '</span>', sub: 'দুই দলে' },
+  '3p': { art: PAWN('red') + PAWN('green') + PAWN('yellow'), sub: 'সবাই একা' },
+  '4p': { art: PAWN('red') + PAWN('green') + PAWN('yellow') + PAWN('blue'), sub: 'সবাই একা' },
+};
+function decorateModes() {
+  $$('.seg.modes button[data-mode]').forEach((b, i) => {
+    const t = MODE_TILE[b.dataset.mode];
+    if (!t || b.querySelector('.m-art')) return;
+    const label = b.textContent.trim();
+    b.innerHTML = `<span class="m-art">${t.art}</span><b>${esc(label)}</b><small>${t.sub}</small><i class="m-ok">✓</i>`;
+    b.style.setProperty('--d', (i % 4) * 60 + 'ms');
+  });
+}
+
 function stateOf() { return S.kind === 'client' ? S.client.state : S.host.state; }
 function deadlineOf() { return S.kind === 'client' ? S.client.deadline : (S.host.turnDeadline || 0); }
 /** seat indices this device plays */
@@ -435,7 +462,7 @@ const game = {
     $('#res-list').innerHTML = order.map(c => {
       const i = st.colors.indexOf(c);
       const home = st.tokens[c].filter(p => p === R.HOME).length;
-      return `<li><span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)} <small>(${COLOR_BN[c]}, ঘরে ${bn(home)}/৪)</small></li>`;
+      return `<li><span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)}${lb.seats[i].kind === 'bot' ? AI_BADGE : ''} <small>(${COLOR_BN[c]}, ঘরে ${bn(home)}/৪)</small></li>`;
     }).join('');
     const canAgain = S.kind !== 'client';
     $('#btn-again').classList.toggle('hidden', !canAgain);
@@ -551,13 +578,13 @@ function seatCard(s, i, mode, extra = {}, where = '') {
   else if (s.kind === 'bot') { nm = esc(s.name || 'AI') + AI_BADGE; sub = extra.botSub || ['', 'সহজ', 'মাঝারি', 'কঠিন'][s.level || 2] || ''; }
   else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
   const me = s.pid === PID ? ' me' : '';
-  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.mic ? ' mic' : ''}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? esc(s.avatar || '🤖') : s.kind === 'human' ? esc(s.avatar || '') : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
+  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.mic ? ' mic' : ''}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? esc(s.avatar || '🤖') : s.kind === 'human' ? (s.avatar ? esc(s.avatar) : PAWN(s.color)) : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
 }
 
 function renderLobby(lb) {
   if (!lb) return;
   const isHost = S.kind === 'host';
-  $('#room-code').textContent = S.code || lb.code || '-----';
+  setRoomCode(S.code || lb.code || '-----');
   $('#seg-lobby-mode').classList.toggle('hidden', !isHost);
   $$('#seg-lobby-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === lb.mode));
   const open = lb.seats.filter(s => s.kind === 'open').length;
@@ -603,7 +630,7 @@ let setupKind = 'bot', setupMode = '1v1', setupSeats = [];
 function openSetup(kind) {
   seatKeys = {};
   setupKind = kind;
-  $('#setup-title').textContent = kind === 'bot' ? 'AI-এর সাথে খেলো' : 'এক ফোনে সবাই';
+  $('#setup-title').textContent = kind === 'bot' ? 'AI-এর সাথে' : 'এক ফোনে সবাই';
   buildSetupSeats();
   show('setup');
 }
@@ -611,9 +638,10 @@ function buildSetupSeats() {
   $$('#seg-setup-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === setupMode));
   const colors = SEAT_COLORS[setupMode];
   const name = myName();
-  setupSeats = colors.map((c, i) => i === 0
+  setupSeats = [];   // filled one by one so every AI seat gets a different AI player
+  colors.forEach((c, i) => setupSeats.push(i === 0
     ? { color: c, kind: 'human', pid: PID, name, avatar: PROFILE.avatar, connected: true }
-    : setupKind === 'bot' ? aiSeat(c, i) : { color: c, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true });
+    : setupKind === 'bot' ? aiSeat(c, i) : { color: c, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true }));
   renderSetupSeats();
 }
 function aiSeat(color, i) {
@@ -820,7 +848,7 @@ function startClient(code) {
   S = { kind: 'client', client, net, code };
   store.set('room', { code, t: Date.now() });
   setUrl(code);
-  $('#room-code').textContent = code;
+  setRoomCode(code);
   $('#lobby-seats').innerHTML = '';
   $('#lobby-hint').textContent = 'রুমে ঢুকছি…';
   $('#btn-start').classList.add('hidden');
@@ -1242,6 +1270,7 @@ function wire() {
   $('#btn-profile-ok').onclick = () => closeProfile();
   $('#ov-profile').onclick = e => { if (e.target.id === 'ov-profile') closeProfile(); };
   $('#in-name').addEventListener('keydown', e => { if (e.key === 'Enter') closeProfile(); });
+  decorateModes();
   wireSettings();
   $('#btn-mic').onclick = $('#btn-mic2').onclick = () => toggleMic();
   $('#btn-spk').onclick = $('#btn-spk2').onclick = () => toggleSpk();

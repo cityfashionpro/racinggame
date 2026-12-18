@@ -7,7 +7,7 @@
 <title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -52,30 +52,30 @@
 
   <!-- online: make or join a room -->
   <section id="scr-online" class="screen hidden">
-    <button class="back" data-go="home">‹ ফিরে যাও</button>
+    <button class="back" data-go="home" aria-label="ফিরে যাও"><svg viewBox="0 0 24 24"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
     <h2>অনলাইন খেলা</h2>
-    <div class="card">
-      <h3>নতুন রুম বানাও</h3>
-      <div class="seg" id="seg-online-mode">
+    <div class="card c-new">
+      <h3><span class="ch-ic ic-new"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M12 12.5v4M10 14.5h4"/></svg></span>নতুন রুম বানাও</h3>
+      <div class="seg modes" id="seg-online-mode">
         <button data-mode="1v1" class="on">1 vs 1</button>
         <button data-mode="2v2">2 vs 2</button>
         <button data-mode="3p">৩ জন</button>
         <button data-mode="4p">৪ জন</button>
       </div>
-      <button class="primary" id="btn-create">রুম বানাও</button>
+      <button class="primary" id="btn-create"><span class="bi">＋</span>রুম বানাও</button>
     </div>
-    <div class="card">
-      <h3>বন্ধুর রুমে যোগ দাও</h3>
+    <div class="card c-join">
+      <h3><span class="ch-ic ic-join"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H20M17 12v3M20 12v2.5"/></svg></span>বন্ধুর রুমে যোগ দাও</h3>
       <input id="in-code" class="code-in" maxlength="5" placeholder="রুম কোড" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      <button class="primary" id="btn-join">যোগ দাও</button>
+      <button class="primary blue" id="btn-join"><span class="bi">➜</span>যোগ দাও</button>
     </div>
   </section>
 
   <!-- computer / local setup -->
   <section id="scr-setup" class="screen hidden">
-    <button class="back" data-go="home">‹ ফিরে যাও</button>
-    <h2 id="setup-title">AI-এর সাথে খেলো</h2>
-    <div class="seg" id="seg-setup-mode">
+    <button class="back" data-go="home" aria-label="ফিরে যাও"><svg viewBox="0 0 24 24"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
+    <h2 id="setup-title">AI-এর সাথে</h2>
+    <div class="seg modes" id="seg-setup-mode">
       <button data-mode="1v1" class="on">1 vs 1</button>
       <button data-mode="2v2">2 vs 2</button>
       <button data-mode="3p">৩ জন</button>
@@ -83,20 +83,20 @@
     </div>
     <p class="hint" id="setup-hint"></p>
     <div id="setup-seats" class="seats"></div>
-    <button class="primary" id="btn-setup-start">খেলা শুরু</button>
+    <button class="primary green" id="btn-setup-start"><span class="bi">▶</span>খেলা শুরু</button>
   </section>
 
   <!-- online lobby -->
   <section id="scr-lobby" class="screen hidden">
-    <button class="back" id="btn-lobby-leave">‹ বেরিয়ে যাও</button>
+    <button class="back" id="btn-lobby-leave" aria-label="বেরিয়ে যাও"><svg viewBox="0 0 24 24"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
     <h2>রুম</h2>
-    <div class="room-code" id="room-code">-----</div>
+    <div class="room-ticket"><small>রুম কোড</small><div class="room-code" id="room-code">-----</div></div>
     <div class="share-row">
-      <button id="btn-share">লিংক পাঠাও</button>
-      <button id="btn-copy">কোড কপি</button>
+      <button id="btn-share"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="6" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M8.3 10.8 15.2 7.2M8.3 13.2l6.9 3.6"/></svg>লিংক পাঠাও</button>
+      <button id="btn-copy"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>কোড কপি</button>
     </div>
     <p class="hint" id="lobby-hint"></p>
-    <div class="seg hidden" id="seg-lobby-mode">
+    <div class="seg modes hidden" id="seg-lobby-mode">
       <button data-mode="1v1">1 vs 1</button>
       <button data-mode="2v2">2 vs 2</button>
       <button data-mode="3p">৩ জন</button>
@@ -108,7 +108,7 @@
     </div>
     <button class="invite-btn hidden" id="btn-invite">👥 বন্ধুকে ডাকো</button>
     <div id="lobby-seats" class="seats"></div>
-    <button class="primary" id="btn-start">খেলা শুরু</button>
+    <button class="primary green" id="btn-start"><span class="bi">▶</span>খেলা শুরু</button>
     <p class="status" id="lobby-status"></p>
   </section>
 
@@ -131,7 +131,7 @@
 
   <!-- rules -->
   <section id="scr-rules" class="screen hidden">
-    <button class="back" data-go="home">‹ ফিরে যাও</button>
+    <button class="back" data-go="home" aria-label="ফিরে যাও"><svg viewBox="0 0 24 24"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
     <h2>নিয়ম</h2>
     <ul class="rules">
       <li>ঘর থেকে গুটি বের করতে ছক্কা (৬) লাগে।</li>
@@ -158,7 +158,7 @@
   </div>
   <div class="overlay hidden" id="ov-result">
     <div class="sheet result">
-      <div class="trophy">🏆</div>
+      <div class="trophy-wrap"><i class="rays"></i><div class="trophy">🏆</div></div>
       <h2 id="res-title"></h2>
       <div class="res-coins hidden" id="res-coins"></div>
       <ol id="res-list"></ol>
@@ -221,6 +221,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=16"></script>
+<script type="module" src="src/app.js?v=17"></script>
 </body>
 </html>
