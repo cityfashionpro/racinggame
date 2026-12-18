@@ -140,6 +140,16 @@ create table if not exists public.stakes (
 );
 create index if not exists stakes_open on public.stakes (status, created_at) where status = 'held';
 
+-- one row per finished game a player reported (for the admin dashboard)
+create table if not exists public.plays (
+  id bigserial primary key,
+  user_id uuid not null references public.profiles on delete cascade,
+  online boolean not null default false,
+  won boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists plays_time on public.plays (created_at);
+
 create table if not exists public.admins (
   user_id uuid primary key references auth.users on delete cascade,
   created_at timestamptz not null default now()
@@ -323,6 +333,7 @@ begin
   gain_xp := 20 + case when p_won then 50 else 0 end + least(greatest(coalesce(p_captures, 0), 0), 12) * 5;
   update public.profiles set played = played + 1, won = won + (case when p_won then 1 else 0 end), xp = profiles.xp + gain_xp,
     last_game = case when pays then now() else profiles.last_game end, game_day = public.today_bd(), game_count = day_count + (case when pays then 1 else 0 end) where id = p.id;
+  insert into public.plays (user_id, online, won) values (p.id, online, coalesce(p_won, false));
   bal := case when reward > 0 then public.add_coins(p.id, reward, 'game', p_mode || coalesce(':' || upper(p_room), '')) else p.coins end;
   return jsonb_build_object('ok', true, 'reward', reward, 'xp', gain_xp, 'coins', bal, 'online', online, 'pays', pays, 'capped', pays and day_count >= public.cfgn('games_per_day', 40), 'event', ev.title);
 end $$;
@@ -644,6 +655,135 @@ begin
   return nid;
 end $$;
 
+-- price of a coin pack in taka: 1 coin = 1 taka, so coins_500 costs 500 (the bonus is free)
+create or replace function public.pack_tk(p_product text, p_coins int) returns int
+language sql immutable as $$
+  select coalesce(nullif(regexp_replace(coalesce(p_product, ''), '\D', '', 'g'), '')::int, p_coins, 0)
+$$;
+
+create or replace function public.admin_dashboard(p_days int default 14) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d int := least(greatest(coalesce(p_days, 14), 7), 60); t date := public.today_bd(); res jsonb;
+begin
+  perform public.admin_check();
+  update public.rooms set status = 'ended' where status <> 'ended' and updated_at < now() - interval '15 minutes';
+  with days as (select (t - g)::date as dd from generate_series(d - 1, 0, -1) g),
+  u as (select (created_at at time zone 'Asia/Dhaka')::date as dd, count(*) n from public.profiles group by 1),
+  g as (select (created_at at time zone 'Asia/Dhaka')::date as dd, count(*) n, count(*) filter (where online) o from public.plays where created_at > now() - make_interval(days => d + 1) group by 1),
+  pu as (select (created_at at time zone 'Asia/Dhaka')::date as dd, count(*) n, sum(public.pack_tk(product_id, coins)) tk from public.purchases where created_at > now() - make_interval(days => d + 1) group by 1),
+  fe as (select (settled_at at time zone 'Asia/Dhaka')::date as dd, sum(fee) f from public.stakes where settled_at > now() - make_interval(days => d + 1) group by 1),
+  co as (select (created_at at time zone 'Asia/Dhaka')::date as dd, sum(delta) filter (where delta > 0 and reason not in ('purchase', 'table_win', 'table_refund')) give, -sum(delta) filter (where delta < 0) used from public.coin_tx where created_at > now() - make_interval(days => d + 1) group by 1)
+  select jsonb_build_object(
+    'days', jsonb_agg(to_char(days.dd, 'YYYY-MM-DD') order by days.dd),
+    'new_users', jsonb_agg(coalesce(u.n, 0) order by days.dd),
+    'games', jsonb_agg(coalesce(g.n, 0) order by days.dd),
+    'games_online', jsonb_agg(coalesce(g.o, 0) order by days.dd),
+    'purchases', jsonb_agg(coalesce(pu.n, 0) order by days.dd),
+    'purchase_tk', jsonb_agg(coalesce(pu.tk, 0) order by days.dd),
+    'fee', jsonb_agg(coalesce(fe.f, 0) order by days.dd),
+    'coins_given', jsonb_agg(coalesce(co.give, 0) order by days.dd),
+    'coins_used', jsonb_agg(coalesce(co.used, 0) order by days.dd))
+  into res
+  from days left join u using (dd) left join g using (dd) left join pu using (dd) left join fe using (dd) left join co using (dd);
+  return jsonb_build_object(
+    'series', res,
+    'players', (select count(*) from public.profiles),
+    'online', (select count(*) from public.profiles where last_seen > now() - interval '2 minutes'),
+    'new_today', (select count(*) from public.profiles where (created_at at time zone 'Asia/Dhaka')::date = t),
+    'active_week', (select count(*) from public.profiles where last_seen > now() - interval '7 days'),
+    'banned', (select count(*) from public.profiles where banned),
+    'rooms_live', (select count(*) from public.rooms where status <> 'ended'),
+    'games_playing', (select count(*) from public.rooms where status = 'playing'),
+    'games_today', (select count(*) from public.plays where (created_at at time zone 'Asia/Dhaka')::date = t),
+    'games_week', (select count(*) from public.plays where (created_at at time zone 'Asia/Dhaka')::date > t - 7),
+    'coins_total', (select coalesce(sum(coins), 0) from public.profiles),
+    'coins_held', (select coalesce(sum(entry), 0) from public.stakes where status = 'held'),
+    'coins_today', (select coalesce(sum(delta), 0) from public.coin_tx where delta > 0 and reason not in ('purchase', 'table_win', 'table_refund') and (created_at at time zone 'Asia/Dhaka')::date = t),
+    'purchases_total', (select count(*) from public.purchases),
+    'purchase_coins_total', (select coalesce(sum(coins), 0) from public.purchases),
+    'purchase_tk_total', (select coalesce(sum(public.pack_tk(product_id, coins)), 0) from public.purchases),
+    'purchases_today', (select count(*) from public.purchases where (created_at at time zone 'Asia/Dhaka')::date = t),
+    'purchase_tk_today', (select coalesce(sum(public.pack_tk(product_id, coins)), 0) from public.purchases where (created_at at time zone 'Asia/Dhaka')::date = t),
+    'buyers', (select count(distinct user_id) from public.purchases),
+    'tables_today', (select count(distinct room) from public.stakes where (created_at at time zone 'Asia/Dhaka')::date = t),
+    'fee_total', (select coalesce(sum(fee), 0) from public.stakes),
+    'fee_today', (select coalesce(sum(fee), 0) from public.stakes where (settled_at at time zone 'Asia/Dhaka')::date = t),
+    'fee_week', (select coalesce(sum(fee), 0) from public.stakes where (settled_at at time zone 'Asia/Dhaka')::date > t - 7),
+    'reasons', (select coalesce(jsonb_object_agg(reason, s), '{}') from (select reason, sum(delta) s from public.coin_tx where delta > 0 and created_at > now() - interval '7 days' group by reason) x),
+    'top', (select coalesce(jsonb_agg(x), '[]') from (select id, name, avatar, code, coins from public.profiles order by coins desc limit 5) x));
+end $$;
+
+create or replace function public.admin_users(p_q text default '', p_filter text default 'all', p_sort text default 'recent', p_limit int default 50, p_offset int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare q text := nullif(trim(coalesce(p_q, '')), ''); res jsonb; total int;
+begin
+  perform public.admin_check();
+  with base as (
+    select p.*, coalesce(b.n, 0) as buys, coalesce(b.tk, 0) as spent_tk
+    from public.profiles p
+    left join (select user_id, count(*) n, sum(public.pack_tk(product_id, coins)) tk from public.purchases group by user_id) b on b.user_id = p.id
+    where (q is null or p.name ilike '%' || replace(replace(q, '%', ''), '_', '') || '%' or p.code = upper(q) or p.id::text = lower(q))
+      and case coalesce(p_filter, 'all')
+        when 'online' then p.last_seen > now() - interval '2 minutes'
+        when 'banned' then p.banned
+        when 'buyers' then b.n > 0
+        when 'new' then p.created_at > now() - interval '1 day'
+        else true end)
+  select (select count(*) from base),
+    coalesce(jsonb_agg(to_jsonb(x) - 'push_token' - 'ad_last' - 'ad_day' - 'daily_last' - 'game_day'), '[]')
+  into total, res
+  from (select * from base
+    order by case when p_sort = 'coins' then coins end desc nulls last,
+      case when p_sort = 'played' then played end desc nulls last,
+      case when p_sort = 'spent' then spent_tk end desc nulls last,
+      case when p_sort = 'new' then created_at end desc nulls last,
+      last_seen desc
+    limit least(greatest(coalesce(p_limit, 50), 1), 200) offset greatest(coalesce(p_offset, 0), 0)) x;
+  return jsonb_build_object('total', total, 'rows', res);
+end $$;
+
+create or replace function public.admin_user(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'profile', (select to_jsonb(p) - 'push_token' from public.profiles p where id = p_user),
+    'tx', (select coalesce(jsonb_agg(x), '[]') from (select reason, ref, delta, balance, created_at from public.coin_tx where user_id = p_user order by id desc limit 60) x),
+    'purchases', (select coalesce(jsonb_agg(x), '[]') from (select order_id, product_id, coins, public.pack_tk(product_id, coins) tk, created_at from public.purchases where user_id = p_user order by created_at desc limit 50) x),
+    'tables', (select coalesce(jsonb_agg(x), '[]') from (select split_part(room, ':', 1) room, entry, status, paid, created_at from public.stakes where user_id = p_user order by created_at desc limit 30) x),
+    'friends', (select count(*) from public.friendships where status = 'accepted' and p_user in (requester, addressee)),
+    'games_week', (select count(*) from public.plays where user_id = p_user and created_at > now() - interval '7 days'));
+end $$;
+
+create or replace function public.admin_purchases(p_q text default '', p_days int default 30, p_limit int default 100, p_offset int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare q text := nullif(trim(coalesce(p_q, '')), ''); since timestamptz := case when coalesce(p_days, 0) > 0 then now() - make_interval(days => p_days) else '-infinity'::timestamptz end; res jsonb; agg record;
+begin
+  perform public.admin_check();
+  select count(*) n, coalesce(sum(pu.coins), 0) c, coalesce(sum(public.pack_tk(pu.product_id, pu.coins)), 0) tk, count(distinct pu.user_id) b into agg
+  from public.purchases pu join public.profiles p on p.id = pu.user_id
+  where pu.created_at >= since and (q is null or p.name ilike '%' || replace(replace(q, '%', ''), '_', '') || '%' or p.code = upper(q) or pu.order_id = q or pu.product_id = lower(q));
+  select coalesce(jsonb_agg(x), '[]') into res from (
+    select pu.order_id, pu.product_id, pu.coins, public.pack_tk(pu.product_id, pu.coins) tk, pu.created_at, p.id user_id, p.name, p.avatar, p.code
+    from public.purchases pu join public.profiles p on p.id = pu.user_id
+    where pu.created_at >= since and (q is null or p.name ilike '%' || replace(replace(q, '%', ''), '_', '') || '%' or p.code = upper(q) or pu.order_id = q or pu.product_id = lower(q))
+    order by pu.created_at desc limit least(greatest(coalesce(p_limit, 100), 1), 300) offset greatest(coalesce(p_offset, 0), 0)) x;
+  return jsonb_build_object('count', agg.n, 'coins', agg.c, 'tk', agg.tk, 'buyers', agg.b, 'rows', res,
+    'packs', (select coalesce(jsonb_agg(x order by x.n desc), '[]') from (select product_id, count(*) n, sum(public.pack_tk(product_id, coins)) tk from public.purchases where created_at >= since group by product_id) x));
+end $$;
+
+create or replace function public.admin_tables(p_limit int default 60) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return (select coalesce(jsonb_agg(x order by x.started desc), '[]') from (
+    select s.room, split_part(s.room, ':', 1) code, max(s.entry) entry, sum(s.entry) pot, sum(s.fee) fee, min(s.created_at) started, max(s.settled_at) settled,
+      case when bool_or(s.status = 'held') then 'held' when bool_or(s.status = 'won') then 'paid' else 'refunded' end status,
+      jsonb_agg(jsonb_build_object('name', p.name, 'avatar', p.avatar, 'status', s.status, 'paid', s.paid) order by s.team, p.name) players
+    from public.stakes s join public.profiles p on p.id = s.user_id
+    group by s.room order by min(s.created_at) desc limit least(greatest(coalesce(p_limit, 60), 1), 200)) x);
+end $$;
+
 -- ---------------------------------------------------------------- row level security
 alter table public.profiles enable row level security;
 alter table public.coin_tx enable row level security;
@@ -656,12 +796,15 @@ alter table public.notifications enable row level security;
 alter table public.rooms enable row level security;
 alter table public.admins enable row level security;
 alter table public.stakes enable row level security;
+alter table public.plays enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles for select using (id = auth.uid() or public.is_admin());
 drop policy if exists "own coins" on public.coin_tx;
 drop policy if exists "own stakes" on public.stakes;
 create policy "own stakes" on public.stakes for select using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "admin plays" on public.plays;
+create policy "admin plays" on public.plays for select using (public.is_admin());
 create policy "own coins" on public.coin_tx for select using (user_id = auth.uid() or public.is_admin());
 drop policy if exists "read config" on public.app_config;
 create policy "read config" on public.app_config for select using (true);

@@ -2,20 +2,71 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=21';
-import { Board, PAL } from '../src/board.js?v=21';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=21';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=22';
+import { Board, PAL } from '../src/board.js?v=22';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=22';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = n => Number(n || 0).toLocaleString('bn-BD');
+const tk = n => '৳' + num(n);
 const COLOR_BN = { red: 'লাল', green: 'সবুজ', yellow: 'হলুদ', blue: 'নীল' };
 let sb = null, me = null, tab = 'dash';
+
+// ---------------------------------------------------------------- icons and pages
+const IC = {
+  dash: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z"/>',
+  players: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.6c2.6-.2 4.6 1.4 5.5 4.4"/>',
+  buys: '<path d="M5 7h14l-1.4 11.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/>',
+  rooms: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 12h18M12 3v18"/><circle cx="7.5" cy="7.5" r="1.3"/><circle cx="16.5" cy="16.5" r="1.3"/>',
+  tables: '<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+  events: '<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/>',
+  offers: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  notify: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+  ai: '<rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 15.5h5"/>',
+  config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9.6 4V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7h.1a2 2 0 1 1 0 4z"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  online: '<path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.5 9.5c0-1 1.1-1.8 2.5-1.8s2.5.8 2.5 1.8-1.1 1.6-2.5 1.9-2.5.9-2.5 1.9 1.1 1.8 2.5 1.8 2.5-.8 2.5-1.8"/>',
+  cash: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>',
+  fee: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+  user_plus: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.3-5.5 6.5-5.5 1.6 0 3 .5 4.1 1.3M18 14v6M15 17h6"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+};
+const icon = (k, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${IC[k] || ''}</svg>`;
+const PAGES = [
+  { id: 'dash', t: 'ড্যাশবোর্ড', s: 'পুরো খেলার এক নজরে হিসাব', g: 'মূল' },
+  { id: 'players', t: 'খেলোয়াড়', s: 'খোঁজো, কয়েন বদলাও, নিষেধ করো' },
+  { id: 'buys', t: 'কেনাকাটা', s: 'কে কখন কোন প্যাক কিনেছে' },
+  { id: 'rooms', t: 'লাইভ রুম', s: 'এখন চলা অনলাইন খেলা' },
+  { id: 'tables', t: 'কয়েনের টেবিল', s: 'প্রবেশ ফির খেলা আর অ্যাডমিন ফি' },
+  { id: 'events', t: 'ইভেন্ট', s: 'কয়েন গুণ আর বাড়তি বোনাস', g: 'খেলা চালানো' },
+  { id: 'offers', t: 'অফার', s: 'দোকানের কয়েনের প্যাক' },
+  { id: 'notify', t: 'নোটিফিকেশন', s: 'সবাইকে বা একজনকে খবর' },
+  { id: 'ai', t: 'AI খেলোয়াড়', s: 'নাম, ছবি, কঠিনতা আর কথা' },
+  { id: 'config', t: 'সেটিংস', s: 'খেলার ধরন, কয়েন, ফি আর সময়' },
+];
+const BNAV = ['dash', 'players', 'buys', 'rooms'];
+function buildNav() {
+  $('#tabs').innerHTML = PAGES.map(p => (p.g ? `<div class="grp">${esc(p.g)}</div>` : '')
+    + `<button class="nav-btn" data-tab="${p.id}">${icon(p.id)}<span>${esc(p.t)}</span><em class="hidden" id="badge-${p.id}"></em></button>`).join('');
+  $('#bnav').innerHTML = BNAV.map(id => `<button data-tab="${id}">${icon(id)}<span>${esc(PAGES.find(p => p.id === id).t)}</span></button>`).join('')
+    + `<button id="bn-more">${icon('more')}<span>আরো</span></button>`;
+  $$('[data-tab]').forEach(b => b.onclick = () => { menu(false); show(b.dataset.tab); });
+  $('#bn-more').onclick = () => menu(true);
+}
+function menu(on) { document.body.classList.toggle('menu-open', on); $('#scrim').classList.toggle('hidden', !on); }
+$('#btn-menu').onclick = () => menu(true);
+$('#scrim').onclick = () => menu(false);
+function badge(id, n) { const b = $('#badge-' + id); if (!b) return; b.textContent = num(n); b.classList.toggle('hidden', !n); }
 
 function toast(t, bad = false) {
   const el = $('#toast');
   el.textContent = t; el.classList.toggle('bad', bad); el.classList.remove('hidden');
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), 3000);
 }
 function ago(t) {
@@ -26,7 +77,9 @@ function ago(t) {
   if (s < 86400) return num(Math.floor(s / 3600)) + ' ঘণ্টা আগে';
   return num(Math.floor(s / 86400)) + ' দিন আগে';
 }
+const isOn = t => t && Date.now() - new Date(t) < 120000;
 const when = t => t ? new Date(t).toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const dayBn = d => new Date(d + 'T00:00:00').toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' });
 // <input type=datetime-local> works in the computer's own time
 const toLocalInput = t => { if (!t) return ''; const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const fromLocalInput = v => v ? new Date(v).toISOString() : null;
@@ -45,12 +98,34 @@ function modal(html, wire) {
 }
 function closeModal() { $('#modal').classList.add('hidden'); $('#modal-card').innerHTML = ''; liveRoom = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+function drawer(html, wire) {
+  $('#drawer-card').innerHTML = html;
+  $('#drawer').classList.remove('hidden');
+  wire && wire($('#drawer-card'));
+}
+function closeDrawer() { $('#drawer').classList.add('hidden'); $('#drawer-card').innerHTML = ''; }
+$('#drawer').addEventListener('click', e => { if (e.target.id === 'drawer') closeDrawer(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeDrawer(); menu(false); } });
+
+// numbers that count up when they change
+function countUp(el, to, fmt = num) {
+  const from = +el.dataset.v || 0;
+  el.dataset.v = to;
+  if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), d = 900;
+  const step = t => {
+    const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(from + (to - from) * e));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 
 // ---------------------------------------------------------------- sign in
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=21'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=22'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -59,7 +134,9 @@ async function boot() {
 $('#login-form').addEventListener('submit', async e => {
   e.preventDefault();
   $('#login-err').textContent = '';
+  $('#btn-login').disabled = true;
   const { data, error } = await sb.auth.signInWithPassword({ email: $('#in-email').value.trim(), password: $('#in-pass').value });
+  $('#btn-login').disabled = false;
   if (error) { $('#login-err').textContent = 'লগইন হয়নি: ইমেইল বা পাসওয়ার্ড ভুল।'; return; }
   await enter(data.session.user);
 });
@@ -75,16 +152,18 @@ async function enter(user) {
   $('#login').classList.add('hidden');
   $('#app').classList.remove('hidden');
   $('#who').textContent = user.email || '';
+  $('#me-av').textContent = (user.email || 'A')[0].toUpperCase();
+  buildNav();
   show('dash');
   listenRooms();
-  setInterval(() => { if (tab === 'dash') loadStats(); if (tab === 'rooms') loadRooms(); }, 30000);
+  setInterval(() => { if (document.hidden) return; if (tab === 'dash') loadStats(); if (tab === 'rooms') loadRooms(); }, 30000);
 }
 $('#btn-logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
-$('#btn-pass').onclick = () => modal(`<h2>পাসওয়ার্ড বদলাও</h2>
+$('#btn-pass').onclick = () => { menu(false); modal(`<h2>পাসওয়ার্ড বদলাও</h2>
   <label>নতুন পাসওয়ার্ড (অন্তত ১০ অক্ষর)<input id="np1" type="password" autocomplete="new-password"></label>
   <label>আবার লেখো<input id="np2" type="password" autocomplete="new-password"></label>
   <p class="err" id="np-err"></p>
-  <div class="row"><button class="primary" id="np-save">বদলাও</button><button id="np-cancel">বাতিল</button></div>`, card => {
+  <div class="acts"><button id="np-cancel">বাতিল</button><button class="primary" id="np-save">বদলাও</button></div>`, card => {
   card.querySelector('#np-cancel').onclick = closeModal;
   card.querySelector('#np-save').onclick = async () => {
     const a = card.querySelector('#np1').value, b = card.querySelector('#np2').value, err = card.querySelector('#np-err');
@@ -94,32 +173,172 @@ $('#btn-pass').onclick = () => modal(`<h2>পাসওয়ার্ড বদ�
     if (error) { err.textContent = 'বদলানো যায়নি: ' + (error.message || ''); return; }
     closeModal(); toast('পাসওয়ার্ড বদলেছে। পরের বার নতুনটা দিয়ে লগইন করো।');
   };
-});
+}); };
 
+const LOAD = {};
 function show(t) {
   tab = t;
-  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  const p = PAGES.find(x => x.id === t);
+  $('#page-title').textContent = p.t; $('#page-sub').textContent = p.s;
+  $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $$('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
-  ({ dash: loadStats, rooms: loadRooms, players: loadPlayers, events: loadEvents, offers: loadOffers, notify: loadSent, ai: loadAi, config: loadConfig })[t]();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  LOAD[t]();
 }
-$$('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+function stamp() { $('#updated').textContent = 'লাইভ · ' + new Date().toLocaleTimeString('bn-BD', { hour: 'numeric', minute: '2-digit' }); }
+$('#btn-refresh').onclick = () => { const b = $('#btn-refresh'); b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); LOAD[tab](); };
+
+// ---------------------------------------------------------------- charts (plain SVG, no library)
+const SVGNS = 'http://www.w3.org/2000/svg';
+function nice(max) {
+  if (max <= 0) return 4;
+  const p = Math.pow(10, Math.floor(Math.log10(max))), f = max / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+function smooth(pts) {
+  if (pts.length < 2) return '';
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+function frame(el, labels, max, H = 190) {
+  const W = Math.max(260, el.clientWidth || 300), L = 40, R = 10, T = 10, B = 26, n = labels.length;
+  const top = nice(max), y = v => T + (H - T - B) * (1 - v / top), x = i => L + (W - L - R) * (n === 1 ? .5 : i / (n - 1));
+  let g = '';
+  for (let k = 0; k <= 4; k++) { const v = top * k / 4, yy = y(v); g += `<line class="gridl" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text class="axis" x="${L - 6}" y="${yy + 3.5}" text-anchor="end">${num(Math.round(v))}</text>`; }
+  const every = Math.ceil(n / Math.max(2, Math.floor((W - L) / 70)));
+  labels.forEach((l, i) => { if (i % every === 0 || i === n - 1) g += `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="middle">${dayBn(l)}</text>`; });
+  return { W, H, L, R, T, B, n, x, y, g, top };
+}
+function tipper(el) {
+  let t = el.querySelector('.tip');
+  if (!t) { t = document.createElement('div'); t.className = 'tip hidden'; el.appendChild(t); }
+  return (html, px, py) => { if (!html) { t.classList.add('hidden'); return; } t.innerHTML = html; t.style.left = px + 'px'; t.style.top = py + 'px'; t.classList.remove('hidden'); };
+}
+function wireHits(el, f, rows) {
+  const tip = tipper(el);
+  el.querySelectorAll('.hit').forEach(h => {
+    const i = +h.dataset.i;
+    const on = () => { el.querySelectorAll('.hl').forEach(x => x.classList.toggle('on', x.dataset.i == i)); tip(rows(i), Math.min(Math.max(f.x(i), 60), f.W - 60), +h.dataset.y); };
+    h.addEventListener('mouseenter', on); h.addEventListener('touchstart', on, { passive: true }); h.addEventListener('click', on);
+    h.addEventListener('mouseleave', () => { el.querySelectorAll('.hl').forEach(x => x.classList.remove('on')); tip(null); });
+  });
+}
+function lineChart(el, labels, vals, { color = '#ffb020', fmt = num, name = '' } = {}) {
+  const max = Math.max(0, ...vals);
+  const f = frame(el, labels, max);
+  const id = 'g' + el.id;
+  const pts = vals.map((v, i) => [f.x(i), f.y(v)]);
+  const line = smooth(pts);
+  const area = line ? `${line} L${f.x(f.n - 1)},${f.y(0)} L${f.x(0)},${f.y(0)} Z` : '';
+  let hits = '';
+  const w = (f.W - f.L - f.R) / Math.max(1, f.n - 1);
+  pts.forEach(([px, py], i) => { hits += `<rect class="hit" data-i="${i}" data-y="${py}" x="${px - w / 2}" y="${f.T}" width="${w}" height="${f.H - f.T - f.B}"/><g class="hl" data-i="${i}"><line x1="${px}" x2="${px}" y1="${f.T}" y2="${f.y(0)}" stroke="${color}" stroke-opacity=".35" stroke-dasharray="3 4"/><circle cx="${px}" cy="${py}" r="5" fill="${color}" stroke="#0b1022" stroke-width="2.5"/></g>`; });
+  el.innerHTML = `<svg viewBox="0 0 ${f.W} ${f.H}" height="${f.H}"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".45"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    ${f.g}<path class="ar" d="${area}" fill="url(#${id})"/><path class="ln" d="${line}" stroke="${color}" style="filter:drop-shadow(0 4px 10px ${color}66)"/>
+    ${pts.map(([px, py], i) => vals[i] ? `<circle class="dot" cx="${px}" cy="${py}" r="3" fill="${color}" style="animation-delay:${.6 + i * .03}s"/>` : '').join('')}${hits}</svg>`
+    + (max ? '' : '<div class="empty-chart" style="position:absolute;inset:0">এই সময়ে এখনো কিছু নেই</div>');
+  wireHits(el, f, i => `<small>${dayBn(labels[i])}</small><b>${fmt(vals[i])}</b>${esc(name)}`);
+}
+function barChart(el, labels, sets, colors, names) {
+  const tot = labels.map((_, i) => sets.reduce((a, s) => a + (s[i] || 0), 0));
+  const max = Math.max(0, ...tot);
+  const f = frame(el, labels, max);
+  const w = Math.max(4, Math.min(26, (f.W - f.L - f.R) / f.n * .6));
+  let bars = '', hits = '';
+  labels.forEach((_, i) => {
+    let base = 0;
+    sets.forEach((s, k) => {
+      const v = s[i] || 0; if (!v) return;
+      const y1 = f.y(base + v), y0 = f.y(base);
+      bars += `<rect class="bar" x="${f.x(i) - w / 2}" y="${y1}" width="${w}" height="${Math.max(1, y0 - y1)}" rx="${Math.min(6, w / 2)}" fill="${colors[k]}" style="animation-delay:${i * 25}ms"/>`;
+      base += v;
+    });
+    const step = (f.W - f.L - f.R) / Math.max(1, f.n - 1);
+    hits += `<rect class="hit" data-i="${i}" data-y="${f.y(tot[i])}" x="${f.x(i) - step / 2}" y="${f.T}" width="${step}" height="${f.H - f.T - f.B}"/><rect class="hl" data-i="${i}" x="${f.x(i) - w / 2 - 4}" y="${f.T}" width="${w + 8}" height="${f.y(0) - f.T}" rx="8" fill="#ffffff10"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${f.W} ${f.H}" height="${f.H}">${f.g}${bars}${hits}</svg>` + (max ? '' : '<div class="empty-chart" style="position:absolute;inset:0">এই সময়ে এখনো কিছু নেই</div>');
+  wireHits(el, f, i => `<small>${dayBn(labels[i])}</small>` + sets.map((s, k) => `<div><i class="lg" style="background:${colors[k]}"></i> ${esc(names[k])}: <b style="display:inline">${num(s[i] || 0)}</b></div>`).join(''));
+}
+function donut(el, entries, center) {
+  const total = entries.reduce((a, e) => a + e.v, 0);
+  if (!total) { el.innerHTML = '<div class="empty-chart">গত ৭ দিনে কাউকে কয়েন দেওয়া হয়নি</div>'; return; }
+  const r = 52, C = 2 * Math.PI * r;
+  let off = 0, segs = '';
+  entries.forEach((e, i) => {
+    const len = C * e.v / total;
+    segs += `<circle class="seg" cx="75" cy="75" r="${r}" stroke="${e.c}" stroke-dasharray="0 ${C}" data-d="${Math.max(0, len - 2)} ${C}" stroke-dashoffset="${-off}" style="transition-delay:${i * 90}ms"/>`;
+    off += len;
+  });
+  el.innerHTML = `<div class="donut"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="${r}" fill="none" stroke="#ffffff0d" stroke-width="18"/>${segs}<text class="ctr" x="75" y="78">${num(total)}</text><text class="ctr2" x="75" y="94">${esc(center)}</text></svg>
+    <div class="legend">${entries.map(e => `<div><i style="background:${e.c}"></i>${esc(e.l)}<b>${num(e.v)}</b></div>`).join('')}</div></div>`;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('circle.seg').forEach(c => c.setAttribute('stroke-dasharray', c.dataset.d))));
+}
+function spark(vals, color) {
+  const n = vals.length, max = Math.max(1, ...vals), W = 160, H = 34;
+  const pts = vals.map((v, i) => [W * i / Math.max(1, n - 1), H - 3 - (H - 6) * v / max]);
+  const d = smooth(pts);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path class="f" d="${d} L${W},${H} L0,${H} Z"/><path class="l" d="${d}"/></svg>`;
+}
+let resizeT = null;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (tab === 'dash' && dash) drawCharts(); }, 250); });
 
 // ---------------------------------------------------------------- dashboard
+let dash = null, dashDays = 14;
+const WHY = { start: 'শুরুর কয়েন', start_coins: 'শুরুর কয়েন', daily: 'ডেইলি বোনাস', game: 'খেলায় জিতে', ad: 'বিজ্ঞাপন দেখে', purchase: 'কিনে', admin: 'অ্যাডমিন দিয়েছে', event: 'ইভেন্ট', table: 'টেবিলের ফি', table_win: 'টেবিলে জিতে', table_refund: 'টেবিলের ফেরত' };
+const DONUT_C = ['#ffb020', '#22d3ee', '#8b5cf6', '#22c87a', '#ff6a3d', '#4f8cff', '#f472b6', '#a3e635'];
 async function loadStats() {
-  const s = await rpc('admin_stats');
+  if (!$('#stats').children.length) $('#stats').innerHTML = Array.from({ length: 8 }, () => '<div class="skel"></div>').join('');
+  const s = await rpc('admin_dashboard', { p_days: dashDays });
+  dash = s; stamp();
+  badge('rooms', s.games_playing);
+  const se = s.series || {};
   const items = [
-    ['online', 'এখন অনলাইনে', 'live'], ['games_playing', 'এখন খেলা চলছে', 'live'], ['rooms_live', 'খোলা রুম'],
-    ['players', 'মোট খেলোয়াড়'], ['new_today', 'আজ নতুন'], ['coins_today', 'আজ দেওয়া কয়েন'],
-    ['coins_total', 'সবার কাছে মোট কয়েন'], ['purchases_today', 'আজ কেনা'], ['tables_today', 'আজ কয়েনের টেবিল'],
-    ['fee_today', 'আজ অ্যাডমিন ফি (কয়েন)'], ['banned', 'নিষেধ করা'],
+    ['online', 'এখন অনলাইনে', 'online', '#22c87a', '#10b39a', `এই সপ্তাহে সক্রিয় ${num(s.active_week)}`, null, 'live'],
+    ['games_playing', 'এখন খেলা চলছে', 'play', '#22d3ee', '#4f8cff', `খোলা রুম ${num(s.rooms_live)}`],
+    ['players', 'মোট খেলোয়াড়', 'players', '#8b5cf6', '#c026d3', `আজ নতুন ${num(s.new_today)}`, se.new_users],
+    ['purchase_tk_total', 'মোট বিক্রি (আনুমানিক)', 'cash', '#22c87a', '#0ea5a0', `আজ ${tk(s.purchase_tk_today)}`, se.purchase_tk, null, tk],
+    ['purchases_total', 'কয়েন কেনা হয়েছে', 'buys', '#f472b6', '#8b5cf6', `${num(s.buyers)} জন ক্রেতা · আজ ${num(s.purchases_today)}`, se.purchases],
+    ['coins_total', 'সবার কাছে মোট কয়েন', 'coin', '#ffb020', '#ff6a3d', `কেনা কয়েন ${num(s.purchase_coins_total)} · টেবিলে আটকে ${num(s.coins_held)}`, se.coins_given],
+    ['fee_total', 'মোট অ্যাডমিন ফি (কয়েন)', 'fee', '#ff6a3d', '#ffb020', `আজ ${num(s.fee_today)} · ৭ দিনে ${num(s.fee_week)}`, se.fee],
+    ['games_today', 'আজ খেলা হয়েছে', 'pulse', '#4f8cff', '#22d3ee', `৭ দিনে ${num(s.games_week)} · আজ টেবিল ${num(s.tables_today)}`, se.games],
+    ['coins_today', 'আজ দেওয়া কয়েন', 'events', '#a3e635', '#22c87a', 'বোনাস, খেলা, বিজ্ঞাপন মিলে', null],
+    ['banned', 'নিষেধ করা', 'ban', '#ff5470', '#c026d3', 'খেলোয়াড় পাতায় দেখো', null],
   ];
-  $('#stats').innerHTML = items.map(([k, l, c]) => `<div class="stat ${c || ''}"><b>${num(s[k])}</b><span>${l}</span></div>`).join('');
+  const box = $('#stats');
+  if (box.querySelector('.skel') || box.children.length !== items.length) {
+    box.innerHTML = items.map(([k, l, ic, c1, c2, sub, sp, cls], i) => `<div class="stat ${cls || ''}" data-k="${k}" style="--i:${i};--c1:${c1};--c2:${c2}"><span class="ic">${icon(ic)}</span><b>০</b><span>${l}</span><small class="sub"></small>${sp ? spark(sp, c1) : ''}</div>`).join('');
+  }
+  items.forEach(([k, , , , , sub, , , fmt]) => {
+    const card = box.querySelector(`[data-k="${k}"]`);
+    countUp(card.querySelector('b'), +s[k] || 0, fmt || num);
+    card.querySelector('.sub').textContent = sub || '';
+  });
+  drawCharts();
 }
+function drawCharts() {
+  const se = dash.series || {}, days = se.days || [];
+  lineChart($('#ch-sales'), days, se.purchase_tk || [], { color: '#22c87a', fmt: tk, name: ' বিক্রি' });
+  barChart($('#ch-games'), days, [se.games_online || [], (se.games || []).map((g, i) => g - ((se.games_online || [])[i] || 0))], ['#22d3ee', '#8b5cf6'], ['অনলাইন', 'অন্যান্য']);
+  lineChart($('#ch-users'), days, se.new_users || [], { color: '#8b5cf6', name: ' জন নতুন' });
+  barChart($('#ch-fee'), days, [se.fee || []], ['#ff9f1c'], ['ফি']);
+  const rs = Object.entries(dash.reasons || {}).map(([k, v]) => ({ l: WHY[k] || k, v: +v })).filter(e => e.v > 0).sort((a, b) => b.v - a.v);
+  const top = rs.slice(0, 6); if (rs.length > 6) top.push({ l: 'অন্যান্য', v: rs.slice(6).reduce((a, e) => a + e.v, 0) });
+  donut($('#ch-donut'), top.map((e, i) => ({ ...e, c: DONUT_C[i % DONUT_C.length] })), 'কয়েন');
+  $('#top-list').innerHTML = (dash.top || []).length ? dash.top.map((p, i) => `<div class="top-row" data-id="${esc(p.id)}" style="--i:${i}"><span class="rk">${num(i + 1)}</span><span class="av">${esc(p.avatar)}</span><span class="nm">${esc(p.name)}<br><small class="hint" style="margin:0">${esc(p.code)}</small></span><span class="coinv">${num(p.coins)}</span></div>`).join('') : '<div class="empty-chart">এখনো কেউ নেই</div>';
+  $$('#top-list .top-row').forEach(r => r.onclick = () => openPlayer(r.dataset.id));
+}
+$$('#seg-days button').forEach(b => b.onclick = () => { dashDays = +b.dataset.d; $$('#seg-days button').forEach(x => x.classList.toggle('on', x === b)); loadStats(); });
+LOAD.dash = loadStats;
 
 // ---------------------------------------------------------------- live rooms
 let rooms = new Map(), liveRoom = null, roomsTimer = null;
 function boardSvg(state, cls = '') {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const svg = document.createElementNS(SVGNS, 'svg');
   if (cls) svg.setAttribute('class', cls);
   const b = new Board(svg);
   if (state && state.colors) b.reset(state);
@@ -138,34 +357,38 @@ async function loadRooms() {
   if (!$('#chk-ended').checked) qy = qy.neq('status', 'ended');
   const list = await q(qy);
   rooms = new Map(list.map(r => [r.code, r]));
+  stamp();
   renderRooms();
 }
 $('#chk-ended').onchange = loadRooms;
+LOAD.rooms = loadRooms;
 function renderRooms() {
   const el = $('#room-list');
   const list = [...rooms.values()].filter(r => $('#chk-ended').checked || r.status !== 'ended');
-  if (!list.length) { el.innerHTML = '<p class="hint">এখন কোনো অনলাইন রুম খোলা নেই।</p>'; return; }
+  badge('rooms', list.filter(r => r.status === 'playing').length);
+  if (!list.length) { el.innerHTML = '<div class="card glass empty-chart">এখন কোনো অনলাইন রুম খোলা নেই।</div>'; return; }
   el.innerHTML = '';
-  for (const r of list) {
+  list.forEach((r, i) => {
     const d = document.createElement('div');
     d.className = 'room';
-    d.innerHTML = `<div class="rh"><span class="code">${esc(r.code)}</span>${statusPill(r)}</div>`;
+    d.style.setProperty('--i', i);
+    d.innerHTML = `<div class="rh"><span class="code">${esc(r.code)}</span><span>${r.entry > 0 ? `<span class="pill vio">ফি ${num(r.entry)}</span> ` : ''}${statusPill(r)}</span></div>`;
     d.appendChild(boardSvg(r.state));
     d.insertAdjacentHTML('beforeend', `<div class="ppl">${people(r)}</div><small class="hint" style="margin:0">${esc(r.mode)} · শুরু ${r.started_at ? when(r.started_at) : 'হয়নি'} · শেষ খবর ${ago(r.updated_at)}</small>`);
     d.onclick = () => openRoom(r.code);
     el.appendChild(d);
-  }
+  });
 }
 function openRoom(code) {
   const r = rooms.get(code);
   if (!r) return;
   liveRoom = code;
-  modal(`<div class="bar"><h2>রুম ${esc(r.code)}</h2><span id="lr-pill">${statusPill(r)}</span></div>
+  modal(`<div class="bar" style="margin:0"><h2>রুম ${esc(r.code)}</h2><span id="lr-pill">${statusPill(r)}</span></div>
     <div id="lr-board"></div>
-    <div class="ppl room" style="cursor:default;padding:0;border:0;background:none"><div class="ppl" id="lr-ppl">${people(r)}</div></div>
-    <p class="hint" id="lr-turn"></p>
+    <div class="ppl" id="lr-ppl">${people(r)}</div>
+    <p class="hint" id="lr-turn" style="margin:0"></p>
     <label>রুম বন্ধ করার কারণ (খেলোয়াড়রা দেখবে)<input id="lr-reason" maxlength="120" placeholder="যেমন: নিয়ম ভাঙা হয়েছে"></label>
-    <div class="acts"><button class="danger" id="lr-close" ${r.closed || r.status === 'ended' ? 'disabled' : ''}>রুম বন্ধ করো</button><button id="lr-x">ঠিক আছে</button></div>`, c => {
+    <div class="acts"><button id="lr-x">ঠিক আছে</button><button class="danger" id="lr-close" ${r.closed || r.status === 'ended' ? 'disabled' : ''}>রুম বন্ধ করো</button></div>`, c => {
     c.querySelector('#lr-board').appendChild(boardSvg(r.state, 'big'));
     renderTurn(r);
     c.querySelector('#lr-x').onclick = closeModal;
@@ -208,55 +431,142 @@ function listenRooms() {
 }
 
 // ---------------------------------------------------------------- players
-let searchT = null;
-$('#in-search').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(loadPlayers, 300); });
-async function loadPlayers() {
-  const s = $('#in-search').value.trim();
-  let qy = sb.from('profiles').select('*').order('last_seen', { ascending: false }).limit(100);
-  if (s) qy = /^[A-Za-z0-9]{6}$/.test(s) ? qy.eq('code', s.toUpperCase()) : qy.ilike('name', '%' + s.replace(/[%_]/g, '') + '%');
-  const list = await q(qy);
-  $('#player-rows').innerHTML = list.length ? list.map(p => `<tr class="${p.banned ? 'banned' : ''}" data-id="${esc(p.id)}">
-      <td class="av">${esc(p.avatar)}</td><td>${esc(p.name)}${p.banned ? ' <span class="pill closed">নিষেধ</span>' : ''}<br><small class="hint">${esc(p.platform || '')}</small></td>
-      <td>${esc(p.code)}</td><td>${num(p.coins)}</td><td>${num(p.played)} / ${num(p.won)}</td><td>${ago(p.last_seen)}</td>
-      <td><button class="small">খোলো</button></td></tr>`).join('') : '<tr><td colspan="7" class="hint">কাউকে পাওয়া যায়নি</td></tr>';
-  $$('#player-rows tr[data-id]').forEach(tr => tr.querySelector('button').onclick = () => openPlayer(list.find(p => p.id === tr.dataset.id)));
+let searchT = null, plFilter = 'all', plOffset = 0, plRows = [];
+const PL_PAGE = 40;
+$('#in-search').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => loadPlayers(), 300); });
+$$('#pl-filter button').forEach(b => b.onclick = () => { plFilter = b.dataset.f; $$('#pl-filter button').forEach(x => x.classList.toggle('on', x === b)); loadPlayers(); });
+$('#pl-sort').onchange = () => loadPlayers();
+$('#pl-more').onclick = () => loadPlayers(true);
+LOAD.players = () => loadPlayers();
+async function loadPlayers(more = false) {
+  if (!more) { plOffset = 0; plRows = []; if (!$('#player-list').children.length) $('#player-list').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>'; }
+  const r = await rpc('admin_users', { p_q: $('#in-search').value.trim(), p_filter: plFilter, p_sort: $('#pl-sort').value, p_limit: PL_PAGE, p_offset: plOffset });
+  plRows = plRows.concat(r.rows || []);
+  plOffset = plRows.length;
+  stamp();
+  $('#pl-count').textContent = `${num(r.total)} জন খেলোয়াড়${plRows.length < r.total ? `, দেখাচ্ছে ${num(plRows.length)} জন` : ''}`;
+  $('#pl-more').classList.toggle('hidden', plRows.length >= r.total);
+  $('#player-list').innerHTML = plRows.length ? plRows.map((p, i) => `<div class="pl${p.banned ? ' banned' : ''}" data-id="${esc(p.id)}" style="--i:${more ? 0 : i}">
+      <span class="av${isOn(p.last_seen) ? ' on' : ''}">${esc(p.avatar)}</span>
+      <span class="nm"><b>${esc(p.name)} ${p.banned ? '<span class="pill closed">নিষেধ</span>' : ''}${p.buys ? ' <span class="pill good">ক্রেতা</span>' : ''}</b><small>${esc(p.code)} · ${esc(p.platform || 'অ্যাপ')} · ${ago(p.last_seen)}</small></span>
+      <span class="cell"><span class="coinv">${num(p.coins)}</span><small>কয়েন</small></span>
+      <span class="cell c2">${num(p.played)} / ${num(p.won)}<small>খেলা / জয়</small></span>
+      <span class="cell c3">${tk(p.spent_tk)}<small>${num(p.buys)} বার কেনা</small></span>
+      <span class="cell c4">${when(p.created_at).split(',')[0]}<small>যোগ দিয়েছে</small></span>
+      <span class="go">›</span></div>`).join('') : '<div class="card glass empty-chart">কাউকে পাওয়া যায়নি</div>';
+  $$('#player-list .pl').forEach(el => el.onclick = () => openPlayer(el.dataset.id));
 }
-async function openPlayer(p) {
-  const tx = await q(sb.from('coin_tx').select('*').eq('user_id', p.id).order('id', { ascending: false }).limit(50));
-  const why = { start: 'শুরুর কয়েন', daily: 'ডেইলি বোনাস', game: 'খেলা', ad: 'বিজ্ঞাপন', purchase: 'কেনা', admin: 'অ্যাডমিন' };
-  modal(`<h2>${esc(p.avatar)} ${esc(p.name)}</h2>
-    <p class="hint" style="margin:0">কোড ${esc(p.code)} · ${num(p.coins)} কয়েন · লেভেলের XP ${num(p.xp)} · যোগ দিয়েছে ${when(p.created_at)}</p>
-    <h3>কয়েন বাড়াও বা কমাও</h3>
-    <div class="row2"><label>কত (কমাতে চাইলে মাইনাস, যেমন -100)<input id="pp-delta" type="number" step="1"></label><label>কারণ<input id="pp-reason" maxlength="120" placeholder="যেমন: প্রতিযোগিতার পুরস্কার"></label></div>
-    <div class="acts"><button class="primary" id="pp-apply">কয়েন বদলাও</button></div>
-    <h3>কয়েনের হিসাব (শেষ ৫০টা)</h3>
-    <div class="tx-list">${tx.map(t => `<div><span>${esc(why[t.reason] || t.reason)}${t.ref ? ' · ' + esc(t.ref) : ''}</span><span class="${t.delta >= 0 ? 'plus' : 'minus'}">${t.delta >= 0 ? '+' : ''}${num(t.delta)}</span><small>${when(t.created_at)}</small></div>`).join('') || '<p class="hint">কিছু নেই</p>'}</div>
-    <div class="acts"><button class="${p.banned ? '' : 'danger'}" id="pp-ban">${p.banned ? 'নিষেধ তুলে নাও' : 'নিষেধ করো'}</button><button id="pp-x">বন্ধ করো</button></div>`, c => {
-    c.querySelector('#pp-x').onclick = closeModal;
+async function openPlayer(id) {
+  drawer('<div class="skel" style="min-height:90px"></div><div class="skel" style="min-height:200px"></div>');
+  let d;
+  try { d = await rpc('admin_user', { p_user: id }); } catch { closeDrawer(); return; }
+  const p = d.profile;
+  if (!p) { closeDrawer(); toast('খেলোয়াড় পাওয়া যায়নি', true); return; }
+  const spent = (d.purchases || []).reduce((a, x) => a + (+x.tk || 0), 0);
+  const winRate = p.played ? Math.min(100, Math.round(100 * p.won / p.played)) : 0;
+  const tx = d.tx || [], buys = d.purchases || [], tbl = d.tables || [];
+  const lists = {
+    tx: tx.length ? tx.map(t => `<div><span>${esc(WHY[t.reason] || t.reason)}${t.ref ? ' · ' + esc(t.ref) : ''}</span><span class="${t.delta >= 0 ? 'plus' : 'minus'}">${t.delta >= 0 ? '+' : ''}${num(t.delta)}</span><small>${when(t.created_at)}</small><small>বাকি ${num(t.balance)}</small></div>`).join('') : '<p class="hint">কিছু নেই</p>',
+    buys: buys.length ? buys.map(b => `<div><span>${esc(b.product_id)} · ${num(b.coins)} কয়েন</span><span class="plus">${tk(b.tk)}</span><small>${when(b.created_at)}</small><small>${esc(b.order_id)}</small></div>`).join('') : '<p class="hint">এখনো কিছু কেনেনি</p>',
+    tables: tbl.length ? tbl.map(t => `<div><span>টেবিল ${esc(t.room)} · ফি ${num(t.entry)}</span><span class="${t.status === 'won' ? 'plus' : t.status === 'lost' ? 'minus' : ''}">${{ won: 'জিতেছে +' + num(t.paid), lost: 'হেরেছে', refunded: 'ফেরত', held: 'চলছে' }[t.status] || esc(t.status)}</span><small>${when(t.created_at)}</small></div>`).join('') : '<p class="hint">কোনো কয়েনের টেবিলে খেলেনি</p>',
+  };
+  drawer(`<div class="dr-head"><span class="big-av">${esc(p.avatar)}</span><span class="t"><h2>${esc(p.name)} ${p.banned ? '<span class="pill closed">নিষেধ</span>' : isOn(p.last_seen) ? '<span class="pill playing">অনলাইনে</span>' : ''}</h2>
+      <small>কোড ${esc(p.code)} · ${esc(p.platform || 'অ্যাপ')} · শেষ দেখা ${ago(p.last_seen)}</small></span><button class="icon-btn" id="pp-x" aria-label="বন্ধ">✕</button></div>
+    <div class="mini">
+      <div style="--i:0"><b class="coinv">${num(p.coins)}</b><span>কয়েন</span></div>
+      <div style="--i:1"><b>${tk(spent)}</b><span>${num(buys.length)} বার কেনা</span></div>
+      <div style="--i:2"><b>${num(p.played)}</b><span>খেলা, জয় ${num(winRate)}%</span></div>
+      <div style="--i:3"><b>${num(d.games_week)}</b><span>এই সপ্তাহে খেলা</span></div>
+      <div style="--i:4"><b>${num(d.friends)}</b><span>বন্ধু</span></div>
+      <div style="--i:5"><b>${num(p.daily_streak)}</b><span>ডেইলি টানা দিন</span></div>
+    </div>
+    <small class="hint" style="margin:0">যোগ দিয়েছে ${when(p.created_at)} · XP ${num(p.xp)} · আইডি ${esc(p.id)}</small>
+    <div class="tabs2" id="pp-tabs"><button data-l="tx" class="on">কয়েনের হিসাব</button><button data-l="buys">কেনাকাটা</button><button data-l="tables">টেবিল</button></div>
+    <div class="tx-list" id="pp-list">${lists.tx}</div>
+    <div class="box"><b>কয়েন বাড়াও বা কমাও</b>
+      <div class="row2"><label>কত (কমাতে মাইনাস, যেমন -100)<input id="pp-delta" type="number" step="1"></label><label>কারণ<input id="pp-reason" maxlength="120" placeholder="যেমন: প্রতিযোগিতার পুরস্কার"></label></div>
+      <div class="acts"><button class="primary" id="pp-apply">কয়েন বদলাও</button></div></div>
+    <div class="box"><b>শুধু এই খেলোয়াড়কে খবর পাঠাও</b>
+      <label>শিরোনাম<input id="pp-nt-title" maxlength="80"></label><label>লেখা<textarea id="pp-nt-body" maxlength="400" rows="2"></textarea></label>
+      <div class="acts"><button id="pp-nt-send">খবর পাঠাও</button></div></div>
+    <div class="acts"><button class="${p.banned ? 'good' : 'danger'}" id="pp-ban">${p.banned ? 'নিষেধ তুলে নাও' : 'নিষেধ করো'}</button></div>`, c => {
+    c.querySelector('#pp-x').onclick = closeDrawer;
+    c.querySelectorAll('#pp-tabs button').forEach(b => b.onclick = () => { c.querySelectorAll('#pp-tabs button').forEach(x => x.classList.toggle('on', x === b)); c.querySelector('#pp-list').innerHTML = lists[b.dataset.l]; });
     c.querySelector('#pp-apply').onclick = async () => {
-      const d = parseInt(c.querySelector('#pp-delta').value, 10);
-      if (!d) { toast('একটা সংখ্যা লেখো', true); return; }
-      if (Math.abs(d) > 1000000) { toast('সংখ্যাটা অনেক বড়', true); return; }
+      const dlt = parseInt(c.querySelector('#pp-delta').value, 10);
+      if (!dlt) { toast('একটা সংখ্যা লেখো', true); return; }
+      if (Math.abs(dlt) > 1000000) { toast('সংখ্যাটা অনেক বড়', true); return; }
       const reason = c.querySelector('#pp-reason').value.trim();
-      if (!confirm(`${p.name}-এর কয়েন ${d > 0 ? '+' : ''}${d} করবে?`)) return;
-      try { await rpc('admin_adjust_coins', { p_user: p.id, p_delta: d, p_reason: reason }); } catch { return; }
-      toast('কয়েন বদলানো হয়েছে'); closeModal(); loadPlayers();
+      if (!confirm(`${p.name}-এর কয়েন ${dlt > 0 ? '+' : ''}${dlt} করবে?`)) return;
+      try { await rpc('admin_adjust_coins', { p_user: p.id, p_delta: dlt, p_reason: reason }); } catch { return; }
+      toast('কয়েন বদলানো হয়েছে'); openPlayer(p.id); if (tab === 'players') loadPlayers();
+    };
+    c.querySelector('#pp-nt-send').onclick = async () => {
+      const title = c.querySelector('#pp-nt-title').value.trim(), body = c.querySelector('#pp-nt-body').value.trim();
+      if (!title) { toast('শিরোনাম লেখো', true); return; }
+      if (!confirm(`${p.name}-কে এই খবর পাঠাবে?\n\n${title}\n${body}`)) return;
+      try { await rpc('admin_notify', { p_user: p.id, p_title: title, p_body: body, p_kind: 'admin' }); } catch { return; }
+      toast('খবর পাঠানো হয়েছে'); c.querySelector('#pp-nt-title').value = ''; c.querySelector('#pp-nt-body').value = '';
     };
     c.querySelector('#pp-ban').onclick = async () => {
       if (!confirm(p.banned ? `${p.name}-এর নিষেধ তুলে নেবে?` : `${p.name}-কে নিষেধ করবে? সে অনলাইন একাউন্ট আর কয়েন ব্যবহার করতে পারবে না, তার খোলা রুম বন্ধ হবে।`)) return;
       await rpc('admin_ban', { p_user: p.id, p_banned: !p.banned });
-      toast(p.banned ? 'নিষেধ তোলা হয়েছে' : 'নিষেধ করা হয়েছে'); closeModal(); loadPlayers();
+      toast(p.banned ? 'নিষেধ তোলা হয়েছে' : 'নিষেধ করা হয়েছে'); openPlayer(p.id); if (tab === 'players') loadPlayers();
     };
   });
+}
+
+// ---------------------------------------------------------------- purchases
+let buyDays = 30, buyT = null;
+$('#in-buy-search').addEventListener('input', () => { clearTimeout(buyT); buyT = setTimeout(loadBuys, 300); });
+$$('#buy-days button').forEach(b => b.onclick = () => { buyDays = +b.dataset.d; $$('#buy-days button').forEach(x => x.classList.toggle('on', x === b)); loadBuys(); });
+LOAD.buys = loadBuys;
+function kpis(el, items) {
+  el.innerHTML = items.map(([v, l, ic, c1, c2, fmt, sub], i) => `<div class="stat" style="--i:${i};--c1:${c1};--c2:${c2}"><span class="ic">${icon(ic)}</span><b>০</b><span>${l}</span>${sub ? `<small class="sub">${esc(sub)}</small>` : ''}</div>`).join('');
+  [...el.querySelectorAll('.stat b')].forEach((b, i) => countUp(b, +items[i][0] || 0, items[i][5] || num));
+}
+async function loadBuys() {
+  const r = await rpc('admin_purchases', { p_q: $('#in-buy-search').value.trim(), p_days: buyDays, p_limit: 150, p_offset: 0 });
+  stamp();
+  kpis($('#buy-kpis'), [
+    [r.tk, 'বিক্রি (আনুমানিক)', 'cash', '#22c87a', '#0ea5a0', tk, '১ কয়েন = ১ টাকা ধরে'],
+    [r.count, 'বার কেনা', 'buys', '#f472b6', '#8b5cf6'],
+    [r.coins, 'কয়েন দেওয়া হয়েছে', 'coin', '#ffb020', '#ff6a3d', num, 'বোনাসসহ'],
+    [r.buyers, 'জন ক্রেতা', 'players', '#8b5cf6', '#22d3ee'],
+  ]);
+  const packs = r.packs || [], maxN = Math.max(1, ...packs.map(p => p.n));
+  $('#pack-bars').innerHTML = packs.length ? packs.map(p => `<div class="hb"><span>${esc(p.product_id)}</span><span class="tr"><i data-w="${100 * p.n / maxN}"></i></span><span>${num(p.n)} বার · ${tk(p.tk)}</span></div>`).join('') : '<div class="empty-chart">এই সময়ে কিছু বিক্রি হয়নি</div>';
+  requestAnimationFrame(() => requestAnimationFrame(() => $$('#pack-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; })));
+  const rows = r.rows || [];
+  $('#buy-list').innerHTML = rows.length ? rows.map((b, i) => `<div class="buy" data-id="${esc(b.user_id)}" style="--i:${i}"><span class="av">${esc(b.avatar)}</span><span><b>${esc(b.name)}</b><small>${esc(b.product_id)} · ${num(b.coins)} কয়েন · ${when(b.created_at)}</small><small>অর্ডার ${esc(b.order_id)}</small></span><span class="amt"><b>${tk(b.tk)}</b><small>${esc(b.code)}</small></span></div>`).join('') : '<div class="empty-chart">এই সময়ে কেউ কিছু কেনেনি। Google Play Billing চালু হলে এখানে দেখাবে।</div>';
+  $$('#buy-list .buy').forEach(el => el.onclick = () => openPlayer(el.dataset.id));
+}
+
+// ---------------------------------------------------------------- coin tables
+LOAD.tables = loadTables;
+async function loadTables() {
+  const list = await rpc('admin_tables', { p_limit: 80 });
+  stamp();
+  const fee = list.reduce((a, t) => a + (+t.fee || 0), 0), pot = list.reduce((a, t) => a + (+t.pot || 0), 0), held = list.filter(t => t.status === 'held').length;
+  kpis($('#table-kpis'), [
+    [list.length, 'শেষ টেবিলগুলো', 'tables', '#8b5cf6', '#22d3ee'],
+    [held, 'এখন চলছে', 'play', '#22c87a', '#10b39a'],
+    [pot, 'মোট পাত্র (কয়েন)', 'coin', '#ffb020', '#ff6a3d'],
+    [fee, 'অ্যাডমিন ফি (কয়েন)', 'fee', '#ff6a3d', '#f472b6'],
+  ]);
+  const st = { held: '<span class="pill lobby">চলছে</span>', paid: '<span class="pill good">জয়ী পেয়েছে</span>', refunded: '<span class="pill">সবাই ফেরত পেয়েছে</span>' };
+  $('#table-list').innerHTML = list.length ? list.map((t, i) => `<div class="item tb" style="--i:${i}"><span class="em">🪙</span><span class="tx"><b>টেবিল ${esc(t.code)} ${st[t.status] || ''}</b><small>প্রবেশ ফি ${num(t.entry)} · ${when(t.started)}</small>
+      <span class="who">${(t.players || []).map(p => `<span class="${p.status === 'won' ? 'won' : ''}">${esc(p.avatar)} ${esc(p.name)}${p.status === 'won' ? ' +' + num(p.paid) : ''}</span>`).join('')}</span></span>
+      <span class="pot"><b class="coinv">${num(t.pot)}</b><small class="hint" style="margin:0">ফি ${num(t.fee)}</small></span></div>`).join('') : '<div class="card glass empty-chart">এখনো কোনো কয়েনের টেবিলে খেলা হয়নি।</div>';
 }
 
 // ---------------------------------------------------------------- events
 async function loadEvents() {
   const list = await q(sb.from('events').select('*').order('starts_at', { ascending: false }).limit(100));
   const now = Date.now();
-  $('#event-list').innerHTML = list.length ? list.map(e => {
+  $('#event-list').innerHTML = list.length ? list.map((e, i) => {
     const live = e.active && new Date(e.starts_at) <= now && new Date(e.ends_at) > now;
-    return `<div class="item" data-id="${e.id}"><span class="em">${esc(e.emoji)}</span><span class="tx"><b>${esc(e.title)} ${live ? '<span class="pill playing">এখন চলছে</span>' : e.active ? '' : '<span class="pill">বন্ধ</span>'}</b>
+    return `<div class="item" data-id="${e.id}" style="--i:${i}"><span class="em">${esc(e.emoji)}</span><span class="tx"><b>${esc(e.title)} ${live ? '<span class="pill playing">এখন চলছে</span>' : e.active ? '' : '<span class="pill">বন্ধ</span>'}</b>
       <small>${esc(e.body)}</small><small>${when(e.starts_at)} থেকে ${when(e.ends_at)} · কয়েন ${num(e.coin_multiplier)}× · ডেইলি +${num(e.daily_bonus_extra)}</small></span>
       <span class="acts"><button class="small ed">বদলাও</button><button class="small danger del">মুছে ফেলো</button></span></div>`;
   }).join('') : '<p class="hint">কোনো ইভেন্ট নেই।</p>';
@@ -297,7 +607,7 @@ function editEvent(e) {
 // ---------------------------------------------------------------- offers
 async function loadOffers() {
   const list = await q(sb.from('offers').select('*').order('sort', { ascending: true }).order('id', { ascending: true }));
-  $('#offer-list').innerHTML = list.length ? list.map(o => `<div class="item" data-id="${o.id}"><span class="em">🪙</span><span class="tx">
+  $('#offer-list').innerHTML = list.length ? list.map((o, i) => `<div class="item" data-id="${o.id}" style="--i:${i}"><span class="em">🪙</span><span class="tx">
       <b>${esc(o.title)} ${o.badge ? `<span class="pill lobby">${esc(o.badge)}</span>` : ''} ${o.active ? '' : '<span class="pill">বন্ধ</span>'}</b>
       <small>প্রোডাক্ট আইডি: ${esc(o.product_id)} · ${num(o.coins)} কয়েন${o.bonus ? ' + ' + num(o.bonus) + ' বোনাস' : ''} · ক্রম ${num(o.sort)}</small>
       <small>${when(o.starts_at)} থেকে${o.ends_at ? ' ' + when(o.ends_at) + ' পর্যন্ত' : ', শেষের তারিখ নেই'}</small></span>
@@ -367,31 +677,49 @@ async function loadSent() {
   $$('#sent-list .item').forEach(it => it.querySelector('button').onclick = async () => { await q(sb.from('notifications').delete().eq('id', it.dataset.id)); loadSent(); });
 }
 
+LOAD.events = loadEvents; LOAD.offers = loadOffers; LOAD.notify = loadSent;
+
 // ---------------------------------------------------------------- settings
+const CFG_GROUPS = [
+  { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled'] },
+  { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
+  { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer/.test(k) },
+  { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
+  { t: 'বাকি সব', ic: 'config', test: () => true },
+];
+LOAD.config = loadConfig;
 async function loadConfig() {
   const list = await q(sb.from('app_config').select('*').order('key', { ascending: true }));
-  const SWITCHES = ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'];
-  const rank = c => { const i = SWITCHES.indexOf(c.key); return i < 0 ? 99 : i; };
-  const rows = list.filter(c => typeof c.value !== 'object' || c.value === null).sort((a, b) => rank(a) - rank(b));
-  $('#config-rows').innerHTML = rows.map((c, n) => {
+  stamp();
+  const rows = list.filter(c => typeof c.value !== 'object' || c.value === null);
+  const used = new Set();
+  const groups = CFG_GROUPS.map(g => {
+    const items = g.keys ? g.keys.map(k => rows.find(r => r.key === k)).filter(Boolean) : rows.filter(r => !used.has(r.key) && g.test(r.key));
+    items.forEach(r => used.add(r.key));
+    return { ...g, items };
+  }).filter(g => g.items.length);
+  $('#config-rows').innerHTML = groups.map((g, gi) => `<div class="cfg-group" style="--i:${gi}"><div class="cfg-h">${icon(g.ic)}${esc(g.t)}</div>${g.items.map(c => {
     const v = c.value;
     const input = typeof v === 'boolean'
-      ? `<select data-k="${esc(c.key)}" data-t="b"><option value="true" ${v ? 'selected' : ''}>চালু</option><option value="false" ${v ? '' : 'selected'}>বন্ধ</option></select>`
+      ? `<label class="toggle"><input type="checkbox" data-k="${esc(c.key)}" data-t="b" ${v ? 'checked' : ''}><i></i></label>`
       : `<input data-k="${esc(c.key)}" data-t="n" type="number" step="any" min="0" value="${esc(v)}">`;
-    const head = n === 0 && rank(c) < 99 ? '<tr class="cfg-h"><th colspan="2">খেলার ধরন, কয়েন আর টেবিল: চালু বা বন্ধ</th></tr>'
-      : rank(c) === 99 && n > 0 && rank(rows[n - 1]) < 99 ? '<tr class="cfg-h"><th colspan="2">কয়েন, বিজ্ঞাপন আর সময়</th></tr>' : '';
-    return `${head}<tr class="${rank(c) < 99 ? 'cfg-sw' : ''}"><td>${esc(c.note || c.key)}<small>${esc(c.key)}</small></td><td>${input}</td></tr>`;
-  }).join('');
+    return `<div class="cfg-row"><span class="lb">${esc(c.note || c.key)}<small>${esc(c.key)}</small></span>${input}</div>`;
+  }).join('')}</div>`).join('');
 }
 $('#btn-save-config').onclick = async () => {
-  const rows = $$('#config-rows [data-k]').map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.value === 'true' : Number(el.value) }));
+  const rows = $$('#config-rows [data-k]').map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : Number(el.value) }));
   if (rows.some(r => typeof r.value === 'number' && (!isFinite(r.value) || r.value < 0))) { toast('সংখ্যাগুলো ঠিক আছে কিনা দেখো', true); return; }
+  const fee = rows.find(r => r.key === 'stake_fee_pct');
+  if (fee && fee.value > 50) { toast('অ্যাডমিন ফি ৫০%-এর বেশি হয় না', true); return; }
+  const mn = rows.find(r => r.key === 'stake_min'), mx = rows.find(r => r.key === 'stake_max');
+  if (mn && mx && mn.value > mx.value) { toast('টেবিলের সর্বনিম্ন ফি সর্বোচ্চের চেয়ে বড় হতে পারে না', true); return; }
   for (const r of rows) await q(sb.from('app_config').update({ value: r.value }).eq('key', r.key));
   toast('সেটিংস সেভ হয়েছে');
 };
 
 // ---------------------------------------------------------------- AI players
 const LEVELS = { 1: 'সহজ', 2: 'মাঝারি', 3: 'কঠিন' };
+LOAD.ai = () => loadAi();
 let aiDraft = [];
 async function loadAi() {
   const row = (await q(sb.from('app_config').select('value').eq('key', 'ai_players')))[0];
