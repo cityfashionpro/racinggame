@@ -121,6 +121,24 @@ create table if not exists public.rooms (
   started_at timestamptz,
   updated_at timestamptz not null default now()
 );
+alter table public.rooms add column if not exists entry int not null default 0;   -- coins each player puts in (0 = free table)
+
+-- entry coins held while a table game runs; the winner side gets the pot minus the admin fee
+create table if not exists public.stakes (
+  room text not null,            -- room code and the game's start time, e.g. AB12C:1766062800 (a rematch is a new table)
+  user_id uuid not null references public.profiles on delete cascade,
+  entry int not null check (entry > 0),
+  team int not null,
+  status text not null default 'held' check (status in ('held', 'won', 'lost', 'refunded')),
+  report int,                    -- the winning team this player's app saw
+  reported_at timestamptz,
+  paid int not null default 0,   -- coins paid back to this player
+  fee int not null default 0,    -- admin fee kept from this table (on one row per table)
+  created_at timestamptz not null default now(),
+  settled_at timestamptz,
+  primary key (room, user_id)
+);
+create index if not exists stakes_open on public.stakes (status, created_at) where status = 'held';
 
 create table if not exists public.admins (
   user_id uuid primary key references auth.users on delete cascade,
@@ -152,7 +170,11 @@ insert into public.app_config (key, value, note) values
   ('ai_mode_enabled', 'true', 'হোমে "AI-এর সাথে" খেলা চালু'),
   ('local_mode_enabled', 'true', 'হোমে "এক ফোনে সবাই" খেলা চালু'),
   ('ai_players_enabled', 'true', 'কম্পিউটার (AI) খেলোয়াড় চালু: বন্ধ করলে কোনো খেলায় AI বসে না'),
-  ('coins_online_only', 'true', 'কয়েন শুধু অনলাইনে মানুষের সাথে খেলায় (AI বা এক ফোনের খেলায় কয়েন নেই)')
+  ('coins_online_only', 'true', 'কয়েন শুধু অনলাইনে মানুষের সাথে খেলায় (AI বা এক ফোনের খেলায় কয়েন নেই)'),
+  ('stakes_enabled', 'true', 'কয়েনের টেবিল চালু: অনলাইনে খেলোয়াড় নিজে প্রবেশ ফি বেছে খেলে'),
+  ('stake_min', '10', 'টেবিলের সবচেয়ে কম প্রবেশ ফি (কয়েন)'),
+  ('stake_max', '5000', 'টেবিলের সবচেয়ে বেশি প্রবেশ ফি (কয়েন)'),
+  ('stake_fee_pct', '10', 'অ্যাডমিন ফি: প্রতিটা টেবিলের মোট কয়েনের কত % কেটে রাখা হবে (০ থেকে ৫০)')
 on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------- helpers
@@ -305,6 +327,116 @@ begin
   return jsonb_build_object('ok', true, 'reward', reward, 'xp', gain_xp, 'coins', bal, 'online', online, 'pays', pays, 'capped', pays and day_count >= public.cfgn('games_per_day', 40), 'event', ev.title);
 end $$;
 
+-- ---------------------------------------------------------------- coin tables
+-- Coins are only for fun inside the game: they can't be cashed out, sold or sent to another player.
+create or replace function public.stake_hold(p_room text, p_entry int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; r public.rooms; me jsonb; my_team int; humans int; bal bigint; k text;
+begin
+  p := public.me_checked();
+  if not public.cfgb('stakes_enabled', true) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+  select * into r from public.rooms where code = upper(p_room);
+  if r.code is null or r.status <> 'playing' or r.closed then return jsonb_build_object('ok', false, 'reason', 'no_room'); end if;
+  if r.entry <= 0 or r.entry <> p_entry then return jsonb_build_object('ok', false, 'reason', 'entry'); end if;
+  if r.entry < public.cfgn('stake_min', 10) or r.entry > public.cfgn('stake_max', 5000) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+  k := r.code || ':' || floor(extract(epoch from r.started_at))::bigint;
+  if exists (select 1 from public.stakes where room = k and user_id = p.id) then return jsonb_build_object('ok', true, 'coins', p.coins, 'already', true); end if;
+  select x into me from jsonb_array_elements(r.players) x where x->>'uid' = p.id::text and x->>'kind' = 'human' limit 1;
+  if me is null then return jsonb_build_object('ok', false, 'reason', 'not_in_room'); end if;
+  select count(*) into humans from jsonb_array_elements(r.players) x where x->>'kind' = 'human' and coalesce(x->>'uid', '') <> '';
+  if humans < 2 or exists (select 1 from jsonb_array_elements(r.players) x where x->>'kind' = 'bot') then
+    return jsonb_build_object('ok', false, 'reason', 'people_only');
+  end if;
+  if now() - r.started_at > interval '3 minutes' then return jsonb_build_object('ok', false, 'reason', 'late'); end if;
+  my_team := (r.state->'teams'->>(me->>'color'))::int;   -- the board the host uploads says which side each colour is on
+  if my_team is null then return jsonb_build_object('ok', false, 'reason', 'no_state'); end if;
+  if p.coins < r.entry then return jsonb_build_object('ok', false, 'reason', 'coins', 'coins', p.coins); end if;
+  insert into public.stakes (room, user_id, entry, team) values (k, p.id, r.entry, my_team);
+  bal := public.add_coins(p.id, -r.entry, 'table', k);
+  return jsonb_build_object('ok', true, 'coins', bal);
+end $$;
+
+-- pays a table out once the players' apps agree on the winner; on any disagreement everyone gets their entry back
+create or replace function public.stake_settle(p_room text, p_force boolean default false) returns void
+language plpgsql security definer set search_path = public as $$
+declare n int; nrep int; kinds int; win int; pot int; v_fee int; winners int; share int; rest int; st record; r public.rooms; first_rep timestamptz;
+begin
+  select count(*), count(report), count(distinct report), min(report), coalesce(sum(entry), 0), min(reported_at)
+    into n, nrep, kinds, win, pot, first_rep from public.stakes where room = p_room and status = 'held';
+  if n = 0 then return; end if;
+  select * into r from public.rooms where code = split_part(p_room, ':', 1)
+    and p_room = code || ':' || floor(extract(epoch from started_at))::bigint;
+  if kinds > 1 or (r.code is not null and r.state->>'phase' = 'over' and nrep > 0 and (r.state->>'winnerTeam')::int <> win) then
+    for st in select * from public.stakes where room = p_room and status = 'held' for update loop
+      perform public.add_coins(st.user_id, st.entry, 'table_refund', p_room);
+      update public.stakes set status = 'refunded', paid = st.entry, settled_at = now() where room = p_room and user_id = st.user_id;
+    end loop;
+    return;
+  end if;
+  if nrep = 0 then
+    if p_force then   -- nobody reported for hours: give everyone their entry back
+      for st in select * from public.stakes where room = p_room and status = 'held' for update loop
+        perform public.add_coins(st.user_id, st.entry, 'table_refund', p_room);
+        update public.stakes set status = 'refunded', paid = st.entry, settled_at = now() where room = p_room and user_id = st.user_id;
+      end loop;
+    end if;
+    return;
+  end if;
+  -- wait for everyone, or two minutes after the first report (a player who left doesn't hold up the table)
+  if nrep < n and now() - first_rep < interval '2 minutes' and not p_force then return; end if;
+  select count(*) into winners from public.stakes where room = p_room and status = 'held' and team = win;
+  if winners = 0 then
+    for st in select * from public.stakes where room = p_room and status = 'held' for update loop
+      perform public.add_coins(st.user_id, st.entry, 'table_refund', p_room);
+      update public.stakes set status = 'refunded', paid = st.entry, settled_at = now() where room = p_room and user_id = st.user_id;
+    end loop;
+    return;
+  end if;
+  v_fee := floor(pot * least(greatest(public.cfgn('stake_fee_pct', 10), 0), 50) / 100.0);
+  share := (pot - v_fee) / winners;
+  rest := (pot - v_fee) - share * winners;   -- an odd coin left over goes to the fee
+  v_fee := v_fee + rest;
+  for st in select * from public.stakes where room = p_room and status = 'held' order by user_id for update loop
+    if st.team = win then
+      perform public.add_coins(st.user_id, share, 'table_win', p_room);
+      update public.stakes set status = 'won', paid = share, settled_at = now() where room = p_room and user_id = st.user_id;
+    else
+      update public.stakes set status = 'lost', paid = 0, settled_at = now() where room = p_room and user_id = st.user_id;
+    end if;
+  end loop;
+  update public.stakes set fee = v_fee
+    where room = p_room and user_id = (select user_id from public.stakes where room = p_room order by user_id limit 1);
+end $$;
+
+create or replace function public.stake_sweep() returns void
+language plpgsql security definer set search_path = public as $$
+declare x record;
+begin
+  for x in select room from public.stakes where status = 'held' group by room
+           having min(reported_at) < now() - interval '2 minutes' or min(created_at) < now() - interval '3 hours' limit 20 loop
+    perform public.stake_settle(x.room, (select min(created_at) < now() - interval '3 hours' from public.stakes where room = x.room and status = 'held'));
+  end loop;
+end $$;
+
+create or replace function public.stake_report(p_room text, p_winner int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; st public.stakes; bal bigint;
+begin
+  p := public.me_checked();
+  -- this player's latest table in the room
+  select * into st from public.stakes where split_part(room, ':', 1) = upper(p_room) and user_id = p.id order by created_at desc limit 1;
+  if st.room is not null then
+    update public.stakes set report = p_winner, reported_at = now()
+      where room = st.room and user_id = p.id and status = 'held' and report is null;
+    perform public.stake_settle(st.room);
+  end if;
+  perform public.stake_sweep();
+  select * into st from public.stakes where room = st.room and user_id = p.id;
+  select coins into bal from public.profiles where id = p.id;
+  if st.room is null then return jsonb_build_object('ok', false, 'reason', 'no_stake', 'coins', bal); end if;
+  return jsonb_build_object('ok', true, 'status', st.status, 'entry', st.entry, 'paid', st.paid, 'coins', bal);
+end $$;
+
 create or replace function public.claim_ad_reward() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare p public.profiles; n int; reward int; bal bigint;
@@ -435,7 +567,8 @@ end $$;
 drop trigger if exists rooms_guard on public.rooms;
 create trigger rooms_guard before insert or update on public.rooms for each row execute function public.rooms_guard();
 
-create or replace function public.room_sync(p_code text, p_mode text, p_status text, p_players jsonb, p_state jsonb) returns jsonb
+drop function if exists public.room_sync(text, text, text, jsonb, jsonb);
+create or replace function public.room_sync(p_code text, p_mode text, p_status text, p_players jsonb, p_state jsonb, p_entry int default 0) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare p public.profiles; r public.rooms;
 begin
@@ -447,9 +580,11 @@ begin
     r := null;
   end if;
   if r.code is null then
-    insert into public.rooms (code, host, mode, status, players, state) values (upper(p_code), p.id, p_mode, p_status, coalesce(p_players, '[]'), p_state) returning * into r;
+    insert into public.rooms (code, host, mode, status, players, state, entry) values (upper(p_code), p.id, p_mode, p_status, coalesce(p_players, '[]'), p_state, greatest(coalesce(p_entry, 0), 0)) returning * into r;
   else
-    update public.rooms set mode = p_mode, status = p_status, players = coalesce(p_players, players), state = p_state where code = r.code returning * into r;
+    -- the entry can't change once the game has started
+    update public.rooms set mode = p_mode, status = p_status, players = coalesce(p_players, players), state = p_state,
+      entry = case when r.status = 'lobby' then greatest(coalesce(p_entry, 0), 0) else r.entry end where code = r.code returning * into r;
   end if;
   return jsonb_build_object('ok', true, 'closed', r.closed, 'reason', r.close_reason);
 end $$;
@@ -473,6 +608,8 @@ begin
     'coins_total', (select coalesce(sum(coins), 0) from public.profiles),
     'coins_today', (select coalesce(sum(delta), 0) from public.coin_tx where delta > 0 and (created_at at time zone 'Asia/Dhaka')::date = public.today_bd()),
     'purchases_today', (select count(*) from public.purchases where (created_at at time zone 'Asia/Dhaka')::date = public.today_bd()),
+    'tables_today', (select count(distinct room) from public.stakes where (created_at at time zone 'Asia/Dhaka')::date = public.today_bd()),
+    'fee_today', (select coalesce(sum(fee), 0) from public.stakes where (settled_at at time zone 'Asia/Dhaka')::date = public.today_bd()),
     'banned', (select count(*) from public.profiles where banned));
 end $$;
 
@@ -518,10 +655,13 @@ alter table public.friendships enable row level security;
 alter table public.notifications enable row level security;
 alter table public.rooms enable row level security;
 alter table public.admins enable row level security;
+alter table public.stakes enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles for select using (id = auth.uid() or public.is_admin());
 drop policy if exists "own coins" on public.coin_tx;
+drop policy if exists "own stakes" on public.stakes;
+create policy "own stakes" on public.stakes for select using (user_id = auth.uid() or public.is_admin());
 create policy "own coins" on public.coin_tx for select using (user_id = auth.uid() or public.is_admin());
 drop policy if exists "read config" on public.app_config;
 create policy "read config" on public.app_config for select using (true);
@@ -558,6 +698,8 @@ grant usage, select on all sequences in schema public to authenticated;
 revoke execute on all functions in schema public from public, anon;
 grant execute on all functions in schema public to authenticated;
 revoke execute on function public.add_coins(uuid, bigint, text, text) from authenticated;
+revoke execute on function public.stake_settle(text, boolean) from authenticated;
+revoke execute on function public.stake_sweep() from authenticated;
 revoke execute on function public.credit_purchase(uuid, text, text, text) from authenticated;
 grant execute on function public.credit_purchase(uuid, text, text, text) to service_role;
 grant execute on function public.add_coins(uuid, bigint, text, text) to service_role;

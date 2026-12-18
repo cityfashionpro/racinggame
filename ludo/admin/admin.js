@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=20';
-import { Board, PAL } from '../src/board.js?v=20';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=20';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=21';
+import { Board, PAL } from '../src/board.js?v=21';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=21';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -50,7 +50,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=20'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=21'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -110,7 +110,8 @@ async function loadStats() {
   const items = [
     ['online', 'এখন অনলাইনে', 'live'], ['games_playing', 'এখন খেলা চলছে', 'live'], ['rooms_live', 'খোলা রুম'],
     ['players', 'মোট খেলোয়াড়'], ['new_today', 'আজ নতুন'], ['coins_today', 'আজ দেওয়া কয়েন'],
-    ['coins_total', 'সবার কাছে মোট কয়েন'], ['purchases_today', 'আজ কেনা'], ['banned', 'নিষেধ করা'],
+    ['coins_total', 'সবার কাছে মোট কয়েন'], ['purchases_today', 'আজ কেনা'], ['tables_today', 'আজ কয়েনের টেবিল'],
+    ['fee_today', 'আজ অ্যাডমিন ফি (কয়েন)'], ['banned', 'নিষেধ করা'],
   ];
   $('#stats').innerHTML = items.map(([k, l, c]) => `<div class="stat ${c || ''}"><b>${num(s[k])}</b><span>${l}</span></div>`).join('');
 }
@@ -369,7 +370,7 @@ async function loadSent() {
 // ---------------------------------------------------------------- settings
 async function loadConfig() {
   const list = await q(sb.from('app_config').select('*').order('key', { ascending: true }));
-  const SWITCHES = ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'coins_online_only'];
+  const SWITCHES = ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'];
   const rank = c => { const i = SWITCHES.indexOf(c.key); return i < 0 ? 99 : i; };
   const rows = list.filter(c => typeof c.value !== 'object' || c.value === null).sort((a, b) => rank(a) - rank(b));
   $('#config-rows').innerHTML = rows.map((c, n) => {
@@ -377,7 +378,7 @@ async function loadConfig() {
     const input = typeof v === 'boolean'
       ? `<select data-k="${esc(c.key)}" data-t="b"><option value="true" ${v ? 'selected' : ''}>চালু</option><option value="false" ${v ? '' : 'selected'}>বন্ধ</option></select>`
       : `<input data-k="${esc(c.key)}" data-t="n" type="number" step="any" min="0" value="${esc(v)}">`;
-    const head = n === 0 && rank(c) < 99 ? '<tr class="cfg-h"><th colspan="2">খেলার ধরন আর কয়েন: চালু বা বন্ধ</th></tr>'
+    const head = n === 0 && rank(c) < 99 ? '<tr class="cfg-h"><th colspan="2">খেলার ধরন, কয়েন আর টেবিল: চালু বা বন্ধ</th></tr>'
       : rank(c) === 99 && n > 0 && rank(rows[n - 1]) < 99 ? '<tr class="cfg-h"><th colspan="2">কয়েন, বিজ্ঞাপন আর সময়</th></tr>' : '';
     return `${head}<tr class="${rank(c) < 99 ? 'cfg-sw' : ''}"><td>${esc(c.note || c.key)}<small>${esc(c.key)}</small></td><td>${input}</td></tr>`;
   }).join('');

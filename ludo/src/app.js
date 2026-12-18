@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=20';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=20';
-import { Board, PAL } from './board.js?v=20';
-import { sfx, sound, setSound } from './sound.js?v=20';
-import { chooseMove } from './bot.js?v=20';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=20';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=20';
-import { music } from './music.js?v=20';
-import { VoiceHost, VoiceClient } from './voice.js?v=20';
-import { cloud } from './cloud.js?v=20';
-import { ads, billing, push } from './native.js?v=20';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=20';
-import { CONFIG } from './config.js?v=20';
-import { probe, Door } from './match.js?v=20';
+import * as R from './rules.js?v=21';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=21';
+import { Board, PAL } from './board.js?v=21';
+import { sfx, sound, setSound } from './sound.js?v=21';
+import { chooseMove } from './bot.js?v=21';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=21';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=21';
+import { music } from './music.js?v=21';
+import { VoiceHost, VoiceClient } from './voice.js?v=21';
+import { cloud } from './cloud.js?v=21';
+import { ads, billing, push } from './native.js?v=21';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=21';
+import { CONFIG } from './config.js?v=21';
+import { probe, Door } from './match.js?v=21';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -213,6 +213,8 @@ const game = {
       await this.play(st);
       if (gid !== this.gameId) break;
       this.shownSeq = st.seq;
+      // a copy of the same state can arrive while this one animates: it must not hide the end of the game
+      this.queue = this.queue.filter(q => q.seq > st.seq);
       this.afterState(st, !this.queue.length);
     }
     this.busy = false;
@@ -434,10 +436,16 @@ const game = {
       const homes = mine.reduce((a, i) => a + st.tokens[st.colors[i]].filter(p => p === R.HOME).length, 0);
       const online = S.kind !== 'local', caps = this.myCaps || 0;
       const people = lb.seats.filter(x => x.kind === 'human').length;
-      const pays = !flag('coins_online_only') || (online && people >= 2);
+      const staked = STAKE && STAKE.gid === game.gameId && STAKE.state !== 'none' && C.on();
+      const pays = staked || !flag('coins_online_only') || (online && people >= 2);
       const noCoinNote = '<span class="nc"><b>কয়েন শুধু অনলাইনে মানুষের সাথে খেলায়</b><small>AI বা এক ফোনের খেলায় কয়েন নেই</small></span>';
       $('#res-coins').classList.toggle('nocoin', !pays);
-      if (C.on() && !pays) {
+      if (staked) {
+        recordGame(PROFILE, { won, online, captures: caps, homes, noCoins: true });
+        cloud.reportGame({ room: S.code, online, won, captures: caps, homes }).then(() => renderProfile()).catch(() => {});
+        stakeResult(st);
+        maybeInterstitial();
+      } else if (C.on() && !pays) {
         recordGame(PROFILE, { won, online, captures: caps, homes, noCoins: true });
         $('#res-coins').innerHTML = noCoinNote;
         $('#res-coins').classList.remove('hidden');
@@ -571,10 +579,12 @@ function onChange() {
   const st = stateOf();
   if (S.kind === 'local') store.set('local', S.host.snapshot());
   if (S.kind === 'host') { store.set('host', { code: S.code, t: Date.now(), snap: S.host.snapshot() }); syncRoom(); }
+  if (S.kind === 'client' && lb && !tableGate(lb)) return;
   if (st) {
     if (game.gameId == null) game.begin(st);
     else game.push(st);
     if (!game.busy) game.renderBars(game.queue.length ? stateOf() : st);
+    stakeTick(lb, st);
   } else if (S.kind !== 'local') {
     if (game.gameId != null) { game.stop(); overlay('result', false); }
     renderLobby(lb);
@@ -604,18 +614,21 @@ function renderLobby(lb) {
   $('#seg-lobby-mode').classList.toggle('hidden', !isHost);
   $$('#seg-lobby-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === lb.mode));
   const open = lb.seats.filter(s => s.kind === 'open').length;
-  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: aiOn() ? 'ছুঁলে AI খেলোয়াড় বসবে' : 'বন্ধুর অপেক্ষায়', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' }, 'l')).join('');
+  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: aiOn() && !(lb.entry > 0) ? 'ছুঁলে AI খেলোয়াড় বসবে' : 'বন্ধুর অপেক্ষায়', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' }, 'l')).join('');
   $$('#lobby-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat, s = lb.seats[i];
-    if (isHost) { if (s.kind === 'open') { if (aiOn()) S.host.setSeatKind(i, 'bot'); } else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
+    if (isHost) { if (s.kind === 'open') { if (aiOn() && !(lb.entry > 0)) S.host.setSeatKind(i, 'bot'); } else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
     else if (s.kind === 'open') S.client.sit(i);
   });
   $('#btn-start').classList.toggle('hidden', !isHost);
   $('#btn-start').disabled = open > 0;
   const modeTxt = MODE_HINT[lb.mode] || '';
   $('#lobby-hint').textContent = isHost
-    ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও।${aiOn() ? ' খালি ঘরে AI খেলোয়াড়ও বসাতে পারো।' : ''}` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
+    ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও।${aiOn() && !(lb.entry > 0) ? ' খালি ঘরে AI খেলোয়াড়ও বসাতে পারো।' : ''}` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
     : `${modeTxt} হোস্ট খেলা শুরু করবে।`;
+  const le = $('#lobby-entry');
+  le.classList.toggle('hidden', !(lb.entry > 0));
+  if (lb.entry > 0) le.innerHTML = `<span class="coin"></span><b>প্রবেশ ফি ${bn(lb.entry)} কয়েন</b><small>জিতলে পাবে ${bn(tablePay(lb.entry, lb.mode).win)} কয়েন, অ্যাডমিন ফি ${bn(tableCfg().fee)}%। কয়েন টাকায় তোলা যায় না।</small>`;
 }
 
 const MODE_HINT = {
@@ -829,7 +842,7 @@ function startHost(mode, restore = null, code = null) {
     },
   });
   host = new HostCore({
-    me: me(), mode, code, restore, timing: gameTiming(), ai: aiList(),
+    me: me(), mode, code, restore, timing: gameTiming(), ai: aiList(), entry: tableOn() ? onlineEntry : 0,
     send: (pid, m) => net.send(pid, m), broadcast: m => net.broadcast(m),
     onChange: () => onChange(), onEmoji: m => game.emoji(m), onSay: m => game.say(m),
   });
@@ -901,6 +914,108 @@ function applyFlags() {
   if (curScreen === 'setup' && ((setupKind === 'bot' && !botModeOn()) || (setupKind === 'local' && !localOn()))) goHome();
 }
 
+// ---------- coin tables: each player picks an entry, the winner side gets the pot minus the admin fee ----------
+// Coins are only for fun inside the game: they can't be cashed out, sold or sent to another player.
+let onlineEntry = 0, onlineModeNow = () => '1v1', STAKE = null;
+const ENTRY_CHIPS = [0, 10, 50, 100, 500];
+function tableCfg() {
+  const on = C.on() && cloud.cfg('stakes_enabled', true) !== false && cloud.cfg('stakes_enabled', true) !== 'false';
+  return { on, min: +cloud.cfg('stake_min', 10) || 1, max: +cloud.cfg('stake_max', 5000) || 5000, fee: Math.min(50, Math.max(0, +cloud.cfg('stake_fee_pct', 10) || 0)) };
+}
+function tableOn() { return tableCfg().on && onlineEntry > 0; }
+function tablePay(entry, mode) {
+  const n = MODE_SEATS[mode] || 2, pot = entry * n, fee = Math.floor(pot * tableCfg().fee / 100);
+  return { pot, fee, win: Math.floor((pot - fee) / (mode === '2v2' ? 2 : 1)) };
+}
+let entryCustom = false;
+function renderEntry(chips = true) {
+  const box = $('#entry-box');
+  if (!box) return;
+  const t = tableCfg();
+  box.classList.toggle('hidden', !t.on);
+  if (!t.on) { onlineEntry = 0; $('#btn-quick').disabled = $('#btn-create').disabled = false; return; }
+  if (onlineEntry && (onlineEntry < t.min || onlineEntry > t.max) && !entryCustom) onlineEntry = 0;
+  if (chips) {
+    const list = ENTRY_CHIPS.filter(v => v === 0 || (v >= t.min && v <= t.max));
+    $('#seg-entry').innerHTML = list.map(v => `<button data-e="${v}" class="${!entryCustom && v === onlineEntry ? 'on' : ''}">${v ? bn(v) : 'ফ্রি'}</button>`).join('')
+      + `<button data-e="x" class="${entryCustom ? 'on' : ''}">অন্য</button>`;
+    $$('#seg-entry button').forEach(b => b.onclick = () => {
+      sfx.unlock();
+      entryCustom = b.dataset.e === 'x';
+      $('#entry-custom').classList.toggle('hidden', !entryCustom);
+      if (entryCustom) { $('#entry-custom').value = onlineEntry || ''; $('#entry-custom').focus(); }
+      else onlineEntry = +b.dataset.e;
+      renderEntry();
+    });
+  }
+  $('#entry-custom').classList.toggle('hidden', !entryCustom);
+  $('#entry-fee').textContent = `অ্যাডমিন ফি ${bn(t.fee)}%`;
+  const have = PROFILE.coins || 0, e = onlineEntry, w = $('#entry-win');
+  let bad = false;
+  if (!e) w.textContent = 'ফ্রি খেলা: কোনো কয়েন লাগবে না।';
+  else if (e < t.min || e > t.max) { w.textContent = `প্রবেশ ফি ${bn(t.min)} থেকে ${bn(t.max)} কয়েনের মধ্যে দাও।`; bad = true; }
+  else if (have < e) { w.textContent = `তোমার কয়েন ${bn(have)}, এই টেবিলে লাগবে ${bn(e)}।`; bad = true; }
+  else { const p = tablePay(e, onlineModeNow()); w.textContent = `জিতলে পাবে ${bn(p.win)} কয়েন (সবার মিলে ${bn(p.pot)}, অ্যাডমিন ফি ${bn(p.fee)})।`; }
+  w.classList.toggle('bad', bad);
+  $('#btn-quick').disabled = $('#btn-create').disabled = bad;
+}
+function entryOk() {
+  if (!onlineEntry || !tableCfg().on) { onlineEntry = tableCfg().on ? onlineEntry : 0; return true; }
+  const t = tableCfg();
+  if (onlineEntry < t.min || onlineEntry > t.max) { message(`প্রবেশ ফি ${bn(t.min)} থেকে ${bn(t.max)} কয়েনের মধ্যে দাও।`); return false; }
+  if ((PROFILE.coins || 0) < onlineEntry) { message(`এই টেবিলে ${bn(onlineEntry)} কয়েন লাগবে, তোমার আছে ${bn(PROFILE.coins || 0)}। ফ্রি টেবিলে খেলো বা দোকান দেখো।`); return false; }
+  return true;
+}
+// a player who joins a table must be connected and have the entry
+let gateSeen = '';
+function tableGate(lb) {
+  if (!(lb.entry > 0) || lb.started) return true;
+  const key = S.code + ':' + lb.entry;
+  if (MM && lb.entry !== MM.entry) { mmSearch(); return false; }
+  if (gateSeen === key) return true;
+  let why = '';
+  if (!tableCfg().on) why = `এই রুমে ${bn(lb.entry)} কয়েনের টেবিল। এতে খেলতে ইন্টারনেটে সার্ভারের সাথে যুক্ত থাকতে হবে।`;
+  else if ((PROFILE.coins || 0) < lb.entry) why = `এই রুমে প্রবেশ ফি ${bn(lb.entry)} কয়েন, তোমার আছে ${bn(PROFILE.coins || 0)}।`;
+  if (!why) { gateSeen = key; return true; }
+  if (MM) { mmSearch(); return false; }
+  endSession(); store.del('room'); message(why, goHome);
+  return false;
+}
+// hold this player's entry when the game starts (the host's upload can lag a moment)
+function stakeTick(lb, st) {
+  if (!lb || !(lb.entry > 0) || S.kind === 'local' || !C.on() || st.phase === 'over') return;
+  if (STAKE && STAKE.gid === game.gameId) return;
+  const my = STAKE = { gid: game.gameId, code: S.code, entry: lb.entry, state: 'holding' };
+  my.done = (async () => {
+    for (let i = 0; i < 10 && STAKE === my; i++) {
+      let r;
+      try { r = await cloud.stakeHold(my.code, my.entry); } catch { r = { reason: 'net' }; }
+      if (r.ok) { my.state = 'held'; if (!r.already) toast(`প্রবেশ ফি ${bn(my.entry)} কয়েন কাটা হলো`); return; }
+      if (!['no_room', 'no_state', 'not_in_room', 'net'].includes(r.reason)) break;
+      await new Promise(ok => setTimeout(ok, 2500));
+    }
+    my.state = 'none';
+    toast('এই খেলায় তোমার প্রবেশ ফি কাটা যায়নি, তাই এটা ফ্রি খেলা হিসেবে গোনা হবে');
+  })();
+}
+async function stakeResult(st) {
+  const my = STAKE, el = $('#res-coins');
+  el.classList.remove('hidden', 'nocoin');
+  el.innerHTML = '<span class="coin"></span> টেবিলের হিসাব হচ্ছে…';
+  await my.done;
+  if (my.state !== 'held') { el.innerHTML = '<span class="coin"></span> এই খেলায় প্রবেশ ফি কাটা হয়নি'; return; }
+  for (let i = 0; i < 14; i++) {
+    let r;
+    try { r = await cloud.stakeReport(my.code, st.winnerTeam); } catch { r = {}; }
+    if (STAKE !== my) return;
+    if (r.status === 'won') { el.innerHTML = `<span class="coin"></span> +${bn(r.paid)} কয়েন জিতেছ<small>প্রবেশ ফি ছিল ${bn(r.entry)}</small>`; sfx.coin(); renderProfile(); return; }
+    if (r.status === 'lost') { el.innerHTML = `<span class="coin"></span> প্রবেশ ফি ${bn(r.entry)} কয়েন গেছে<small>পরের টেবিলে আবার চেষ্টা করো</small>`; renderProfile(); return; }
+    if (r.status === 'refunded') { el.innerHTML = `<span class="coin"></span> প্রবেশ ফি ${bn(r.entry)} কয়েন ফেরত এসেছে<small>খেলার ফল মেলেনি, তাই সবাই ফেরত পেল</small>`; renderProfile(); return; }
+    el.innerHTML = '<span class="coin"></span> অন্য খেলোয়াড়দের অপেক্ষায়…<small>সবাই না জানালে ২ মিনিট পর হিসাব হবে</small>';
+    await new Promise(ok => setTimeout(ok, 15000));
+  }
+}
+
 // ---------- auto match ----------
 const MODE_SEATS = { '1v1': 2, '2v2': 4, '3p': 3, '4p': 4 };
 const MM_WAIT = 40000;   // after this long the player may fill the room with AI
@@ -909,7 +1024,8 @@ function mmStart(mode) {
   if (typeof Peer === 'undefined') { message('অনলাইন খেলার ফাইল লোড হয়নি। পেজটা আবার খোলো।'); return; }
   sfx.unlock(); myName();
   mmStop();
-  MM = { mode, t0: Date.now(), gen: 0, phase: 'search', door: null, until: Date.now() + MM_WAIT, starting: false };
+  const entry = tableOn() ? onlineEntry : 0;
+  MM = { mode, entry, key: entry ? `${mode}-e${entry}` : mode, t0: Date.now(), gen: 0, phase: 'search', door: null, until: Date.now() + MM_WAIT, starting: false };
   overlay('match', true);
   MM.tick = setInterval(mmTick, 1000);
   mmSearch();
@@ -930,13 +1046,13 @@ async function mmSearch(note) {
   my.phase = 'search'; my.starting = false;
   if (note) netbar(note, true, 2500);
   mmRender();
-  const r = await probe(Peer, PEER_OPTS, PEER_PREFIX, my.mode);
+  const r = await probe(Peer, PEER_OPTS, PEER_PREFIX, my.key);
   if (MM !== my || gen !== my.gen) return;
   if (r && r.code) { my.phase = 'join'; my.joinAt = Date.now(); startClient(r.code); mmRender(); return; }
   if (r && r.error) netbar('সার্ভারের সাথে সংযোগ নেই। ' + ICE_HINT);
   my.phase = 'host'; my.hostAt = Date.now();
   startHost(my.mode);
-  my.door = new Door(Peer, PEER_OPTS, PEER_PREFIX, my.mode, () => ({ code: S && S.code, free: mmFree() }));
+  my.door = new Door(Peer, PEER_OPTS, PEER_PREFIX, my.key, () => ({ code: S && S.code, free: mmFree() }));
   mmRender();
 }
 function mmLobby() { return S && S.kind !== 'local' ? lobbyOf() : null; }
@@ -960,7 +1076,7 @@ async function mmTick() {
   if (my.phase === 'host' && my.door && my.door.n > 0 && mmPeople() === 1 && !my.checking && Date.now() - my.hostAt > 4000 && (Date.now() / 1000 | 0) % 5 === 0) {
     my.checking = true;
     const gen = my.gen;
-    const r = await probe(Peer, PEER_OPTS, PEER_PREFIX, my.mode, { below: my.door.n, waitMs: 2500 });
+    const r = await probe(Peer, PEER_OPTS, PEER_PREFIX, my.key, { below: my.door.n, waitMs: 2500 });
     my.checking = false;
     if (MM === my && gen === my.gen && my.phase === 'host' && mmPeople() === 1 && r && r.code) {
       my.gen++; my.door.destroy(); my.door = null; endSession();
@@ -971,7 +1087,7 @@ async function mmTick() {
   mmRender();
 }
 function mmFill() {
-  if (!MM || !S || S.kind !== 'host' || !aiOn()) return;
+  if (!MM || !S || S.kind !== 'host' || !aiOn() || MM.entry) return;
   const lb = lobbyOf();
   lb.seats.forEach((x, i) => { if (x.kind === 'open') S.host.setSeatKind(i, 'bot'); });
   // the room is full now; mmChange starts it
@@ -1004,7 +1120,7 @@ function mmRender() {
   const offer = my.phase === 'host' && !full && !my.starting && Date.now() > my.until;
   if (offer && !acts.dataset.on) {
     acts.dataset.on = '1';
-    acts.innerHTML = aiOn()
+    acts.innerHTML = aiOn() && !my.entry
       ? `<p>${people > 1 ? 'আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?' : 'এখন কাউকে পাওয়া যাচ্ছে না।'}</p>
       <button class="primary green" id="btn-mm-ai"><span class="bi">▶</span>${people > 1 ? 'বাকি ঘরে AI বসিয়ে শুরু' : 'AI-এর সাথে খেলো'}</button>
       <button id="btn-mm-more">আরো খুঁজো</button>`
@@ -1317,10 +1433,10 @@ async function addFriend() {
 // with Google Play billing and the online backend; elsewhere the packs show
 // with a note, and nothing is handed out as if it were paid.
 const DEFAULT_PACKS = [
-  { product_id: 'coins_1000', title: 'ছোট থলি', coins: 1000, bonus: 0, badge: '' },
-  { product_id: 'coins_5000', title: 'বড় থলি', coins: 5000, bonus: 500, badge: '' },
-  { product_id: 'coins_12000', title: 'কয়েনের বাক্স', coins: 12000, bonus: 2000, badge: 'জনপ্রিয়' },
-  { product_id: 'coins_30000', title: 'রাজার খাজানা', coins: 30000, bonus: 8000, badge: 'সেরা দাম' },
+  { product_id: 'coins_100', title: 'ছোট থলি', coins: 100, bonus: 0, badge: '', tk: 100 },
+  { product_id: 'coins_500', title: 'বড় থলি', coins: 500, bonus: 25, badge: '', tk: 500 },
+  { product_id: 'coins_1000', title: 'কয়েনের বাক্স', coins: 1000, bonus: 100, badge: 'জনপ্রিয়', tk: 1000 },
+  { product_id: 'coins_5000', title: 'রাজার খাজানা', coins: 5000, bonus: 750, badge: 'সেরা দাম', tk: 5000 },
 ];
 const PILE = n => '<span class="pile">' + Array.from({ length: n }, (_, i) => `<span class="coin" style="--k:${i}"></span>`).join('') + '</span>';
 let shopBusy = false;
@@ -1345,15 +1461,16 @@ async function openShop() {
       ${PILE(Math.min(6, 1 + i * 2))}
       <b>${bn((+o.coins).toLocaleString('en-US'))}</b>
       <small>${o.bonus ? `+${bn((+o.bonus).toLocaleString('en-US'))} বোনাস` : esc(o.title)}</small>
+      ${!price && (o.tk || o.coins) ? `<small class="tk">৳${bn((+(o.tk || o.coins)).toLocaleString('en-US'))}</small>` : ''}
       ${o.ends_at ? `<small class="ends">অফার শেষ ${new Date(o.ends_at).toLocaleDateString('bn-BD')}</small>` : ''}
       <button class="sh-buy" ${price ? '' : 'disabled'}>${label}</button>
     </div>`;
   }).join('');
   $('#shop-note').textContent = shopOn
-    ? 'কয়েন শুধু খেলার ভেতরে মজার জন্য: টাকায় ফেরত, অন্যকে পাঠানো বা বাজি ধরা যায় না। কেনাকাটা Google Play দিয়ে হয়।'
+    ? 'কয়েন টাকায় তোলা যায় না। কয়েন শুধু খেলার ভেতরে মজার জন্য, অন্যকে পাঠানো যায় না। কেনাকাটা Google Play দিয়ে হয়।'
     : app
-      ? 'কয়েন কেনা শীঘ্রই চালু হবে। কয়েন শুধু খেলার ভেতরে মজার জন্য: টাকায় ফেরত বা বাজি ধরা যায় না।'
-      : 'কয়েন কেনা আর বিজ্ঞাপন দেখে কয়েন পাওয়া Android অ্যাপে চালু হবে। খেলা জিতেও কয়েন পাবে। কয়েন শুধু খেলার ভেতরে মজার জন্য।';
+      ? 'কয়েন কেনা শীঘ্রই চালু হবে। কয়েন টাকায় তোলা যায় না, শুধু খেলার মজার জন্য।'
+      : 'কয়েন কেনা আর বিজ্ঞাপন দেখে কয়েন পাওয়া Android অ্যাপে চালু হবে। অনলাইনে মানুষের সাথে খেলে জিতেও কয়েন পাবে। কয়েন টাকায় তোলা যায় না।';
   const w = $('#btn-watch-ad');
   if (w && adsOn) w.onclick = watchAd;
   $$('#shop-list .sh-buy').forEach(b => { if (!b.disabled) b.onclick = () => buyCoins(b.closest('.pack').dataset.pid, b); });
@@ -1401,14 +1518,14 @@ async function buyCoins(pid, btn) {
 }
 async function cloudStart() {
   if (!cloud.enabled) return;
-  cloud.on('profile', p => cloudProfile(p));
+  cloud.on('profile', p => { cloudProfile(p); renderEntry(false); });
   cloud.on('ready', () => {
     cloudUI(); notesBadge();
     // purchases that were paid but not yet counted (for example the app closed)
     if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
     if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
   });
-  cloud.on('live', () => { applyFlags(); renderEvent(); if (isNativeApp()) startAds(); });
+  cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); if (isNativeApp()) startAds(); });
   cloud.on('notes', () => notesBadge());
   cloud.on('note', n => onNote(n));
   cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।' + (botModeOn() || localOn() ? ' তুমি ' + [botModeOn() && 'AI-এর সাথে', localOn() && 'এক ফোনে'].filter(Boolean).join(' আর ') + ' খেলতে পারবে।' : '')); });
@@ -1436,7 +1553,7 @@ function roomPlayers() {
 function syncRoom() {
   if (!S || S.kind !== 'host' || !C.on()) return;
   const st = S.host.state;
-  cloud.roomSync(S.code, S.host.mode, !st ? 'lobby' : st.phase === 'over' ? 'ended' : 'playing', roomPlayers(), st);
+  cloud.roomSync(S.code, S.host.mode, !st ? 'lobby' : st.phase === 'over' ? 'ended' : 'playing', roomPlayers(), st, S.host.entry || 0);
 }
 
 // ---------- wiring ----------
@@ -1468,8 +1585,11 @@ function wire() {
   $$('#seg-online-mode button').forEach(b => b.onclick = () => { onlineMode = b.dataset.mode; $$('#seg-online-mode button').forEach(x => x.classList.toggle('on', x === b)); });
   $$('#seg-setup-mode button').forEach(b => b.onclick = () => { setupMode = b.dataset.mode; buildSetupSeats(); });
   $$('#seg-lobby-mode button').forEach(b => b.onclick = () => S && S.kind === 'host' && S.host.setMode(b.dataset.mode));
-  $('#btn-create').onclick = () => { sfx.unlock(); myName(); startHost(onlineMode); };
-  $('#btn-quick').onclick = () => mmStart(onlineMode);
+  $('#btn-create').onclick = () => { if (!entryOk()) return; sfx.unlock(); myName(); startHost(onlineMode); };
+  $('#btn-quick').onclick = () => { if (!entryOk()) return; mmStart(onlineMode); };
+  onlineModeNow = () => onlineMode;
+  $$('#seg-online-mode button').forEach(b => b.addEventListener('click', () => renderEntry()));
+  $('#entry-custom').oninput = () => { onlineEntry = Math.max(0, Math.floor(+$('#entry-custom').value || 0)); renderEntry(false); };
   $('#btn-mm-cancel').onclick = () => { mmStop(); quitGame(); };
   $('#pc-coins').onclick = () => { sfx.unlock(); openShop(); };
   $('#in-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });

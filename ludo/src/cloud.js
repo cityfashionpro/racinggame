@@ -6,9 +6,9 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=20';
+import { CONFIG, cloudConfigured } from './config.js?v=21';
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=20', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=21', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -115,6 +115,17 @@ export const cloud = {
     this.setCoins(r && r.coins);
     return r;
   },
+  // coin tables: the entry is held when the game starts, the pot is paid when the players' apps agree on the winner
+  async stakeHold(room, entry) {
+    const r = await this.rpc('stake_hold', { p_room: room, p_entry: entry | 0 });
+    this.setCoins(r && r.coins);
+    return r || {};
+  },
+  async stakeReport(room, winner) {
+    const r = await this.rpc('stake_report', { p_room: room, p_winner: winner | 0 });
+    this.setCoins(r && r.coins);
+    return r || {};
+  },
   async claimAd() {
     const r = await this.rpc('claim_ad_reward');
     this.setCoins(r && r.coins);
@@ -154,9 +165,9 @@ export const cloud = {
 
   // ---- live rooms: the host keeps the room's row up to date for the admin panel ----
   // Called on every change; sends at most about once a second.
-  roomSync(code, mode, status, players, state) {
+  roomSync(code, mode, status, players, state, entry = 0) {
     if (!this.ready || !code) return;
-    const want = { code, mode, status, players, state };
+    const want = { code, mode, status, players, state, entry: entry | 0 };
     const r = this._room && this._room.code === code ? this._room : (this._room = { code, sent: 0, timer: null, closed: false });
     r.want = want;
     if (r.timer) return;
@@ -165,7 +176,7 @@ export const cloud = {
       r.timer = null; r.sent = Date.now();
       const w = r.want;
       try {
-        const res = await this.rpc('room_sync', { p_code: w.code, p_mode: w.mode, p_status: w.status, p_players: w.players, p_state: w.state });
+        const res = await this.rpc('room_sync', { p_code: w.code, p_mode: w.mode, p_status: w.status, p_players: w.players, p_state: w.state, p_entry: w.entry });
         if (res && res.closed && !r.closed) { r.closed = true; emit('roomClosed', { code, reason: res.reason }); }
       } catch {}
       if (!r.sub && this.sb) {
@@ -182,7 +193,7 @@ export const cloud = {
     if (!r || r.code !== code) return;
     clearTimeout(r.timer); r.timer = null;
     if (r.sub) { try { this.sb.removeChannel(r.sub); } catch {} }
-    if (!r.closed && r.want) this.rpc('room_sync', { p_code: code, p_mode: r.want.mode, p_status: 'ended', p_players: r.want.players, p_state: null }).catch(() => {});
+    if (!r.closed && r.want) this.rpc('room_sync', { p_code: code, p_mode: r.want.mode, p_status: 'ended', p_players: r.want.players, p_state: null, p_entry: r.want.entry | 0 }).catch(() => {});
     this._room = null;
   },
 };

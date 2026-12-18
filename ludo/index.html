@@ -7,7 +7,7 @@
 <title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -63,6 +63,13 @@
         <button data-mode="3p">৩ জন</button>
         <button data-mode="4p">৪ জন</button>
       </div>
+      <div class="entry hidden" id="entry-box">
+        <div class="entry-h"><b>প্রবেশ ফি</b><small id="entry-fee"></small></div>
+        <div class="chips" id="seg-entry"></div>
+        <input class="entry-in hidden" id="entry-custom" type="number" inputmode="numeric" min="0" placeholder="কত কয়েন?">
+        <p class="entry-win" id="entry-win"></p>
+        <p class="entry-note">কয়েন শুধু খেলার মজার জন্য: টাকায় তোলা যায় না, অন্যকে পাঠানোও যায় না।</p>
+      </div>
       <button class="primary green quick" id="btn-quick"><span class="bi">⚡</span>অটো ম্যাচ<small>অচেনা খেলোয়াড়ের সাথে, কোড লাগবে না</small></button>
       <button class="primary" id="btn-create"><span class="bi">＋</span>বন্ধুদের জন্য রুম বানাও</button>
     </div>
@@ -97,6 +104,7 @@
       <button id="btn-share"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="6" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="M8.3 10.8 15.2 7.2M8.3 13.2l6.9 3.6"/></svg>লিংক পাঠাও</button>
       <button id="btn-copy"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>কোড কপি</button>
     </div>
+    <p class="lobby-entry hidden" id="lobby-entry"></p>
     <p class="hint" id="lobby-hint"></p>
     <div class="seg modes hidden" id="seg-lobby-mode">
       <button data-mode="1v1">1 vs 1</button>
@@ -237,6 +245,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=20"></script>
+<script type="module" src="src/app.js?v=21"></script>
 </body>
 </html>

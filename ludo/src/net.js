@@ -2,9 +2,9 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=20';
-import { chooseMove } from './bot.js?v=20';
-import { DEFAULT_AI, pickLine } from './ai.js?v=20';
+import * as R from './rules.js?v=21';
+import { chooseMove } from './bot.js?v=21';
+import { DEFAULT_AI, pickLine } from './ai.js?v=21';
 
 export const PROTO = 1;
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
@@ -52,7 +52,7 @@ export class HostCore {
    * me: {pid, name}; send(pid, msg) and broadcast(msg) deliver to remote players.
    * local: true for a game on one device (no remote players, no turn timer).
    */
-  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null }) {
+  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null, entry = 0 }) {
     this.me = me;
     this.code = code;
     this.send = send;
@@ -67,6 +67,8 @@ export class HostCore {
     this.timer = null;
     this.turnDeadline = 0;
     this.rejoinTimers = {};
+    // coins each player puts in at an online table (0 = free); people only, no AI
+    this.entry = local ? 0 : Math.max(0, (restore ? restore.entry : entry) | 0);
     if (restore) {
       this.mode = restore.mode;
       this.seats = restore.seats.map(s => ({ ...s, connected: s.pid === me.pid || s.kind === 'bot' || (local && s.kind === 'human') }));
@@ -84,10 +86,10 @@ export class HostCore {
     }
   }
 
-  snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code }; }
+  snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code, entry: this.entry }; }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry };
   }
 
   stateMsg() {
@@ -119,6 +121,7 @@ export class HostCore {
     if (this.state) return;
     const s = this.seats[i];
     if (!s || (s.kind === 'human' && s.pid && s.pid !== '__local' + i)) return;
+    if (kind === 'bot' && this.entry > 0) return;
     if (kind === 'bot') this.seats[i] = { ...s, ...this.persona(i, which), kind: 'bot', pid: null, connected: true };
     else if (kind === 'local') this.seats[i] = { ...s, kind: 'human', pid: '__local' + i, name: 'খেলোয়াড় ' + (i + 1), connected: true };
     else this.seats[i] = { ...s, kind: 'open', pid: null, uid: '', name: '', avatar: '', connected: false };
