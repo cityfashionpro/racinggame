@@ -3,6 +3,7 @@ import * as R from './rules.js';
 import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js';
 import { Board, PAL } from './board.js';
 import { sfx, sound, setSound } from './sound.js';
+import { chooseMove } from './bot.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -19,6 +20,7 @@ const store = {
 };
 const PARAMS = new URLSearchParams(location.search);
 const TAB = (PARAMS.get('tab') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
+const AUTO = !!TAB && PARAMS.has('auto'); // test only: this tab plays itself
 let PID = TAB ? 'tab' + TAB : store.get('pid');
 if (!PID) { PID = rid(); store.set('pid', PID); }
 function myName() {
@@ -218,6 +220,10 @@ const game = {
     const lb = lobbyOf();
     const name = lb.seats[st.turn].name;
     if (myTurn) this.lastMine = st.turn;
+    if (myTurn && AUTO) setTimeout(() => {
+      if (this.shownSeq !== st.seq) return;
+      if (st.phase === 'roll') this.tapDice(bar); else { const m = chooseMove(st); if (m) this.tapMove(m); }
+    }, 250);
     const who = S.kind === 'local' && mine.length > 1 ? `${name}, ` : '';
     if (st.phase === 'roll') {
       if (myTurn) {
@@ -503,8 +509,8 @@ class PeerClientNet {
     const conn = this.peer.connect(PEER_PREFIX + this.code, { reliable: true, serialization: 'json' });
     this.conn = conn;
     dbg('connecting…');
-    const to = setTimeout(() => { if (!conn.open) { dbg('conn timeout'); try { conn.close(); } catch {} this.retry(); } }, 12000);
-    conn.on('open', () => { dbg('conn open'); clearTimeout(to); this.tries = 0; this.last = Date.now(); this.cb.onOpen(); });
+    const to = setTimeout(() => { if (!conn.open) { dbg('conn timeout'); this.fails = (this.fails || 0) + 1; if (this.fails >= 2) this.cb.onStatus('p2p'); try { conn.close(); } catch {} this.retry(); } }, 12000);
+    conn.on('open', () => { dbg('conn open'); clearTimeout(to); this.tries = 0; this.fails = 0; this.last = Date.now(); this.cb.onOpen(); });
     conn.on('data', m => {
       this.last = Date.now();
       if (m && m.t === 'ping') { try { conn.send({ t: 'pong' }); } catch {} return; }
@@ -570,6 +576,7 @@ function startClient(code) {
       if (s === 'nohost') netbar(S && S.client && S.client.lobby ? 'হোস্টের সাথে সংযোগ নেই, আবার চেষ্টা করছি…' : `রুম ${code} খুঁজছি… হোস্টের পেজ খোলা আছে তো?`);
       else if (s === 'lost') netbar('সংযোগ কেটে গেছে, আবার জোড়া লাগাচ্ছি…');
       else if (s === 'net') netbar('ইন্টারনেট নেই? আবার চেষ্টা করছি…');
+      else if (s === 'p2p') netbar('রুম পাওয়া গেছে, কিন্তু সরাসরি জোড়া লাগছে না। আবার চেষ্টা করছি… না হলে ওয়াই-ফাই বা মোবাইল ডেটা বদলে দেখো।');
       else if (s === 'closed') { endSession(); store.del('room'); message('হোস্ট রুম বন্ধ করে দিয়েছে।', goHome); }
       else if (s === 'giveup') { endSession(); message('রুমের সাথে জোড়া লাগানো গেল না। কোডটা ঠিক আছে কিনা দেখো।', goHome); }
       else netbar('সমস্যা: ' + x);
