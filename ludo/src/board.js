@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=5';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=6';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -49,6 +49,8 @@ export function spot(color, rel, i = 0) {
   return [x + 0.5, y + 0.5];
 }
 
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
 function el(tag, attrs = {}, parent) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -74,6 +76,7 @@ export class Board {
     this.drawStatic();
     this.hintLayer = el('g', {}, this.rot);
     this.tokenLayer = el('g', {}, this.rot);
+    this.fxLayer = el('g', { 'pointer-events': 'none' }, this.rot);
     this.tokens = {}; // color -> [g]
     this.shown = {};  // color -> displayed positions
     this.colors = [];
@@ -115,6 +118,8 @@ export class Board {
       for (const [dx, dy] of [[2, 2], [4, 2], [2, 4], [4, 4]]) {
         el('circle', { cx: ox + dx, cy: oy + dy, r: 0.62, fill: PAL[c].light, stroke: PAL[c].main, 'stroke-width': 0.07 }, g);
       }
+      // glow ring shown while it is this colour's turn
+      el('rect', { x: ox + 0.08, y: oy + 0.08, width: 5.84, height: 5.84, rx: 0.55, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.16, class: 'yard-glow', 'data-color': c }, g);
       // little lotus mark in the yard corner
       el('path', { d: starPath(ox + 0.55, oy + 0.55, 0.28, 0.12), fill: '#ffffff88' }, g);
     }
@@ -122,7 +127,7 @@ export class Board {
     const tri = { red: '6,6 6,9 7.5,7.5', green: '6,6 9,6 7.5,7.5', yellow: '9,6 9,9 7.5,7.5', blue: '6,9 9,9 7.5,7.5' };
     for (const c of COLORS) el('polygon', { points: tri[c], fill: PAL[c].main, stroke: '#fffaf0', 'stroke-width': 0.05 }, g);
     el('circle', { cx: 7.5, cy: 7.5, r: 0.42, fill: '#fffaf0' }, g);
-    el('path', { d: starPath(7.5, 7.5, 0.3, 0.13), fill: '#e0a92c' }, g);
+    el('path', { d: starPath(0, 0, 0.3, 0.13), fill: '#e0a92c', class: 'center-star', transform: 'translate(7.5 7.5)' }, g);
     // defs
     const defs = el('defs', {}, this.svg);
     const lg = el('linearGradient', { id: 'yardShine', x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
@@ -194,10 +199,69 @@ export class Board {
     }
   }
 
-  place(g, x, y, sc = 1, lift = 0) {
+  place(g, x, y, sc = 1, lift = 0, sx = 1, sy = 1, spin = 0) {
     // keep the pawn upright whichever way the board is turned
-    g.setAttribute('transform', `translate(${x} ${y}) rotate(${-this.rotation * 90}) translate(0 ${-lift}) scale(${sc})`);
+    g.setAttribute('transform', `translate(${x} ${y}) rotate(${-this.rotation * 90}) translate(0 ${-lift}) rotate(${spin}) scale(${sc * sx} ${sc * sy})`);
     g.pos = [x, y];
+    g.sc = sc;
+  }
+
+  frames(ms, fn) {
+    return new Promise(res => {
+      const t0 = performance.now();
+      const step = now => {
+        const k = Math.min(1, (now - t0) / ms);
+        fn(k);
+        if (k < 1) requestAnimationFrame(step); else res();
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  // a little squash when a pawn lands
+  squash(g, ms = 70) {
+    const [x, y] = g.pos;
+    return this.frames(ms, k => { const s = Math.sin(Math.PI * k); this.place(g, x, y, 1, 0, 1 + 0.16 * s, 1 - 0.2 * s); });
+  }
+
+  /** burst of little sparks at board point x,y */
+  burst(x, y, color, n = 14, star = false) {
+    const parts = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 0.9 + Math.random() * 1.6;
+      const p = star ? el('path', { d: starPath(0, 0, 0.16, 0.07), fill: color }, this.fxLayer) : el('circle', { r: 0.07 + Math.random() * 0.08, fill: color }, this.fxLayer);
+      parts.push({ p, a, v, r: Math.random() * 360 });
+    }
+    this.frames(650, k => {
+      for (const q of parts) {
+        const d = q.v * (1 - Math.pow(1 - k, 3));
+        q.p.setAttribute('transform', `translate(${x + Math.cos(q.a) * d} ${y + Math.sin(q.a) * d + 0.6 * k * k}) rotate(${q.r + k * 300})`);
+        q.p.setAttribute('opacity', 1 - k);
+      }
+    }).then(() => parts.forEach(q => q.p.remove()));
+  }
+
+  ripple(x, y, color) {
+    const c = el('circle', { cx: x, cy: y, r: 0.2, fill: 'none', stroke: color, 'stroke-width': 0.12 }, this.fxLayer);
+    this.frames(500, k => { c.setAttribute('r', 0.2 + k * 1.1); c.setAttribute('opacity', 1 - k); }).then(() => c.remove());
+  }
+
+  setActive(color) {
+    this.rot.querySelectorAll('.yard-glow').forEach(r => r.classList.toggle('on', r.dataset.color === color));
+  }
+
+  /** pawns drop into their yards one after another */
+  async intro() {
+    const all = [];
+    for (const c of this.colors) this.tokens[c].forEach((g, i) => all.push({ g, c, i }));
+    all.forEach(t => { t.g.style.opacity = 0; });
+    await Promise.all(all.map((t, n) => wait(n * 45).then(async () => {
+      const to = t.g.pos;
+      t.g.style.opacity = 1;
+      await this.frames(380, k => { const e = 1 - Math.pow(1 - k, 3); this.place(t.g, to[0], to[1], t.g.sc || 1, (1 - e) * 3); });
+      await this.squash(t.g, 110);
+    })));
+    this.layout();
   }
 
   tween(g, from, to, ms, hop = 0.35) {
@@ -207,7 +271,8 @@ export class Board {
         const k = Math.min(1, (now - t0) / ms);
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         const x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e;
-        this.place(g, x, y, 1 + 0.12 * Math.sin(Math.PI * k), hop * Math.sin(Math.PI * k));
+        const sn = Math.sin(Math.PI * k);
+        this.place(g, x, y, 1 + 0.1 * sn, hop * sn, 1 - 0.08 * sn, 1 + 0.12 * sn);
         if (k < 1) requestAnimationFrame(step); else res();
       };
       requestAnimationFrame(step);
@@ -225,23 +290,33 @@ export class Board {
       let cur = g.pos || spot(ev.color, from, ev.token);
       const path = [];
       if (from === -1) path.push(0); else for (let p = from + 1; p <= ev.to; p++) path.push(p);
+      if (from === -1) this.burst(cur[0], cur[1], PAL[ev.color].main, 10);
       for (const p of path) {
         const nxt = spot(ev.color, p, ev.token);
-        await this.tween(g, cur, nxt, stepMs * 0.9);
+        await this.tween(g, cur, nxt, stepMs * 0.62);
+        await this.squash(g, stepMs * 0.3);
         cur = nxt;
         onStep && onStep(p);
       }
+      this.ripple(cur[0], cur[1], PAL[ev.color].main);
       this.shown[ev.color][ev.token] = ev.to;
       if (ev.captures && ev.captures.length) {
         onCapture && onCapture();
+        this.burst(cur[0], cur[1], PAL[ev.captures[0].color].main, 22);
+        this.burst(cur[0], cur[1], '#ffffff', 10, true);
         await Promise.all(ev.captures.map(cp => {
           const cg = this.tokens[cp.color] && this.tokens[cp.color][cp.token];
           if (!cg) return null;
           this.shown[cp.color][cp.token] = -1;
-          return this.tween(cg, cg.pos, spot(cp.color, -1, cp.token), 520, 1.6);
+          const a = cg.pos, b = spot(cp.color, -1, cp.token);
+          // knocked pawn spins away in an arc back to its yard
+          return this.frames(700, k => {
+            const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+            this.place(cg, a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, 1 + 0.4 * Math.sin(Math.PI * k), 2.2 * Math.sin(Math.PI * k), 1, 1, k * 720);
+          }).then(() => this.squash(cg, 120));
         }));
       }
-      if (ev.to === HOME) onHome && onHome();
+      if (ev.to === HOME) { onHome && onHome(); this.burst(7.5, 7.5, '#f2b62c', 20, true); this.burst(7.5, 7.5, PAL[ev.color].main, 16); }
     }
     // whatever else differs (reconnects, missed messages): snap
     for (const c of state.colors) if (this.shown[c]) this.shown[c] = state.tokens[c].slice();
@@ -257,6 +332,11 @@ export class Board {
       // every pawn sharing the square can be tapped
       const p = this.shown[m.color][m.token];
       this.shown[m.color].forEach((q, i) => { if (q === p) this.tokens[m.color][i].classList.add('can-move'); });
+      const tp = this.tokens[m.color][m.token].pos;
+      if (tp) {
+        const rg = el('g', { transform: `translate(${tp[0]} ${tp[1]})` }, this.hintLayer);
+        el('circle', { r: 0.46, class: 'pulse-ring', fill: 'none', stroke: '#ffffff', 'stroke-width': 0.08 }, rg);
+      }
       if (m.to !== undefined) {
         const [x, y] = spot(m.color, m.to, m.token);
         el('circle', { cx: x, cy: y, r: 0.3, class: 'target-dot', fill: PAL[m.color].main }, this.hintLayer);

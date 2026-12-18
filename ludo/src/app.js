@@ -1,11 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=5';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=5';
-import { Board, PAL } from './board.js?v=5';
-import { sfx, sound, setSound } from './sound.js?v=5';
-import { chooseMove } from './bot.js?v=5';
+import * as R from './rules.js?v=6';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=6';
+import { Board, PAL } from './board.js?v=6';
+import { sfx, sound, setSound } from './sound.js?v=6';
+import { chooseMove } from './bot.js?v=6';
 
 const $ = s => document.querySelector(s);
+// 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const CUBE = '<div class="cube">' + [1, 2, 3, 4, 5, 6].map(n => `<div class="f f${n}">` + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<i${PIPS[n].includes(i) ? ' class="p"' : ''}></i>`).join('') + '</div>').join('') + '</div>';
+const FACE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+function cubeTo(d, v, spins = 0, ms = 0) {
+  const cube = d.querySelector('.cube');
+  if (!cube) return;
+  const [x, y] = FACE_ROT[v];
+  d._sx = (d._sx || 0) + spins * 360 * (Math.random() < 0.5 ? 1 : 2);
+  d._sy = (d._sy || 0) + spins * 360;
+  cube.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.7,.25,1.05)` : 'none';
+  cube.style.transform = `rotateX(${x + d._sx}deg) rotateY(${y + d._sy}deg)`;
+  d.dataset.v = v;
+}
 const $$ = s => [...document.querySelectorAll(s)];
 const PEER_PREFIX = 'ludoadda-v1-';
 const COLOR_BN = { red: 'লাল', green: 'সবুজ', yellow: 'হলুদ', blue: 'নীল' };
@@ -31,7 +45,11 @@ function myName() {
 
 // ---------- screens ----------
 function show(id) {
-  $$('.screen').forEach(s => s.classList.toggle('hidden', s.id !== 'scr-' + id));
+  $$('.screen').forEach(s => {
+    const on = s.id === 'scr-' + id;
+    if (on && s.classList.contains('hidden')) { s.classList.remove('enter'); void s.offsetWidth; s.classList.add('enter'); }
+    s.classList.toggle('hidden', !on);
+  });
   $('#emoji-pop').classList.add('hidden');
 }
 function overlay(id, on) { $('#ov-' + id).classList.toggle('hidden', !on); }
@@ -101,7 +119,7 @@ const game = {
     this.board = new Board($('#board'));
     this.board.onTap = m => this.tapMove(m);
     $$('.pbar').forEach(b => {
-      b.innerHTML = '<div class="av"><span></span><div class="ring"></div></div><div class="info"><div class="nm"></div><div class="sub"></div></div><button class="dice" aria-label="ছক্কা চালো"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></button>';
+      b.innerHTML = '<div class="av"><span></span><div class="ring"></div></div><div class="info"><div class="nm"></div><div class="sub"></div></div><button class="dice" aria-label="ছক্কা চালো">' + CUBE + '</button>';
       b.querySelector('.dice').addEventListener('click', () => this.tapDice(b));
     });
   },
@@ -116,6 +134,9 @@ const game = {
     this.board.setRotation((3 - { red: 0, green: 1, yellow: 2, blue: 3 }[myColor] + 4) % 4);
     this.board.reset(state);
     this.board.setHints([]);
+    const bw = $('.board-wrap');
+    bw.classList.remove('enter'); void bw.offsetWidth; bw.classList.add('enter');
+    if (state.seq <= 1) { this.intro = this.board.intro(); }
     this.shownSeq = state.seq;
     this.dice = {};
     this.renderBars(state);
@@ -159,32 +180,31 @@ const game = {
       d.classList.remove('mine', 'idle');
       d.classList.add('rolling');
       sfx.dice();
-      const t0 = performance.now();
-      while (performance.now() - t0 < DEFAULT_TIMING.diceMs - 100) {
-        this.face(d, 1 + Math.floor(Math.random() * 6));
-        await wait(70);
-      }
+      cubeTo(d, e.dice, 2, DEFAULT_TIMING.diceMs - 120);
+      await wait(DEFAULT_TIMING.diceMs - 80);
       d.classList.remove('rolling');
-      this.face(d, e.dice);
+      d.classList.add('landed');
+      setTimeout(() => d.classList.remove('landed'), 400);
       this.dice[e.color] = e.dice;
-      if (e.dice === 6) sfx.six();
+      if (e.dice === 6) { sfx.six(); d.classList.add('six'); setTimeout(() => d.classList.remove('six'), 900); }
       if (e.type === 'noMove') { toast(e.dice === 6 ? 'চালার মতো গুটি নেই' : 'চাল নেই'); await wait(650); }
       if (e.type === 'threeSixes') { toast('পরপর তিন ছক্কা! পালা বাতিল'); await wait(900); }
     } else if (e.type === 'move') {
       await this.board.animateTo(st, {
         stepMs: DEFAULT_TIMING.stepMs,
         onStep: p => sfx.step(p),
-        onCapture: () => { sfx.capture(); toast('কেটে দিয়েছে!'); vibrate(80); },
+        onCapture: () => { sfx.capture(); toast('কেটে দিয়েছে!'); vibrate(80); shake(); },
         onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); },
       });
     }
   },
 
-  face(d, v) { d.className = d.className.replace(/\bd\d\b/g, '').trim() + ' d' + v; },
+  face(d, v) { cubeTo(d, v); },
 
   renderBars(st, rolling = null) {
     const lb = lobbyOf();
     $$('.pbar').forEach(b => { b.classList.add('empty'); b.classList.remove('active', 'away'); });
+    this.board.setActive(st.phase === 'over' ? null : (rolling || st.colors[st.turn]));
     const mine = mySeats();
     st.colors.forEach((c, i) => {
       const b = this.bar(c);
@@ -202,8 +222,9 @@ const game = {
       b.querySelector('.sub').textContent = sub;
       const active = st.phase !== 'over' && (rolling ? rolling === c : st.turn === i);
       b.classList.toggle('active', active);
+      if (active) this.board.setActive(c);
       const d = b.querySelector('.dice');
-      if (!d.className.match(/\bd\d\b/)) this.face(d, this.dice?.[c] || 6);
+      if (!d.dataset.v) this.face(d, this.dice?.[c] || 6);
     });
   },
 
@@ -301,6 +322,7 @@ const game = {
     else title = `${names.join(' আর ')} জিতেছে`;
     const won = title.includes('🎉') || (S.kind === 'local' && mine.length > 1);
     won ? sfx.win() : sfx.lose();
+    if (won) confetti();
     $('.trophy').textContent = won ? '🏆' : '🎲';
     $('#res-title').textContent = title;
     // order: finished first, then by progress
@@ -326,6 +348,7 @@ const game = {
     if (!c) return;
     const b = this.bar(c);
     b.querySelector('.bubble')?.remove();
+    b.classList.remove('wiggle'); void b.offsetWidth; b.classList.add('wiggle');
     const el = document.createElement('div');
     el.className = 'bubble';
     el.textContent = msg.e;
@@ -339,9 +362,38 @@ function bn(n) { return String(n).replace(/\d/g, d => '০১২৩৪৫৬৭�
 function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
+function confetti() {
+  const cv = document.createElement('canvas');
+  cv.className = 'confetti';
+  document.body.appendChild(cv);
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  const g = cv.getContext('2d');
+  const cols = ['#e5484d', '#2fa36b', '#f2b62c', '#3b7be0', '#ffffff', '#ff9ad5'];
+  const ps = Array.from({ length: 160 }, () => ({
+    x: Math.random() * cv.width, y: -Math.random() * cv.height * 0.6, w: (6 + Math.random() * 8) * dpr, h: (8 + Math.random() * 10) * dpr,
+    vx: (Math.random() - 0.5) * 3 * dpr, vy: (2 + Math.random() * 4) * dpr, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, c: cols[Math.floor(Math.random() * cols.length)],
+  }));
+  const t0 = performance.now();
+  const step = now => {
+    g.clearRect(0, 0, cv.width, cv.height);
+    for (const p of ps) {
+      p.x += p.vx + Math.sin((now + p.r * 1000) / 400) * dpr; p.y += p.vy; p.r += p.vr;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2))); g.restore();
+    }
+    if (now - t0 < 4500) requestAnimationFrame(step); else cv.remove();
+  };
+  requestAnimationFrame(step);
+}
+function shake() { const b = $('.board-wrap'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
 let toastT = null;
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1300); }
-function setBanner(t) { $('#banner').textContent = t; }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1300); }
+function setBanner(t) {
+  const b = $('#banner');
+  if (b.textContent === t) return;
+  b.textContent = t;
+  b.classList.remove('swap'); void b.offsetWidth; b.classList.add('swap');
+}
 
 // ---------- common change handler ----------
 function onChange() {
@@ -362,14 +414,18 @@ function onChange() {
 }
 
 // ---------- seat cards (lobby and setup) ----------
-function seatCard(s, i, mode, extra = {}) {
+let seatKeys = {};
+function seatCard(s, i, mode, extra = {}, where = '') {
+  const key = s.kind + ':' + (s.pid || '') + ':' + s.color;
+  const pop = seatKeys[where + i] !== key ? ' pop' : '';
+  seatKeys[where + i] = key;
   const team = mode === '2v2' ? `<span class="team">দল ${i % 2 ? '২' : '১'}</span>` : '';
   let nm, sub;
   if (s.kind === 'open') { nm = 'খালি'; sub = extra.openSub || 'বন্ধুর অপেক্ষায়'; }
   else if (s.kind === 'bot') { nm = '🤖 কম্পিউটার'; sub = extra.botSub || ''; }
   else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
   const me = s.pid === PID ? ' me' : '';
-  return `<button class="seat ${s.color} ${s.kind}${me}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}"></div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
+  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}"></div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
 }
 
 function renderLobby(lb) {
@@ -379,7 +435,7 @@ function renderLobby(lb) {
   $('#seg-lobby-mode').classList.toggle('hidden', !isHost);
   $$('#seg-lobby-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === lb.mode));
   const open = lb.seats.filter(s => s.kind === 'open').length;
-  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: 'ছুঁলে কম্পিউটার বসবে', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' })).join('');
+  $('#lobby-seats').innerHTML = lb.seats.map((s, i) => seatCard(s, i, lb.mode, isHost ? { openSub: 'ছুঁলে কম্পিউটার বসবে', botSub: 'ছুঁলে খালি হবে' } : { openSub: 'ছুঁলে এখানে বসবে' }, 'l')).join('');
   $$('#lobby-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat, s = lb.seats[i];
     if (isHost) { if (s.kind === 'open') S.host.setSeatKind(i, 'bot'); else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
@@ -396,6 +452,7 @@ function renderLobby(lb) {
 // ---------- local and computer games ----------
 let setupKind = 'bot', setupMode = '1v1', setupSeats = [];
 function openSetup(kind) {
+  seatKeys = {};
   setupKind = kind;
   $('#setup-title').textContent = kind === 'bot' ? 'কম্পিউটারের সাথে' : 'এক ফোনে সবাই';
   buildSetupSeats();
@@ -412,7 +469,7 @@ function buildSetupSeats() {
 }
 function renderSetupSeats() {
   $('#setup-hint').textContent = (setupMode === '2v2' ? 'মুখোমুখি দুজন এক দল। ' : '') + 'অন্য ঘর ছুঁলে কম্পিউটার আর মানুষ বদলায়।';
-  $('#setup-seats').innerHTML = setupSeats.map((s, i) => seatCard(s, i, setupMode, { humanSub: i === 0 ? 'তুমি' : 'এই ফোনে' })).join('');
+  $('#setup-seats').innerHTML = setupSeats.map((s, i) => seatCard(s, i, setupMode, { humanSub: i === 0 ? 'তুমি' : 'এই ফোনে' }, 's')).join('');
   $$('#setup-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat;
     if (i === 0) return;
@@ -633,7 +690,7 @@ function refreshResume() {
   const loc = store.get('local');
   const ok = loc && loc.state && loc.state.phase !== 'over';
   $('#btn-resume').classList.toggle('hidden', !ok);
-  if (ok) $('#btn-resume span').textContent = (loc.mode === '2v2' ? '2 vs 2' : '1 vs 1') + ', এই ফোনে';
+  if (ok) $('#btn-resume .sub').textContent = (loc.mode === '2v2' ? '2 vs 2' : '1 vs 1') + ', এই ফোনে';
 }
 
 // ---------- wiring ----------
@@ -696,6 +753,7 @@ function wire() {
 }
 
 function boot() {
+  $('#logo-cube').innerHTML = CUBE;
   game.init();
   wire();
   refreshResume();
