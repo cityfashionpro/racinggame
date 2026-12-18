@@ -1,10 +1,10 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=7';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=7';
-import { Board, PAL } from './board.js?v=7';
-import { sfx, sound, setSound } from './sound.js?v=7';
-import { chooseMove } from './bot.js?v=7';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp } from './profile.js?v=7';
+import * as R from './rules.js?v=8';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=8';
+import { Board, PAL } from './board.js?v=8';
+import { sfx, sound, setSound } from './sound.js?v=8';
+import { chooseMove } from './bot.js?v=8';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp } from './profile.js?v=8';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -433,7 +433,7 @@ function seatCard(s, i, mode, extra = {}, where = '') {
   const team = mode === '2v2' ? `<span class="team">দল ${i % 2 ? '২' : '১'}</span>` : '';
   let nm, sub;
   if (s.kind === 'open') { nm = 'খালি'; sub = extra.openSub || 'বন্ধুর অপেক্ষায়'; }
-  else if (s.kind === 'bot') { nm = '🤖 কম্পিউটার'; sub = extra.botSub || ''; }
+  else if (s.kind === 'bot') { nm = 'কম্পিউটার'; sub = extra.botSub || ''; }
   else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
   const me = s.pid === PID ? ' me' : '';
   return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? '🤖' : s.kind === 'human' ? esc(s.avatar || '') : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
@@ -474,13 +474,13 @@ function buildSetupSeats() {
   const colors = SEAT_COLORS[setupMode];
   const name = myName();
   setupSeats = colors.map((c, i) => i === 0
-    ? { color: c, kind: 'human', pid: PID, name, connected: true }
+    ? { color: c, kind: 'human', pid: PID, name, avatar: PROFILE.avatar, connected: true }
     : setupKind === 'bot' ? { color: c, kind: 'bot', name: 'কম্পিউটার' } : { color: c, kind: 'human', name: 'খেলোয়াড় ' + (i + 1), connected: true });
   renderSetupSeats();
 }
 function renderSetupSeats() {
   $('#setup-hint').textContent = (setupMode === '2v2' ? 'মুখোমুখি দুজন এক দল। ' : '') + 'অন্য ঘর ছুঁলে কম্পিউটার আর মানুষ বদলায়।';
-  $('#setup-seats').innerHTML = setupSeats.map((s, i) => seatCard(s, i, setupMode, { humanSub: i === 0 ? 'তুমি' : 'এই ফোনে' }, 's')).join('');
+  $('#setup-seats').innerHTML = setupSeats.map((s, i) => seatCard(s, i, setupMode, { humanSub: i === 0 ? 'প্রস্তুত' : 'এই ফোনে' }, 's')).join('');
   $$('#setup-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat;
     if (i === 0) return;
