@@ -605,7 +605,9 @@ language sql stable security definer set search_path = public as $$
                         from public.offers o where o.active and now() >= o.starts_at and (o.ends_at is null or now() < o.ends_at)), '[]'),
     'popups', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'body', p.body, 'emoji', p.emoji, 'image_url', p.image_url, 'theme', p.theme,
                           'badge', p.badge, 'cta', p.cta, 'action', p.action, 'product_id', p.product_id, 'show_mode', p.show_mode, 'ends_at', p.ends_at) order by p.sort, p.id)
-                        from public.popups p where p.active and now() >= p.starts_at and (p.ends_at is null or now() < p.ends_at)), '[]'));
+                        from public.popups p where p.active and now() >= p.starts_at and (p.ends_at is null or now() < p.ends_at)), '[]'),
+    -- v37: how many players have had the app open in the last 5 minutes (a real count)
+    'online_now', (select count(*) from public.profiles x where x.last_seen > now() - interval '5 minutes' and not x.banned));
 $$;
 
 -- ---------------------------------------------------------------- friends

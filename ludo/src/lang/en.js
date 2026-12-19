@@ -650,7 +650,12 @@ export default {
   "৬ সংখ্যার কোড দাও":"Enter the 6-digit code",
   "বাংলাদেশের নম্বর হলে 01 দিয়ে লেখো; অন্য দেশের হলে + আর দেশের কোড দিয়ে।":"For a Bangladesh number start with 01; for other countries use + and the country code.",
   "নম্বরে একটা ৬ সংখ্যার কোড SMS-এ যাবে।":"A 6-digit code will come by SMS.",
-  "ফোন নম্বর দিয়ে লগইন করা":"Signed in with phone number"
+  "ফোন নম্বর দিয়ে লগইন করা":"Signed in with phone number",
+  "হোম":"Home",
+  "আমি":"Me",
+  "চ্যালেঞ্জ":"Challenge",
+  "অটো ম্যাচ বা রুম কোড":"Auto match or room code",
+  "আজ কোনো চ্যালেঞ্জ নেই।":"No challenge today."
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
@@ -678,6 +683,7 @@ export const rules = [
   [/টানা ([০-৯\d]+) জয়!/g, '$1 wins in a row!'],
   [/আজকের চ্যালেঞ্জ পূরণ!/g, "Today's challenge done!"],
   [/লেভেল ([০-৯\d]+)!/g, 'Level $1!'],
+  [/অনলাইনে ([০-৯\d]+) জন/g, '$1 online'],
   [/লেভেল ([০-৯\d]+)/g, 'Level $1'],
   [/আবার ছুড়তে ([০-৯\d]+) সেকেন্ড/g, 'Throw again in $1 s'],
 ];

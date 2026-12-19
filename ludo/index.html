@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -24,43 +24,56 @@
 <div id="app">
 
   <!-- home -->
-  <section id="scr-home" class="screen home">
+  <section id="scr-home" class="screen home v37">
     <div class="hbar">
       <button class="pchip" id="btn-profile" aria-label="প্রোফাইল">
         <span class="pc-ring" id="pc-ring"><svg class="pc-arc" viewBox="0 0 50 50"><circle class="tr" cx="25" cy="25" r="22.5"/><circle class="pg" cx="25" cy="25" r="22.5"/></svg><span class="pc-av" id="pc-av">🐯</span><i class="pc-lv" id="pc-lvl">১</i></span>
         <span class="pc-info"><b id="pc-name">খেলোয়াড়</b><small class="pc-sub"><span id="pc-sub">লেভেল ১</span><em class="pc-acc hidden" id="pc-acc"></em></small><span class="pc-xp"><i id="pc-xp"></i></span></span>
       </button>
-      <button class="round-btn rb-top rb-left" id="btn-settings" aria-label="সেটিংস"><svg class="ic-gear" viewBox="0 0 24 24"><path d="M10.3 2.6h3.4l.5 2.4c.7.3 1.3.6 1.9 1.1l2.3-.8 1.7 2.9-1.8 1.6c.1.8.1 1.5 0 2.3l1.8 1.6-1.7 2.9-2.3-.8c-.6.5-1.2.8-1.9 1.1l-.5 2.4h-3.4l-.5-2.4c-.7-.3-1.3-.6-1.9-1.1l-2.3.8-1.7-2.9 1.8-1.6a8 8 0 0 1 0-2.3L3.9 8.2l1.7-2.9 2.3.8c.6-.5 1.2-.8 1.9-1.1z"/><circle cx="12" cy="12" r="3"/></svg></button>
       <span class="hb-gap"></span>
       <button class="coins" id="pc-coins" aria-label="কয়েন কেনো"><span class="coin"></span><b>৫০০</b><i class="c-plus">+</i></button>
-      <button class="round-btn rb-top rb-right" data-go="rules" aria-label="নিয়ম"><svg viewBox="0 0 24 24"><path d="M9.2 9.3a2.9 2.9 0 1 1 4.3 2.5c-.9.5-1.5 1.1-1.5 2.1v.6"/><circle class="dotf" cx="12" cy="17.6" r="1.1"/></svg></button>
+      <button class="round-btn hb-set" id="btn-settings" aria-label="সেটিংস"><svg class="ic-gear" viewBox="0 0 24 24"><path d="M10.3 2.6h3.4l.5 2.4c.7.3 1.3.6 1.9 1.1l2.3-.8 1.7 2.9-1.8 1.6c.1.8.1 1.5 0 2.3l1.8 1.6-1.7 2.9-2.3-.8c-.6.5-1.2.8-1.9 1.1l-.5 2.4h-3.4l-.5-2.4c-.7-.3-1.3-.6-1.9-1.1l-2.3.8-1.7-2.9 1.8-1.6a8 8 0 0 1 0-2.3L3.9 8.2l1.7-2.9 2.3.8c.6-.5 1.2-.8 1.9-1.1z"/><circle cx="12" cy="12" r="3"/></svg></button>
     </div>
-    <div class="qbar hidden" id="qbar">
-      <button class="qb" id="qb-daily"><span class="qi">🎁</span>বোনাস<i class="dot hidden"></i></button>
-      <button class="qb" id="qb-friends"><span class="qi">👥</span>বন্ধু</button>
-      <button class="qb" id="qb-shop"><span class="qi">🛒</span>দোকান</button>
-      <button class="qb" id="qb-notes"><span class="qi">🔔</span>খবর<i class="badge hidden" id="notes-badge"></i></button>
-      <button class="qb qb-promo hidden" id="qb-promo"><span class="qi">🎉</span>অফার<i class="badge hidden" id="promo-badge"></i></button>
-    </div>
-    <div class="event-strip hidden" id="event-strip"></div>
-    <div class="challenge hidden" id="challenge"></div>
-    <div class="hero">
+    <div class="h-main" id="h-main">
+      <aside class="rail rail-l">
+        <button class="rtile cloud-only" id="qb-daily"><span class="ri">🎁</span><b>বোনাস</b><i class="dot hidden"></i></button>
+        <button class="rtile hidden" id="qb-promo"><span class="ri">🎉</span><b>অফার</b><i class="badge hidden" id="promo-badge"></i></button>
+        <button class="rtile cloud-only" id="rail-wheel"><span class="ri">🎯</span><b id="rail-ch">চ্যালেঞ্জ</b></button>
+      </aside>
+      <div class="h-center" id="h-center">
+        <div class="event-strip hidden" id="event-strip"></div>
+        <div class="hero">
       <div class="hero-stage" id="hero-stage"></div>
       <h1 class="wordmark"><span class="w1">লুডু</span><span class="w2">আড্ডা</span></h1>
     </div>
-    <button class="mega m-online" data-go="online">
-      <span class="mega-in"><span class="mega-ic ic-globe"><svg viewBox="0 0 32 32"><circle class="g-body" cx="16" cy="16" r="10.5"/><g class="g-spin"><ellipse cx="16" cy="16" rx="4.6" ry="10.5"/><path d="M5.5 16h21M7.3 10.5h17.4M7.3 21.5h17.4"/></g><ellipse class="g-orbit" cx="16" cy="16" rx="15" ry="5.2" transform="rotate(-24 16 16)"/><circle class="g-sat" r="1.9"><animateMotion dur="3.2s" repeatCount="indefinite" path="M1 16a15 5.2 0 1 0 30 0a15 5.2 0 1 0 -30 0" rotate="0"/></circle></svg></span><b>অনলাইন খেলা</b><small><i class="live"></i>অটো ম্যাচ বা রুম কোড দিয়ে</small></span>
+      </div>
+      <aside class="rail rail-r">
+        <button class="rtile" data-go="rules" aria-label="নিয়ম"><span class="ri ri-svg"><svg viewBox="0 0 24 24"><path d="M9.2 9.3a2.9 2.9 0 1 1 4.3 2.5c-.9.5-1.5 1.1-1.5 2.1v.6"/><circle class="dotf" cx="12" cy="17.6" r="1.1"/></svg></span><b>নিয়ম</b></button>
+        <button class="rtile hidden" id="btn-resume"><span class="ri">▶</span><b>আগের খেলা</b><small class="sub"></small></button>
+        <button class="rtile pg hidden" id="btn-pg"><span class="ri pg-ic">▶</span><b class="tx">Play Games</b></button>
+      </aside>
+    </div>
+    <div class="challenge hidden" id="challenge"></div>
+    <div class="tiles3">
+      <button class="mega m-online" data-go="online">
+      <span class="mega-in"><span class="mega-ic ic-globe"><svg viewBox="0 0 32 32"><circle class="g-body" cx="16" cy="16" r="10.5"/><g class="g-spin"><ellipse cx="16" cy="16" rx="4.6" ry="10.5"/><path d="M5.5 16h21M7.3 10.5h17.4M7.3 21.5h17.4"/></g><ellipse class="g-orbit" cx="16" cy="16" rx="15" ry="5.2" transform="rotate(-24 16 16)"/><circle class="g-sat" r="1.9"><animateMotion dur="3.2s" repeatCount="indefinite" path="M1 16a15 5.2 0 1 0 30 0a15 5.2 0 1 0 -30 0" rotate="0"/></circle></svg></span><b>অনলাইন খেলা</b><small><i class="live"></i><span id="live-online">অটো ম্যাচ বা রুম কোড</span></small></span>
     </button>
-    <button class="mega m-bot" data-go="bot">
+      <button class="mega m-bot" data-go="bot">
       <span class="mega-in"><span class="mega-ic ic-ai"><svg viewBox="0 0 32 32"><path class="ai-ant" d="M16 4.5v3.2"/><circle class="ai-bulb" cx="16" cy="4" r="1.8"/><rect class="ai-head" x="6.5" y="8.5" width="19" height="15" rx="5"/><circle class="ai-eye" cx="12.2" cy="15.4" r="2.1"/><circle class="ai-eye" cx="19.8" cy="15.4" r="2.1"/><path class="ai-mouth" d="M12.5 19.8c2.2 1.3 4.8 1.3 7 0"/><path class="ai-ear" d="M4 14v4M28 14v4"/></svg><i class="vs-tag">VS</i></span><b>AI-এর সাথে</b><small>একা খেলো, ২ থেকে ৪ জনে</small></span>
     </button>
-    <button class="mega m-local" data-go="local">
+      <button class="mega m-local" data-go="local">
       <span class="mega-in"><span class="mega-ic ic-local"><svg viewBox="0 0 32 32"><rect class="ph" x="9.5" y="3.5" width="13" height="25" rx="3"/><path class="ph-n" d="M14 6.6h4"/><circle class="p1" cx="12.8" cy="13" r="2"/><circle class="p2" cx="19.2" cy="13" r="2"/><circle class="p3" cx="12.8" cy="20" r="2"/><circle class="p4" cx="19.2" cy="20" r="2"/></svg></span><b>এক ফোনে সবাই</b><small>১ থেকে ৪ জন, যেকোনো ঘরে AI</small></span>
     </button>
-    <div class="mini">
-      <button class="minib b-resume hidden" id="btn-resume"><span>▶</span>আগের খেলা<small class="sub"></small></button>
     </div>
-    <button class="pg hidden" id="btn-pg"><span class="pg-ic">▶</span><span class="tx">Google Play Games দিয়ে লগইন</span></button>
+    <nav class="tabbar">
+      <button class="tab on" id="tab-home"><span class="ti">🏠</span>হোম</button>
+      <div class="qbar hidden" id="qbar">
+        <button class="tab" id="qb-notes"><span class="ti">🔔</span>খবর<i class="badge hidden" id="notes-badge"></i></button>
+        <button class="tab" id="qb-shop"><span class="ti">🛒</span>দোকান</button>
+        <button class="tab" id="qb-friends"><span class="ti">👥</span>বন্ধু</button>
+      </div>
+      <button class="tab" id="tab-me"><span class="ti">🦊</span>আমি</button>
+    </nav>
   </section>
 
   <!-- online: make or join a room -->
@@ -164,6 +177,7 @@
       <li>অনলাইনে ৩০ সেকেন্ডে চাল না দিলে খেলা নিজেই চাল দিয়ে দেয়। কেউ বেরিয়ে গেলে তার ফেরার জন্য কিছুক্ষণ সময় থাকে। এর মধ্যে ফিরলে খেলা চলে, না ফিরলে সে হেরে যায় আর বাকিরা জেতে।</li>
       <li>কিছু খেলার ধরনে (যেমন দ্রুত লুডু) খেলা তাড়াতাড়ি এগোনোর জন্য ছক্কা পড়ার সম্ভাবনা একটু বদলানো থাকে। একটা টেবিলে সেটা সবার জন্য একই, পুরো খেলা জুড়ে।</li>
     </ul>
+    <div class="rules-nav" id="rules-nav"><button id="rules-prev" aria-label="আগের পাতা">‹</button><span class="rules-dots" id="rules-dots"></span><button id="rules-next" aria-label="পরের পাতা">›</button></div>
   </section>
 
   <!-- overlays -->
@@ -312,6 +326,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=36"></script>
+<script type="module" src="src/app.js?v=37"></script>
 </body>
 </html>

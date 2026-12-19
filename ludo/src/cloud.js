@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=36';
-import { nativeAuth } from './native.js?v=36';
+import { CONFIG, cloudConfigured } from './config.js?v=37';
+import { nativeAuth } from './native.js?v=37';
 const NATIVE_BACK = 'com.ludoadda.game://auth';
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=36', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=37', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {

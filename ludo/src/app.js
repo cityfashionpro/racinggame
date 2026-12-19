@@ -1,21 +1,21 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=36';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=36';
-import { Board, PAL } from './board.js?v=36';
-import { sfx, sound, setSound } from './sound.js?v=36';
-import { chooseMove } from './bot.js?v=36';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=36';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=36';
-import { music } from './music.js?v=36';
-import { VoiceHost, VoiceClient } from './voice.js?v=36';
-import { cloud } from './cloud.js?v=36';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=36';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=36';
-import { CONFIG } from './config.js?v=36';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=36';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=36';
-import { probe, Door } from './match.js?v=36';
-import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=36';
+import * as R from './rules.js?v=37';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=37';
+import { Board, PAL } from './board.js?v=37';
+import { sfx, sound, setSound } from './sound.js?v=37';
+import { chooseMove } from './bot.js?v=37';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=37';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=37';
+import { music } from './music.js?v=37';
+import { VoiceHost, VoiceClient } from './voice.js?v=37';
+import { cloud } from './cloud.js?v=37';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=37';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=37';
+import { CONFIG } from './config.js?v=37';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=37';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=37';
+import { probe, Door } from './match.js?v=37';
+import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=37';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -72,6 +72,8 @@ function show(id) {
   curScreen = id;
   playMusic();
   if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); }
+  if (id === 'rules') requestAnimationFrame(layoutRules);
+  if (id === 'home') requestAnimationFrame(fitHero);
   voiceUI();
   if (ads.started) ads.banner(id === 'home');
   if (cloud.enabled) cloudUI();
@@ -1434,11 +1436,47 @@ function renderChallenge() {
   el.classList.toggle('hidden', !on);
   if (!on) return;
   const got = Math.min(need, cloud.profile.cday_wins || 0), done = got >= need;
+  const rc = $('#rail-ch'); if (rc) rc.textContent = done ? 'পূরণ ✓' : `${bn(got)}/${bn(need)}`;
   el.classList.toggle('done', done);
   el.innerHTML = `<span class="ch-ic">🎯</span><span class="ch-tx"><b>${done ? 'আজকের চ্যালেঞ্জ পূরণ হয়েছে' : 'আজকের চ্যালেঞ্জ'}</b><small>${done ? `+${bn(coins)} কয়েন পেয়েছ, কাল আবার নতুন` : `অনলাইনে ${bn(need)}টা খেলা জেতো, পাবে ${bn(coins)} কয়েন`}</small></span><span class="ch-n">${bn(got)}/${bn(need)}</span><i class="ch-bar" style="--p:${Math.round(got * 100 / need)}%"></i>`;
 }
+// v37: the home picture grows or shrinks to fill the space left on this phone, so nothing scrolls
+function fitHero() {
+  const c = $('#h-center'), w = $('#scr-home .wordmark');
+  if (!c || !w || !c.clientHeight) return;
+  const free = c.clientHeight - w.offsetHeight - 6, wide = c.clientWidth - 40;
+  c.style.setProperty('--hs', Math.max(0.55, Math.min(1.6, free / 214, wide / 250)).toFixed(3));
+}
+// v37: the rules as pages that fit the screen, with dots and arrows (swipe works too)
+let rulesPage = 0, rulesPages = [];
+function layoutRules() {
+  const scr = $('#scr-rules'), ul = $('#scr-rules .rules'), nav = $('#rules-nav');
+  if (!scr || scr.classList.contains('hidden')) return;
+  const items = [...ul.children];
+  items.forEach(li => { li.style.display = ''; });
+  const room = scr.clientHeight - ul.offsetTop - nav.offsetHeight - 24;
+  rulesPages = []; let cur = [], used = 0;
+  for (const li of items) {
+    const hgt = li.offsetHeight + 10;
+    if (cur.length && used + hgt > room) { rulesPages.push(cur); cur = []; used = 0; }
+    cur.push(li); used += hgt;
+  }
+  if (cur.length) rulesPages.push(cur);
+  rulesPage = Math.min(rulesPage, rulesPages.length - 1);
+  showRulesPage();
+}
+function showRulesPage() {
+  const many = rulesPages.length > 1;
+  rulesPages.forEach((pg, i) => pg.forEach(li => { li.style.display = i === rulesPage ? '' : 'none'; }));
+  $('#rules-nav').classList.toggle('hidden', !many);
+  $('#rules-dots').innerHTML = rulesPages.map((_, i) => `<i class="${i === rulesPage ? 'on' : ''}"></i>`).join('');
+  $('#rules-prev').disabled = rulesPage === 0;
+  $('#rules-next').disabled = rulesPage >= rulesPages.length - 1;
+}
+function rulesGo(d) { const n = rulesPage + d; if (n < 0 || n >= rulesPages.length) return; rulesPage = n; sfx.click(); showRulesPage(); }
 function refreshHome() {
   renderChallenge();
+  const tm = $('#tab-me .ti'); if (tm) tm.textContent = PROFILE.avatar || '🙂';
   $('#pc-av').textContent = PROFILE.avatar;
   $('#pc-name').textContent = PROFILE.name || 'নাম দাও';
   const lv = levelOf(PROFILE);
@@ -1465,7 +1503,8 @@ function renderProfile() {
   const pg = $('#btn-pg');
   pg.classList.toggle('hidden', !providers.playgames.available());
   pg.classList.toggle('on', !!acc);
-  pg.querySelector('.tx').textContent = acc ? `Play Games: ${acc.name || 'লগইন করা'}` : 'Google Play Games দিয়ে লগইন';
+  pg.querySelector('.tx').textContent = acc ? (acc.name || 'Play Games') : 'Play Games';
+  pg.title = acc ? `Play Games: ${acc.name || 'লগইন করা'}` : 'Google Play Games দিয়ে লগইন';
 }
 function openProfile() {
   const g = $('#avatar-grid');
@@ -1721,8 +1760,16 @@ function cloudProfile(p) {
 function cloudUI() {
   const on = C.on();
   $('#qbar').classList.toggle('hidden', !on);
+  $$('#scr-home .cloud-only').forEach(e => e.classList.toggle('hidden', !on));
+  renderLiveCount();
   $('#btn-invite').classList.toggle('hidden', !on || !(S && S.code));
   renderEvent();
+}
+// v37: real players online now, on the online tile (shown only when there are a few)
+function renderLiveCount() {
+  const el = $('#live-online'); if (!el) return;
+  const n = C.on() && cloud.live ? +cloud.live.online_now || 0 : 0;
+  el.textContent = n >= 3 ? `অনলাইনে ${bn(n)} জন` : 'অটো ম্যাচ বা রুম কোড';
 }
 function renderEvent() {
   const ev = C.on() && cloud.event();
@@ -2286,7 +2333,7 @@ async function cloudStart() {
     if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
     if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
   });
-  cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); maybePromo(); if (isNativeApp()) startAds(); });
+  cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); renderLiveCount(); maybePromo(); if (isNativeApp()) startAds(); });
   cloud.on('error', e => {
     const why = ((e && e.step) ? '[' + e.step + '] ' : '') + String((e && e.message) || e || '').slice(0, 300);
     if (PARAMS.has('debug')) message('অনলাইন সার্ভারের সাথে যুক্ত হওয়া যায়নি:\n' + why);
@@ -2406,6 +2453,21 @@ function wire() {
   pop.querySelectorAll('button').forEach(b => b.onclick = () => { pop.classList.add('hidden'); S && sendEmoji(b.textContent); });
   $('#btn-emoji').onclick = () => pop.classList.toggle('hidden');
   $('#qb-daily').onclick = () => claimDaily();
+  $('#rules-prev').onclick = () => rulesGo(-1);
+  $('#rules-next').onclick = () => rulesGo(1);
+  addEventListener('resize', () => { if (curScreen === 'rules') layoutRules(); });
+  { let x0 = null; const ul = $('#scr-rules .rules');
+    ul.addEventListener('pointerdown', e => { x0 = e.clientX; });
+    ul.addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 50) rulesGo(e.clientX < x0 ? 1 : -1); x0 = null; }); }
+  if (window.ResizeObserver && $('#h-center')) new ResizeObserver(fitHero).observe($('#h-center'));
+  addEventListener('resize', fitHero);
+  $('#tab-home').onclick = () => sfx.click();
+  $('#tab-me').onclick = () => $('#btn-profile').click();
+  $('#rail-wheel').onclick = () => {
+    sfx.click();
+    const coins = +cloud.cfg('challenge_coins', 100), need = +cloud.cfg('challenge_wins', 3) || 3, got = Math.min(need, (cloud.profile && cloud.profile.cday_wins) || 0);
+    message(coins > 0 ? (got >= need ? `আজকের চ্যালেঞ্জ পূরণ হয়েছে, +${bn(coins)} কয়েন পেয়েছ। কাল আবার নতুন চ্যালেঞ্জ।` : `আজকের চ্যালেঞ্জ: অনলাইনে ${bn(need)}টা খেলা জেতো, পাবে ${bn(coins)} কয়েন। এখন পর্যন্ত ${bn(got)}টা।`) : 'আজ কোনো চ্যালেঞ্জ নেই।');
+  };
   $('#qb-friends').onclick = () => openFriends();
   $('#qb-shop').onclick = () => openShop();
   $('#qb-notes').onclick = () => openNotes();

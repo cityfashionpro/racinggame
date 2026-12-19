@@ -1108,3 +1108,120 @@ input::placeholder { letter-spacing: normal; text-transform: none; font-family: 
 
 /* v36: the SMS code box */
 .otp-in { font-size: 26px !important; letter-spacing: 10px; text-align: center; font-weight: 800; }
+
+/* ================================================================ v37: the home as one full game screen, no scrolling */
+.home.v37 { overflow: hidden; gap: 8px; padding: calc(10px + var(--safe-t)) 12px 0; padding-left: max(12px, calc(50% - 260px)); padding-right: max(12px, calc(50% - 260px)); }
+.home.v37 > * { flex: none; }
+.home.v37 .hbar { gap: 8px; }
+.home.v37 .hb-set { position: relative; top: auto; left: auto; right: auto; width: 44px; height: 44px; flex: none; }
+.home.v37 .coins { flex: none; }
+/* the middle: side buttons and the board picture, using whatever height is left */
+.home.v37 .h-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 62px 1fr 62px; gap: 6px; align-items: stretch; }
+.home.v37 .rail { display: flex; flex-direction: column; gap: 10px; justify-content: flex-start; padding-top: 4px; min-height: 0; overflow: hidden; }
+.home.v37 .rail-r { justify-content: flex-start; }
+.rtile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 62px; min-height: 60px; padding: 6px 2px 5px; border-radius: 18px; color: #fff;
+  background: linear-gradient(165deg, #ffffff2e, #ffffff0a 60%), linear-gradient(180deg, #3a2a8f, #22175c); border: 1px solid #ffffff2e; box-shadow: 0 8px 16px -10px #000, inset 0 1px 0 #ffffff40; transition: transform .15s var(--spring); }
+.rtile:active { transform: scale(.9); }
+.rtile .ri { font-size: 26px; line-height: 1.05; filter: drop-shadow(0 3px 3px #0006); }
+.rtile .ri-svg svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+.rtile .ri-svg .dotf { fill: #fff; stroke: none; }
+.rtile b { font-size: 11px; line-height: 1.15; font-weight: 700; max-width: 58px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtile small.sub { font-size: 9px; line-height: 1.1; color: #ffe08a; max-width: 58px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtile .dot { position: absolute; top: 4px; right: 6px; width: 11px; height: 11px; border-radius: 50%; background: var(--b-coral); box-shadow: 0 0 0 2px #22175c; animation: pulse 1.4s ease-in-out infinite; }
+.rtile .badge { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--b-coral); color: #fff; font-size: 11px; font-style: normal; font-weight: 800; line-height: 18px; }
+#qb-daily { background: linear-gradient(165deg, #ffffff45, #ffffff10 60%), linear-gradient(180deg, #ffcf4a, #e08a00); color: #3a2400; }
+#qb-promo { background: linear-gradient(165deg, #ffffff40, #ffffff0a 60%), linear-gradient(180deg, #ff6f8a, #c9254a); }
+#btn-resume { background: linear-gradient(165deg, #ffffff40, #ffffff0a 60%), linear-gradient(180deg, #31d3a6, #11866c); }
+.rtile.pg { background: linear-gradient(165deg, #ffffff40, #ffffff0a 60%), linear-gradient(180deg, #4c8dff, #2357c9); color: #fff; font-size: inherit; }
+.home.v37 .h-center { position: relative; min-height: 0; container-type: size; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.home.v37 .hero { position: relative; width: 100%; height: 100%; margin: 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.home.v37 .hero-stage { width: min(250px, 92cqw, 88cqh); height: auto; aspect-ratio: 1.08; top: max(0px, calc(50% - min(250px, 92cqw, 88cqh) * .62)); }
+.home.v37 .wordmark { margin-bottom: 2px; }
+.home.v37 .wordmark .w1 { font-size: clamp(34px, 15cqh, 72px); }
+.home.v37 .wordmark .w2 { font-size: clamp(14px, 4.6cqh, 21px); padding: 2px 30px 4px; margin-top: -8px; }
+.home.v37 .event-strip { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: 100%; margin: 0; padding: 4px 12px 4px 6px; border-radius: 99px; font-size: 12px; }
+.home.v37 .event-strip .ev-em { font-size: 18px; }
+.home.v37 .event-strip .ev-tx small { display: none; }
+/* today's challenge: a thin bar above the game tiles */
+.home.v37 .challenge { margin: 0; padding: 6px 12px 9px; border-radius: 14px; }
+.home.v37 .challenge .ch-ic { font-size: 20px; }
+.home.v37 .challenge .ch-tx small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* three big game tiles */
+.home.v37 .tiles3 { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 9px; }
+.home.v37 .mega { width: auto; padding: 4px; border-radius: 22px; height: clamp(118px, 19vh, 168px); }
+.home.v37 .mega-in { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 8px 4px 9px; border-radius: 18px; text-align: center; }
+.home.v37 .mega-in > b, .home.v37 .mega-in > small { grid-column: auto; }
+.home.v37 .mega-in > b { font-size: clamp(14px, 4.1vw, 19px); line-height: 1.15; }
+.home.v37 .mega-in > small { font-size: 10.5px; line-height: 1.2; justify-content: center; max-width: 100%; }
+.home.v37 .mega-ic { width: clamp(46px, 7.5vh, 64px); height: clamp(46px, 7.5vh, 64px); border-radius: 16px; grid-row: auto; }
+.home.v37 .mega-ic svg { width: 64%; height: 64%; }
+.home.v37 .m-online .mega-in > small { color: #c9ffe9; font-weight: 700; }
+/* the tab bar along the bottom */
+.home.v37 .tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 2px -12px 0; margin-left: min(-12px, calc(260px - 50%)); margin-right: min(-12px, calc(260px - 50%)); padding: 6px 8px calc(6px + var(--safe-b));
+  background: linear-gradient(180deg, #1d1450f2, #0f0a2ef7); border-top: 1px solid #ffffff22; box-shadow: 0 -10px 24px -14px #000; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 22px 22px 0 0; }
+.home.v37 .tabbar .qbar { display: contents; animation: none; }
+.home.v37 .tabbar .qbar.hidden { display: none; }
+.tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px 3px; border-radius: 14px; font-size: 11.5px; font-weight: 700; color: #cfc8f4; }
+.tab .ti { font-size: 22px; line-height: 1.1; transition: transform .2s var(--spring); }
+.tab.on { color: #fff; background: linear-gradient(180deg, #ffc83d33, #ffc83d0a); box-shadow: inset 0 0 0 1px #ffc83d55; }
+.tab.on .ti { transform: translateY(-3px) scale(1.12); }
+.tab:active .ti { transform: scale(.85); }
+.tab .badge { position: absolute; top: 2px; right: calc(50% - 22px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--b-coral); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 800; line-height: 17px; }
+/* short phones: drop the challenge bar (the side button shows it) and tighten */
+@media (max-height: 720px) {
+  .home.v37 .challenge { display: none; }
+  .home.v37 .mega { height: clamp(104px, 18vh, 130px); }
+  .home.v37 .rtile { min-height: 54px; }
+  .home.v37 .rail { gap: 7px; }
+}
+@media (max-width: 350px) { .home.v37 .h-main { grid-template-columns: 56px 1fr 56px; } .rtile { width: 56px; } .rtile .ri { font-size: 22px; } }
+/* v37: the board picture sits right above the name, both sized by the space left */
+.home.v37 .hero { justify-content: center; gap: 0; }
+.home.v37 .hero-stage { position: relative; left: auto; top: auto; transform: none; width: min(270px, 90cqw, 64cqh); flex: none; }
+.home.v37 .wordmark { margin-top: max(-28px, -6cqh); }
+.home.v37 .vs-tag { top: -8px; right: -12px; bottom: auto; transform: scale(.78); transform-origin: top right; }
+.home.v37 .mega-in > small i.live { width: 7px; height: 7px; flex: none; }
+.home.v37 .mega-in > small i.live::after { display: none; }
+@media (max-height: 720px) { .home.v37 .mega-in > small { font-size: 9.5px; } .home.v37 .mega-in > b { font-size: clamp(13px, 3.9vw, 17px); } }
+.home.v37 .hero-stage { width: min(310px, 94cqw, 74cqh); }
+.home.v37 .wordmark .w1 { font-size: clamp(34px, 16cqh, 80px); }
+.home.v37 .mega-ic { flex: none; aspect-ratio: 1; min-width: 0; }
+/* v37: the board picture is drawn at one size and zoomed to fill the space between the rails (set from app.js) */
+.home.v37 .hero-stage { width: 260px; height: 230px; aspect-ratio: auto; zoom: var(--hs, 1); }
+/* v37: the side buttons float over the edges, the picture gets the full width */
+.home.v37 .h-main { display: block; position: relative; }
+.home.v37 .h-main .rail { position: absolute; top: 0; z-index: 3; max-height: 100%; }
+.home.v37 .rail-l { left: 0; } .home.v37 .rail-r { right: 0; }
+.home.v37 .h-center { height: 100%; }
+.home.v37 .hero-stage { height: 212px; }
+
+/* ---------------- v37: other screens fit the phone too */
+.screen { overscroll-behavior: contain; }
+#scr-rules { overflow: hidden; }
+#scr-rules .rules { touch-action: pan-y; }
+#scr-rules .rules li { animation: rise .35s var(--ease) both; }
+.rules-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: auto; padding-bottom: 6px; }
+.rules-nav button { width: 46px; height: 46px; border-radius: 50%; font-size: 28px; line-height: 1; color: #3a2400; background: linear-gradient(180deg, #ffe27a, var(--b-gold)); box-shadow: 0 4px 0 var(--b-gold-d), 0 8px 16px -8px #000; }
+.rules-nav button:disabled { opacity: .35; box-shadow: none; }
+.rules-dots { display: flex; gap: 7px; }
+.rules-dots i { width: 9px; height: 9px; border-radius: 50%; background: #ffffff44; transition: all .25s; }
+.rules-dots i.on { width: 24px; border-radius: 9px; background: var(--b-gold); }
+/* short phones: the online screen, the profile and the setup squeeze instead of scrolling */
+@media (max-height: 760px) {
+  #scr-online { gap: 8px; }
+  #scr-online .card { padding: 12px; gap: 8px; }
+  #scr-online .card h3 { margin: 0; font-size: 15px; }
+  #scr-online .seg.modes { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #scr-online .seg.modes button { padding: 6px 2px 5px; border-radius: 14px; min-height: 0; }
+  #scr-online .seg.modes button b { font-size: 13px; }
+  #scr-online .seg.modes button small { font-size: 9.5px; }
+  #scr-online .seg.modes button svg, #scr-online .seg.modes button .pw-row { transform: scale(.8); margin: -3px 0; }
+  #scr-online .primary { padding-top: 10px; padding-bottom: 10px; }
+  #scr-online .primary.quick small { display: none; }
+  #scr-online .entry-sum { padding: 8px 10px; }
+  #scr-online .entry-sum small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .profile-sheet .avatar-grid { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+  .profile-sheet .avatar-grid button { font-size: 22px; padding: 5px 0; border-radius: 11px; }
+  .profile-sheet { gap: 8px; }
+}
+.overlay .sheet { max-height: calc(100% - 8px); }
