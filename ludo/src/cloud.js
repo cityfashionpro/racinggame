@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=38';
-import { nativeAuth } from './native.js?v=38';
+import { CONFIG, cloudConfigured } from './config.js?v=39';
+import { nativeAuth } from './native.js?v=39';
 const NATIVE_BACK = 'com.ludoadda.game://auth';
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=38', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=39', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -248,6 +248,8 @@ export const cloud = {
   addFriend(code) { return this.rpc('send_friend_request', { p_code: String(code || '').trim().toUpperCase() }); },
   respond(uid, accept) { return this.rpc('respond_friend', { p_other: uid, p_accept: !!accept }); },
   invite(uid, room) { return this.rpc('invite_friend', { p_friend: uid, p_room: room }); },
+  challenge(uid, room, variant, entry) { return this.rpc('challenge_friend', { p_friend: uid, p_room: room, p_variant: variant, p_entry: entry | 0 }); },   // v39
+  challengeNo(from, room) { return this.rpc('challenge_reply', { p_from: from, p_room: room }); },
 
   // ---- notifications ----
   seenId() { return +(localStorage.getItem(SEEN_KEY) || 0); },

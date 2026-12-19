@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=38';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=39';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -343,16 +343,22 @@ export class Board {
     pts.push(spot(color, -1, token));
     this.shown[color][token] = -1;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // v34: a clear walk back, hop by hop, so everyone sees the pawn going home:
-    // about 70 ms a square, 0.6 to 2.8 seconds however far (a tap hurries it)
-    const n = pts.length - 1, total = reduce ? 1 : Math.min(2800, 450 + 70 * n);
+    // v39: a slow, clear walk back, hop by hop, so everyone sees the cut pawn going home:
+    // about 150 ms a square, 1 to 6 seconds however far (a tap on the board hurries it)
+    const n = pts.length - 1, total = reduce ? 1 : walkHomeMs(n);
+    const main = (PAL[color] || {}).main || '#fff';
+    const trail = (x, y) => {   // a faint footprint on each square it passes, fading away
+      if (reduce || this.skip) return;
+      const c = el('circle', { cx: x, cy: y, r: 0.26, fill: main, opacity: 0.5 }, this.fxLayer);
+      this.frames(900, k => { c.setAttribute('opacity', 0.5 * (1 - k)); c.setAttribute('r', 0.26 + 0.12 * k); }).then(() => c.remove());
+    };
     // the last hop (into the yard) is longer, so it gets a bigger share of the time
     const w = pts.slice(1).map((_, i) => i === n - 1 ? 3 : 1), sum = w.reduce((s, x) => s + x, 0);
     const cum = [0]; w.forEach(x => cum.push(cum[cum.length - 1] + x / sum));
     let i = 0;
     await this.frames(total, k => {
       const e = k < 1 ? (k < 0.08 ? k * k / 0.16 : k - 0.04) / 0.96 : 1;   // a steady walk after a short start
-      while (i < n - 1 && e > cum[i + 1]) i++;
+      while (i < n - 1 && e > cum[i + 1]) { i++; trail(pts[i][0], pts[i][1]); }
       const f = Math.min(1, Math.max(0, (e - cum[i]) / (cum[i + 1] - cum[i])));
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
       const hop = Math.sin(Math.PI * f) * (i === n - 1 ? 0.8 : 0.32);
@@ -360,7 +366,8 @@ export class Board {
     });
     this.place(cg, pts[n][0], pts[n][1]);
     cg.classList.remove('bitten');
-    await this.squash(cg, 110);
+    if (!reduce) this.burst(pts[n][0], pts[n][1], main, 8);   // a little puff as it lands in the yard
+    await this.squash(cg, 140);
   }
 
   /**

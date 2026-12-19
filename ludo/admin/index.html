@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=38">
+<link rel="stylesheet" href="admin.css?v=39">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -149,6 +149,11 @@
           <div class="acts"><button class="primary" id="turn-save">সেভ করো</button><button id="turn-test">পরীক্ষা করো</button><button class="danger" id="turn-clear">মুছে ফেলো</button></div>
           <p class="hint" id="turn-msg"></p>
         </div>
+        <div class="card glass turn-card" id="login-card">
+          <div class="cfg-h">👤 খেলোয়াড়রা কীভাবে লগইন করে</div>
+          <p class="hint">অ্যাপে এখন শুধু Google আর ফোন নম্বর দিয়ে একাউন্ট খোলা যায়। লগইন না করলে খেলোয়াড় অতিথি হিসেবে এই ফোনে খেলে।</p>
+          <div class="login-counts" id="login-counts"></div>
+        </div>
         <div class="card glass turn-card sms-card" id="sms-card">
           <div class="cfg-h">📩 ফোন লগইনের SMS: নিজের গেটওয়ে</div>
           <p class="hint">খেলোয়াড় ফোন নম্বরে লগইন করলে কোডটা এই গেটওয়ে দিয়ে যায়। BulkSMS Dhaka-র জন্য আগে থেকেই সাজানো আছে: শুধু API key আর Sender ID বসাও। API key আর Hook secret শুধু সার্ভারে থাকে, বসানোর পর পুরোটা আর দেখা যায় না।</p>
@@ -190,6 +195,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=38"></script>
+<script type="module" src="admin.js?v=39"></script>
 </body>
 </html>

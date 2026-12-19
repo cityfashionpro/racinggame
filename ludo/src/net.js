@@ -2,9 +2,9 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=38';
-import { chooseMove } from './bot.js?v=38';
-import { DEFAULT_AI, pickLine } from './ai.js?v=38';
+import * as R from './rules.js?v=39';
+import { chooseMove } from './bot.js?v=39';
+import { DEFAULT_AI, pickLine } from './ai.js?v=39';
 
 export const PROTO = 1;
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
@@ -24,7 +24,11 @@ export function animMs(state, timing) {
   if (!e) return 0;
   if (e.type === 'move') {
     const steps = e.from === -1 ? 1 : e.to - e.from;
-    return steps * timing.stepMs + (e.captures && e.captures.length ? 3600 : 120);   // v34: the cobra and the slower walk home
+    if (!(e.captures && e.captures.length)) return steps * timing.stepMs + 120;
+    // v39: the cobra (about 1.6 s), then the slowest of the pawns walking home square by square
+    const abs = R.absPos(e.color, e.to);
+    const hops = Math.max(...e.captures.map(cp => ((abs - R.START[cp.color] + 52) % 52) + 2));
+    return steps * timing.stepMs + 1600 + R.walkHomeMs(hops);
   }
   if (e.type === 'roll' || e.type === 'noMove' || e.type === 'threeSixes') return timing.diceMs + (e.type === 'roll' ? 0 : 700);
   if (e.type === 'out') return 1200;
@@ -48,7 +52,8 @@ export function makeSeats(mode, old = []) {
 }
 
 // v33: things players can throw at each other's picture, and the gap between throws
-export const THROWS = ['egg', 'bomb', 'tomato', 'slipper', 'cry', 'angry', 'kiss', 'laugh'];
+export const THROWS = ['egg', 'bomb', 'tomato', 'slipper', 'cry', 'angry', 'kiss', 'laugh',
+  'cake', 'balloon', 'snow', 'banana', 'pillow', 'mosquito', 'rose', 'party', 'clap', 'crown', 'sleepy', 'chili'];   // v39: 12 more
 export const THROW_GAP = 3500;
 
 export class HostCore {
@@ -387,7 +392,8 @@ export class HostCore {
     // an AI player now and then throws something back
     const tgt = this.seats[to];
     if (tgt.kind === 'bot' && fromSeat == null && Math.random() < 0.4) {
-      const back = ['laugh', 'angry', 'tomato', 'egg', 'kiss', 'slipper'][Math.floor(Math.random() * 6)];
+      const BACK = ['laugh', 'angry', 'tomato', 'egg', 'kiss', 'slipper', 'cake', 'balloon', 'snow', 'banana', 'pillow', 'mosquito', 'sleepy', 'clap'];
+      const back = BACK[Math.floor(Math.random() * BACK.length)];
       setTimeout(() => { if (this.seats[to] && this.seats[to].kind === 'bot') this.throwItem(null, seat, back, to); }, 2600 + Math.random() * 900);
     }
   }

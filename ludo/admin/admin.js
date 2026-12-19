@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=38';
-import { Board, PAL } from '../src/board.js?v=38';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=38';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=39';
+import { Board, PAL } from '../src/board.js?v=39';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=39';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -127,7 +127,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=38'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=39'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -894,7 +894,7 @@ LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPop
 // ---------------------------------------------------------------- settings
 const CFG_GROUPS = [
   { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
-  { t: 'লগইন', ic: 'players', keys: ['phone_login_enabled'] },
+  { t: 'লগইন', ic: 'players', keys: ['phone_login_enabled', 'old_email_login_enabled'] },
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
@@ -902,7 +902,7 @@ const CFG_GROUPS = [
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', ic: 'config', test: () => true },
 ];
-LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms()]);
+LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms(), loadLogins()]);
 // v35: Cloudflare TURN keys, kept on the server; the panel only sees whether they are set
 function showTurn(st) {
   const line = (x, el) => { $(el).textContent = x && x.set ? `বসানো আছে: ${x.masked} · ${when(x.updated_at)}` : 'এখনো বসানো হয়নি'; };
@@ -943,6 +943,18 @@ $('#turn-test').onclick = async () => {
       : 'কাজ করেনি: ' + why;
   } catch (e) { $('#turn-msg').textContent = 'কাজ করেনি: ' + (e.message || e); }
 };
+
+// v39: how players sign in (the app offers only Google and phone number now)
+async function loadLogins() {
+  const el = $('#login-counts');
+  try {
+    const r = await rpc('admin_login_counts');
+    el.innerHTML = r.known
+      ? [[r.google, 'Google'], [r.phone, 'ফোন নম্বর'], [r.guests, 'অতিথি (এখনো লগইন করেনি)'], [r.email_only, 'শুধু আগের ইমেইল']].map(([n, l]) => `<span><b>${num(n)}</b>${l}</span>`).join('')
+        + (r.email_only ? `<p class="hint">${num(r.email_only)} জনের শুধু আগের ইমেইল একাউন্ট আছে। এরা এই ফোনে লগইন থাকলে খেলতে পারে; লগআউট হলে ঢুকতে "আগের ইমেইল একাউন্টে ঢোকার লিংক" চালু রাখো, আর ঢোকার পর Google বা ফোন যোগ করতে বলো।</p>` : '<p class="hint">কারো শুধু ইমেইল একাউন্ট নেই, তাই ইমেইলের লিংক বন্ধ রাখা যায়।</p>')
+      : `<span><b>${num(r.total)}</b>মোট একাউন্ট</span>`;
+  } catch (e) { el.textContent = 'হিসাব আনা গেল না: ' + (e.message || e); }
+}
 
 // v38: your own SMS gateway for phone login codes (set up for BulkSMS Dhaka by default)
 const SMS_FIELDS = { sms_api_url: '#sms-url', sms_method: '#sms-method', sms_key_in: '#sms-keyin', sms_number_format: '#sms-fmt',

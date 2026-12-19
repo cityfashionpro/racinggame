@@ -1,21 +1,21 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=38';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=38';
-import { Board, PAL } from './board.js?v=38';
-import { sfx, sound, setSound } from './sound.js?v=38';
-import { chooseMove } from './bot.js?v=38';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=38';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=38';
-import { music } from './music.js?v=38';
-import { VoiceHost, VoiceClient } from './voice.js?v=38';
-import { cloud } from './cloud.js?v=38';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=38';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=38';
-import { CONFIG } from './config.js?v=38';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=38';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=38';
-import { probe, Door } from './match.js?v=38';
-import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=38';
+import * as R from './rules.js?v=39';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=39';
+import { Board, PAL } from './board.js?v=39';
+import { sfx, sound, setSound } from './sound.js?v=39';
+import { chooseMove } from './bot.js?v=39';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=39';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=39';
+import { music } from './music.js?v=39';
+import { VoiceHost, VoiceClient } from './voice.js?v=39';
+import { cloud } from './cloud.js?v=39';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=39';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=39';
+import { CONFIG } from './config.js?v=39';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=39';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=39';
+import { probe, Door } from './match.js?v=39';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=39';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -717,6 +717,7 @@ function setBanner(t) {
 function onChange() {
   if (!S) return;
   if (MM) mmChange();
+  chalTick();
   const lb = lobbyOf();
   const st = stateOf();
   if (S.kind === 'local') store.set('local', S.host.snapshot());
@@ -1541,7 +1542,7 @@ async function openPlayerCard(i) {
   const name = seat.name || (st.players[i] && st.players[i].name) || 'খেলোয়াড়';
   const cc = mine ? PROFILE.country : seat.cc;
   $('#pcd-av').textContent = seat.kind === 'bot' ? (seat.avatar || '🤖') : seat.avatar || [...name][0];
-  $('#pcd-av').style.setProperty('--pc', PAL[st.colors[i]].main);
+  $('#ov-pcard .pcard-sheet').style.setProperty('--pc', PAL[st.colors[i]].main);
   $('#pcd-name').innerHTML = esc(name) + (seat.kind === 'bot' ? ' ' + AI_BADGE : '') + (mine ? ' <small>(তুমি)</small>' : '');
   $('#pcd-cc').textContent = cc ? `${ccFlag(cc)} ${countryName(cc, LANG())}` : '';
   const fb = $('#pcd-friend');
@@ -1565,14 +1566,17 @@ async function openPlayerCard(i) {
     } catch { showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
   }
 }
+let throwTab = 0;
 function renderThrows(i) {
   const box = $('#pcd-throws'), st = stateOf();
   const allowed = !C.on() || (cloud.cfg('throws_enabled', true) !== false && cloud.cfg('throws_enabled', true) !== 'false');
   const show = allowed && st && st.phase !== 'over' && throwFromSeat() !== i && !(S.kind !== 'local' && mySeats().includes(i));
   box.classList.toggle('hidden', !show);
   if (!show) return;
-  const row = box.querySelector('.pt-row');
-  row.innerHTML = THROW_LIST.map(([k, label]) => `<button data-item="${k}" aria-label="${label}">${throwIcon(k)}<span>${label}</span></button>`).join('');
+  const tabs = box.querySelector('.pt-tabs'), row = box.querySelector('.pt-row');
+  tabs.innerHTML = THROW_GROUPS.map(([t], k) => `<button class="pt-tab${k === throwTab ? ' on' : ''}" role="tab" aria-selected="${k === throwTab}" data-t="${k}"><i>${k ? '💖' : '🥚'}</i>${t}</button>`).join('');
+  row.innerHTML = THROW_GROUPS[throwTab][1].map(([k, label], n) => `<button data-item="${k}" aria-label="${label}" style="--k:${n}">${throwIcon(k)}<span>${label}</span></button>`).join('');
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { throwTab = +b.dataset.t; sfx.click(); renderThrows(i); });
   const wait = () => {
     const left = Math.ceil((throwReady - Date.now()) / 1000);
     box.classList.toggle('cool', left > 0);
@@ -1592,9 +1596,10 @@ function showCardStats(s, note) {
   $('#pcd-lv').textContent = lv ? bn(lv) : '';
   $('#pcd-lv').classList.toggle('hidden', !lv);
   const played = s ? +s.played || 0 : 0, won = s ? +s.won || 0 : 0, lost = Math.max(0, played - won), pct = played ? Math.round(won * 100 / played) : 0;
-  $('#pcd-stats').innerHTML = s ? [[bn(played), 'মোট খেলা'], [bn(won), 'জয়'], [bn(lost), 'হার'], [bn(lv), 'লেভেল']].map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('') : '';
+  $('#pcd-stats').innerHTML = s ? [[bn(played), 'খেলা'], [bn(won), 'জয়'], [bn(lost), 'হার']].map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('') : '';
   $('#pcd-stats').classList.toggle('hidden', !s);
   $('.pcd-ring').classList.toggle('hidden', !s);
+  $('.pc-sumrow').classList.toggle('hidden', !s);
   $('#pcd-pct').textContent = bn(pct) + '%';
   $('#pcd-arc').style.strokeDasharray = `${(pct / 100 * 97.4).toFixed(1)} 97.4`;
   $('#pcd-note').textContent = note || (s && !played ? 'এখনো কোনো খেলা শেষ করেনি।' : '');
@@ -1811,17 +1816,24 @@ function joinInvite(room) {
 }
 let inviteT = null;
 function showInvite(n) {
-  const el = $('#invite-pop');
-  el.innerHTML = `<span class="ip-av">${esc((n.data && n.data.avatar) || '🎲')}</span><span class="ip-tx"><b>${esc(n.title)}</b><small>${esc(n.body)}</small></span>
-    <button class="ip-go">যোগ দাও</button><button class="ip-x" aria-label="বন্ধ">✕</button>`;
+  const el = $('#invite-pop'), ch = !!(n.data && n.data.challenge);
+  el.classList.toggle('chal', ch);
+  el.innerHTML = `<span class="ip-av">${esc((n.data && n.data.avatar) || '🎲')}</span><span class="ip-tx"><b>${ch ? '⚔️ ' : ''}${esc(n.title)}</b><small>${esc(n.body)}</small></span>
+    <button class="ip-go">${ch ? 'খেলো' : 'যোগ দাও'}</button><button class="ip-x" aria-label="${ch ? 'না' : 'বন্ধ'}">${ch ? 'না' : '✕'}</button>`;
   el.classList.remove('hidden');
   sfx.coin();
-  el.querySelector('.ip-go').onclick = () => { el.classList.add('hidden'); joinInvite(n.data.room); };
-  el.querySelector('.ip-x').onclick = () => el.classList.add('hidden');
+  el.querySelector('.ip-go').onclick = () => { el.classList.add('hidden'); if (ch) answerChallenge(n, true); else joinInvite(n.data.room); };
+  el.querySelector('.ip-x').onclick = () => { el.classList.add('hidden'); if (ch) answerChallenge(n, false); };
   clearTimeout(inviteT); inviteT = setTimeout(() => el.classList.add('hidden'), 20000);
 }
 function onNote(n) {
   notesBadge();
+  if (n.data && n.data.declined && CHAL && n.data.room === CHAL.code) {   // v39: the friend said no to our challenge
+    const nm = CHAL.name; CHAL = null;
+    if (S && S.kind === 'host' && !stateOf()) { endSession(); store.del('room'); }
+    message(`${nm} এখন খেলবে না। পরে আবার চ্যালেঞ্জ করো।`, goHome);
+    return;
+  }
   if (n.kind === 'invite' && n.data && n.data.room) { if (!(S && S.code === n.data.room)) showInvite(n); return; }
   netbar(`🔔 ${n.title}${n.body ? ': ' + n.body : ''}`, true, 4500);
 }
@@ -1838,6 +1850,90 @@ async function claimDaily() {
 function cloudErr(e) {
   if (cloud.banned) return 'তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।';
   return 'সার্ভারে পৌঁছানো গেল না। ইন্টারনেট চেক করে আবার চেষ্টা করো।';
+}
+
+// ---------- v39: challenge a friend who is online ----------
+// The challenger picks the game (classic or quick ludo, free or a coin table), a 1 vs 1 room
+// opens, the friend gets the challenge, and the game starts by itself when they join.
+let CHAL = null, chalPick = null;
+function openChallenge(f) {
+  if (!f || !C.on()) return;
+  const t = tableCfg();
+  chalPick = { f, v: 'classic', e: 0 };
+  $('#chal-me').textContent = PROFILE.avatar || '🦊';
+  $('#chal-av').textContent = f.avatar || '🙂';
+  $('#chal-title').textContent = `${f.name}-কে চ্যালেঞ্জ`;
+  $('#chal-var-grp').classList.toggle('hidden', !quickOn());
+  $('#chal-ent-grp').classList.toggle('hidden', !t.on);
+  renderChalSheet();
+  overlay('friends', false);
+  overlay('chal', true);
+}
+function renderChalSheet() {
+  const c = chalPick, t = tableCfg(), have = PROFILE.coins || 0;
+  $$('#chal-var button').forEach(b => b.classList.toggle('on', b.dataset.v === c.v));
+  const list = ENTRY_CHIPS.filter(v => v === 0 || (v >= t.min && v <= t.max));
+  $('#chal-ent').innerHTML = list.map(v => `<button data-e="${v}" class="${v === c.e ? 'on' : ''}${v > have ? ' off' : ''}">${v ? bn(v) : 'ফ্রি'}</button>`).join('');
+  $$('#chal-ent button').forEach(b => b.onclick = () => { sfx.click(); c.e = +b.dataset.e; renderChalSheet(); });
+  const w = $('#chal-win'); let bad = false;
+  if (!c.e) w.textContent = 'ফ্রি খেলা: কোনো কয়েন লাগবে না।';
+  else if (have < c.e) { w.textContent = `তোমার কয়েন ${bn(have)}, এই টেবিলে লাগবে ${bn(c.e)}। কম ফি বাছো।`; bad = true; }
+  else w.textContent = `দুজনেই ${bn(c.e)} কয়েন দেবে, জিতলে পাবে ${bn(tablePay(c.e, '1v1').win)} কয়েন।`;
+  w.classList.toggle('bad', bad);
+  $('#chal-go').disabled = bad;
+}
+async function sendChallenge() {
+  const c = chalPick;
+  if (!c) return;
+  const go = $('#chal-go'); go.disabled = true;
+  onlineEntry = c.e; entryCustom = false; roomVariant = quickOn() ? c.v : 'classic';
+  overlay('chal', false);
+  myName(); startHost('1v1');
+  if (!S || !S.code) { go.disabled = false; return; }
+  const code = S.code;
+  CHAL = { id: c.f.id, name: c.f.name, code, at: Date.now() };
+  let r;
+  try { r = await cloud.challenge(c.f.id, code, roomVariant, c.e); } catch { r = { reason: 'net' }; }
+  go.disabled = false;
+  if (!CHAL || CHAL.code !== code) return;
+  if (!r.ok) {
+    const why = { offline: `${c.f.name} এখন অনলাইনে নেই। পরে আবার চেষ্টা করো।`, too_fast: 'একটু আগেই ডেকেছ, কয়েক সেকেন্ড পরে আবার চেষ্টা করো।', coins: 'তোমার কয়েন এই টেবিলের জন্য যথেষ্ট নয়।', not_friend: 'শুধু বন্ধুকে চ্যালেঞ্জ করা যায়।', bad_entry: 'এই টেবিলটা এখন খোলা নেই, অন্য টেবিল বাছো।' };
+    CHAL = null; endSession(); store.del('room');
+    message(why[r.reason] || cloudErr(r), goHome);
+    return;
+  }
+  netbar(`${c.f.name}-এর উত্তরের অপেক্ষায়…` + (r.friend_coins_ok === false ? ' (ওর কয়েন হয়তো কম)' : ''), true, 6000);
+  // no answer for a minute: say so, and keep the room open for them
+  setTimeout(() => {
+    if (CHAL && CHAL.code === code && S && S.code === code && !stateOf() && !chalFriendIn()) {
+      message(`${c.f.name} এখনো চ্যালেঞ্জে সাড়া দেয়নি। রুমে অপেক্ষা করতে পারো, বা ফিরে যেতে পারো।`);
+    }
+  }, 60000);
+}
+function chalFriendIn() {
+  const lb = lobbyOf();
+  return !!(lb && CHAL && lb.seats.some(s => s.kind === 'human' && s.uid === CHAL.id && s.connected !== false));
+}
+// the challenger's room starts by itself once the friend is in
+function chalTick() {
+  if (!CHAL || !S || S.kind !== 'host' || S.code !== CHAL.code) return;
+  if (stateOf()) { CHAL = null; return; }
+  if (CHAL.starting || !chalFriendIn() || mmFree() > 0) return;
+  CHAL.starting = true;
+  netbar('বন্ধু চলে এসেছে, খেলা শুরু হচ্ছে!', true, 2000);
+  setTimeout(() => { if (CHAL && S && S.kind === 'host' && !stateOf() && !S.host.start()) CHAL.starting = false; }, 1200);
+}
+// the friend's side: say yes or no to a challenge
+function answerChallenge(n, yes) {
+  const d = n.data || {};
+  if (!yes) { cloud.challengeNo(d.from, d.room).catch(() => {}); return; }
+  if (d.entry > 0 && (PROFILE.coins || 0) < d.entry) {
+    cloud.challengeNo(d.from, d.room).catch(() => {});
+    message(`এই চ্যালেঞ্জে ${bn(d.entry)} কয়েন লাগে, তোমার আছে ${bn(PROFILE.coins || 0)}। দোকান থেকে কয়েন নিতে পারো।`);
+    return;
+  }
+  if (d.entry > 0) gateSeen = d.room + ':' + d.entry;   // they agreed to this table on the challenge itself
+  joinInvite(d.room);
 }
 
 // friends
@@ -1862,11 +1958,13 @@ async function renderFriends() {
       <span class="fr-tx"><b>${esc(f.name)}</b><small>${f.status === 'pending' ? (f.incoming ? 'তোমাকে বন্ধু হতে বলেছে' : 'অনুরোধ পাঠানো হয়েছে') : (f.online ? 'অনলাইনে আছে' : timeAgo(f.last_seen) + ' দেখা গেছে')}</small></span>
       ${f.incoming ? '<button class="fr-yes">নাও</button><button class="fr-no">না</button>'
         : friendsMode ? '<button class="fr-inv">ডাকো</button>'
-        : f.status === 'accepted' && S && S.code ? '<button class="fr-inv">রুমে ডাকো</button>' : ''}
+        : f.status === 'accepted' && S && S.code ? '<button class="fr-inv">রুমে ডাকো</button>'
+        : f.status === 'accepted' && f.online ? '<button class="fr-chal">⚔️ চ্যালেঞ্জ</button>' : ''}
     </li>`).join('');
   list.querySelectorAll('li[data-id]').forEach(li => {
     const id = li.dataset.id;
-    const yes = li.querySelector('.fr-yes'), no = li.querySelector('.fr-no'), inv = li.querySelector('.fr-inv');
+    const yes = li.querySelector('.fr-yes'), no = li.querySelector('.fr-no'), inv = li.querySelector('.fr-inv'), ch = li.querySelector('.fr-chal');
+    if (ch) ch.onclick = () => { sfx.click(); const f = fs.find(x => x.id === id); openChallenge(f); };
     if (yes) yes.onclick = async () => { try { await cloud.respond(id, true); sfx.coin(); renderFriends(); } catch (e) { message(cloudErr(e)); } };
     if (no) no.onclick = async () => { try { await cloud.respond(id, false); renderFriends(); } catch (e) { message(cloudErr(e)); } };
     if (inv) inv.onclick = async () => {
@@ -2175,19 +2273,26 @@ function openAuth(view = 'main', opt = {}) {
   if (!C.on()) { message('অনলাইন সার্ভারের সাথে যুক্ত হলে একাউন্ট খোলা যাবে।'); return; }
   const guest = cloud.isGuest();
   const google = !isNativeApp() || nativeAuth.available();
-  const phone = cloud.cfg('phone_login_enabled', false) === true || cloud.cfg('phone_login_enabled', false) === 'true';
+  const on = k => cloud.cfg(k, false) === true || cloud.cfg(k, false) === 'true';
+  const phone = on('phone_login_enabled');
+  // v39: only Google and phone number. An email account made before v39 can still sign in
+  // (never sign up) through a small link, only while the admin keeps old_email_login_enabled on.
+  const oldEmail = on('old_email_login_enabled');
   if (view === 'main') {
+    const none = !google && !phone;
     authSheet(`<div class="auth-hero">🔐</div><h3>একাউন্ট খোলো বা লগইন করো</h3>
-      <p class="lead">${guest ? 'এক চাপেই হয়ে যায়। এখনকার কয়েন, লেভেল আর বন্ধু থেকে যাবে।' : 'তুমি লগইন করা আছো।'}</p>
-      ${google ? `<button class="g-btn" id="au-google">${G_LOGO}Google দিয়ে চালিয়ে যাও</button><div class="auth-or">অথবা</div>` : ''}
+      <p class="lead">${none ? 'এখানে লগইন এখনো চালু হয়নি। ততক্ষণ এই ফোনে খেলা চালিয়ে যাও, কিছু হারাবে না।' : guest ? 'এক চাপেই হয়ে যায়। এখনকার কয়েন, লেভেল আর বন্ধু থেকে যাবে।' : 'তুমি লগইন করা আছো।'}</p>
+      ${google ? `<button class="g-btn" id="au-google">${G_LOGO}Google দিয়ে চালিয়ে যাও</button>` : ''}
+      ${google && phone ? '<div class="auth-or">অথবা</div>' : ''}
       ${phone ? '<button class="e-btn" id="au-phone">📱 ফোন নম্বর দিয়ে</button>' : ''}
-      <button class="e-btn" id="au-email">✉️ ইমেইল দিয়ে</button>
       <p class="auth-err"></p>
-      <p class="auth-fine">Google-এ প্রথমবার ঢুকলে নিজে থেকেই একাউন্ট খুলে যায়। আমরা শুধু নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>
+      ${google ? '<p class="auth-fine">Google-এ প্রথমবার ঢুকলে নিজে থেকেই একাউন্ট খুলে যায়। আমরা শুধু নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>' : ''}
+      ${oldEmail ? '<button class="link" id="au-email">আগে ইমেইলে একাউন্ট খুলেছিলে? এখানে ঢোকো</button>' : ''}
       <button data-x>পরে করব</button>`, box => {
       const g = box.querySelector('#au-google');
       if (g) g.onclick = () => authRun(box, g, async () => { store.set('linking', 'google'); try { await (guest ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; } });
-      box.querySelector('#au-email').onclick = () => openAuth(guest ? 'new' : 'login');
+      const em = box.querySelector('#au-email');
+      if (em) em.onclick = () => openAuth('login');
       const ph = box.querySelector('#au-phone');
       if (ph) ph.onclick = () => openAuth('phone');
     });
@@ -2239,9 +2344,8 @@ function openAuth(view = 'main', opt = {}) {
       });
     });
   } else if (view === 'new' || view === 'login') {
-    const isNew = view === 'new';
-    authSheet(`<h3>ইমেইল দিয়ে</h3>
-      ${guest ? `<div class="auth-tabs"><button data-v="new" class="${isNew ? 'on' : ''}">নতুন একাউন্ট</button><button data-v="login" class="${isNew ? '' : 'on'}">লগইন</button></div>` : ''}
+    const isNew = false;   // v39: no new email accounts
+    authSheet(`<h3>আগের ইমেইল একাউন্টে ঢোকো</h3>
       <label>ইমেইল<input id="au-mail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(opt.email || '')}"></label>
       ${isNew ? '<p class="lead">ইমেইলে একটা লিংক যাবে। লিংক চাপলে এখানে ফিরে পাসওয়ার্ড দেবে। এখনকার কয়েন আর লেভেল থেকে যাবে।</p>'
         : `<label>পাসওয়ার্ড${PW('au-pass', 'তোমার পাসওয়ার্ড', 'current-password')}</label>${guest && (PROFILE.stats.played || 0) > 0 ? '<p class="auth-fine">লগইন করলে এই ফোনের অতিথি হিসাব ছেড়ে ওই একাউন্টে ঢুকবে।</p>' : ''}`}
@@ -2474,6 +2578,9 @@ function wire() {
   $('#qb-notes').onclick = () => openNotes();
   bindPromo();
   $('#btn-invite').onclick = () => S && S.code && openFriends(S.code);
+  $$('#chal-var button').forEach(b => b.onclick = () => { sfx.click(); if (chalPick) { chalPick.v = b.dataset.v; renderChalSheet(); } });
+  $('#chal-go').onclick = () => { sfx.unlock(); sendChallenge(); };
+  $('#chal-x').onclick = () => { chalPick = null; overlay('chal', false); };
   $('#btn-add-friend').onclick = () => addFriend();
   $('#pcd-friend').onclick = () => cardFriend();
   $('#pcd-x').onclick = () => { cardSeat = null; overlay('pcard', false); };

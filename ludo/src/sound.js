@@ -1,5 +1,5 @@
 // Small synthesized sounds (no audio files).
-import { audioCtx, bus, settings, setSetting } from './audio.js?v=38';
+import { audioCtx, bus, settings, setSetting } from './audio.js?v=39';
 export const sound = { get on() { return settings.sfxOn; } };
 
 function ac() {
@@ -116,6 +116,20 @@ export const throwSfx = {
   angry() { wobble(110, 90, 0.8, { type: 'sawtooth', vol: 0.09, rate: 18, depth: 14 }); noise(0.4, { freq: 4800, vol: 0.06, at: 0.3 }); },
   kiss() { noise(0.03, { freq: 2600, vol: 0.25 }); tone(900, 0.06, { type: 'sine', vol: 0.12, slide: 500 }); [1320, 1760, 2090].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.06, at: 0.15 + i * 0.09 })); },
   laugh() { [0, 1, 2, 3, 4].forEach(i => wobble(700 - i * 30, 540 - i * 30, 0.12, { type: 'triangle', vol: 0.1, at: i * 0.15, rate: 30, depth: 60 })); },
+  // v39: more things to throw
+  cake() { noise(0.18, { freq: 420, vol: 0.32 }); tone(200, 0.16, { type: 'sine', vol: 0.18, slide: -90 }); wobble(520, 300, 0.35, { type: 'triangle', vol: 0.07, at: 0.3, rate: 14, depth: 50 }); },
+  balloon() { noise(0.03, { freq: 4200, vol: 0.4 }); noise(0.45, { freq: 1100, vol: 0.3, at: 0.02 }); for (let i = 0; i < 5; i++) tone(1400 + Math.random() * 900, 0.05, { type: 'sine', vol: 0.05, at: 0.25 + i * 0.09, slide: -600 }); },
+  snow() { noise(0.12, { freq: 3000, vol: 0.28 }); [2600, 3100, 3500].forEach((f, i) => tone(f, 0.18, { type: 'sine', vol: 0.05, at: 0.12 + i * 0.07 })); wobble(240, 210, 0.9, { type: 'square', vol: 0.04, at: 0.5, rate: 26, depth: 30 }); },
+  banana() { tone(900, 0.5, { type: 'sine', vol: 0.12, at: 0.05, slide: -760 }); noise(0.1, { freq: 300, vol: 0.4, at: 0.6 }); tone(110, 0.16, { type: 'sine', vol: 0.25, at: 0.6, slide: -40 }); },
+  pillow() { noise(0.16, { freq: 350, vol: 0.38 }); tone(140, 0.12, { type: 'sine', vol: 0.2 }); noise(0.6, { freq: 2600, vol: 0.03, at: 0.15 }); },
+  buzz() { wobble(620, 680, 1.1, { type: 'sawtooth', vol: 0.035, rate: 22, depth: 40 }); },
+  smack() { noise(0.05, { freq: 2400, vol: 0.45 }); tone(260, 0.07, { type: 'square', vol: 0.14, slide: -120 }); },
+  rose() { [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, 0.5, { type: 'sine', vol: 0.07, at: i * 0.09 })); },
+  party() { noise(0.05, { freq: 3800, vol: 0.4 }); wobble(330, 660, 0.5, { type: 'sawtooth', vol: 0.06, at: 0.12, rate: 10, depth: 20 }); for (let i = 0; i < 6; i++) noise(0.03, { freq: 5000, vol: 0.05, at: 0.2 + i * 0.08 }); },
+  clap() { for (let i = 0; i < 6; i++) { noise(0.06, { freq: 1600, vol: 0.32, at: i * 0.2 }); noise(0.03, { freq: 3400, vol: 0.12, at: i * 0.2 + 0.01 }); } },
+  crown() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? 0.45 : 0.14, { type: 'square', vol: 0.06, at: i * 0.12 })); [1568, 2093, 2637].forEach((f, i) => tone(f, 0.25, { type: 'sine', vol: 0.04, at: 0.55 + i * 0.08 })); },
+  sleepy() { [0, 1].forEach(k => { noise(0.6, { freq: 260, vol: 0.12, at: k * 1.1 }); wobble(90, 80, 0.6, { type: 'sawtooth', vol: 0.05, at: k * 1.1, rate: 30, depth: 8 }); tone(1500, 0.3, { type: 'sine', vol: 0.04, at: k * 1.1 + 0.65, slide: 600 }); }); },
+  chili() { noise(0.9, { freq: 5600, vol: 0.07 }); tone(1200, 0.5, { type: 'sine', vol: 0.08, at: 0.2, slide: 900 }); wobble(300, 340, 0.5, { type: 'sawtooth', vol: 0.05, at: 0.6, rate: 12, depth: 30 }); },
 };
 
 export const sfx = {

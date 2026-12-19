@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=38">
+<link rel="stylesheet" href="style.css?v=39">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -226,17 +226,36 @@
       <button class="primary" id="btn-profile-ok">ঠিক আছে</button>
     </div>
   </div>
+  <div class="overlay hidden" id="ov-chal" role="dialog" aria-label="বন্ধুকে চ্যালেঞ্জ">
+    <div class="sheet chal-sheet">
+      <div class="chal-vs"><span class="cv-av" id="chal-me">🦊</span><b>VS</b><span class="cv-av" id="chal-av">🐯</span></div>
+      <h3 id="chal-title">চ্যালেঞ্জ</h3>
+      <p class="chal-sub">১ vs ১ · বন্ধু মেনে নিলেই খেলা শুরু</p>
+      <div class="chal-grp" id="chal-var-grp"><small>খেলার ধরন</small><div class="seg" id="chal-var"><button data-v="classic" class="on">সাধারণ লুডু</button><button data-v="quick">দ্রুত লুডু</button></div></div>
+      <div class="chal-grp" id="chal-ent-grp"><small>টেবিল</small><div class="chips" id="chal-ent"></div></div>
+      <p class="chal-win" id="chal-win"></p>
+      <button class="primary" id="chal-go">⚔️ চ্যালেঞ্জ পাঠাও</button>
+      <button id="chal-x">বাতিল</button>
+    </div>
+  </div>
   <div class="overlay hidden" id="ov-pcard" role="dialog" aria-label="খেলোয়াড়ের প্রোফাইল">
-    <div class="sheet pcard-sheet">
-      <div class="pc-top"><span class="pc-av" id="pcd-av">🦊</span><span class="pc-lv" id="pcd-lv">১</span></div>
-      <h3 id="pcd-name">খেলোয়াড়</h3>
-      <p class="pc-cc" id="pcd-cc"></p>
-      <div class="pcd-throws hidden" id="pcd-throws"><p class="pt-h">মজা করে কিছু ছুড়ে দাও, সবাই দেখবে</p><div class="pt-row"></div></div>
-      <div class="pc-stats" id="pcd-stats"></div>
-      <div class="pcd-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" class="bg"/><circle cx="18" cy="18" r="15.5" class="fg" id="pcd-arc"/></svg><b id="pcd-pct">০%</b><small>জয়ের হার</small></div>
+    <div class="sheet pcard-sheet v39">
+      <button class="pc-x" id="pcd-x" aria-label="বন্ধ করো">✕</button>
+      <div class="pc-band">
+        <div class="pc-top"><span class="pc-av" id="pcd-av">🦊</span><span class="pc-lv" id="pcd-lv">১</span></div>
+        <div class="pc-id"><h3 id="pcd-name">খেলোয়াড়</h3><p class="pc-cc" id="pcd-cc"></p></div>
+      </div>
+      <div class="pc-sumrow">
+        <div class="pc-stats" id="pcd-stats"></div>
+        <div class="pcd-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" class="bg"/><circle cx="18" cy="18" r="15.5" class="fg" id="pcd-arc"/></svg><b id="pcd-pct">০%</b><small>জয়</small></div>
+      </div>
       <p class="pc-note" id="pcd-note"></p>
+      <div class="pcd-throws hidden" id="pcd-throws">
+        <div class="pt-tabs" role="tablist"></div>
+        <div class="pt-row"></div>
+        <p class="pt-h">যা ছুড়বে, খেলার সবাই দেখবে</p>
+      </div>
       <button class="primary" id="pcd-friend">বন্ধু হিসেবে যোগ করো</button>
-      <button id="pcd-x">বন্ধ করো</button>
     </div>
   </div>
   <div class="overlay hidden" id="ov-auth">
@@ -326,6 +345,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=38"></script>
+<script type="module" src="src/app.js?v=39"></script>
 </body>
 </html>

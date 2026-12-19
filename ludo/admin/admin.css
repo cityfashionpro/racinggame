@@ -424,3 +424,9 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 .sms-card select { min-height: 38px; }
 .sms-card .sms-test { display: flex; gap: 8px; flex-wrap: wrap; }
 .sms-card .sms-test input { flex: 1 1 180px; }
+
+/* v39: how players sign in */
+.login-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.login-counts span { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: #ffffff0d; border: 1px solid #ffffff14; font-size: 12.5px; color: var(--muted, #b8b3d6); }
+.login-counts b { font-size: 22px; color: #fff; }
+.login-counts p { grid-column: 1 / -1; margin: 0; }

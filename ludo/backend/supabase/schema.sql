@@ -1160,6 +1160,86 @@ begin
   return public.admin_sms_settings();
 end $$;
 
+
+-- ---------------------------------------------------------------- v39: login only by Google or phone number
+-- The app no longer offers email sign-up. An email account made earlier can still sign in through a
+-- small link, but only while old_email_login_enabled is on. admin_login_counts() shows the admin how
+-- many players use each way in, so nobody is locked out by surprise.
+insert into public.app_config (key, value, note) values
+  ('old_email_login_enabled', 'false', 'আগে ইমেইলে খোলা একাউন্টে ঢোকার ছোট লিংক (নতুন ইমেইল একাউন্ট খোলা যায় না)')
+on conflict (key) do nothing;
+
+create or replace function public.admin_login_counts() returns jsonb
+language plpgsql security definer set search_path = public, auth as $$
+declare r jsonb;
+begin
+  perform public.admin_check();
+  if to_regclass('auth.identities') is null then
+    return jsonb_build_object('known', false, 'total', (select count(*) from auth.users));
+  end if;
+  execute $q$
+    with p as (
+      select u.id, coalesce(u.is_anonymous, false) as anon,
+             coalesce(bool_or(i.provider = 'google'), false) as g,
+             coalesce(bool_or(i.provider = 'phone'), false) as ph,
+             coalesce(bool_or(i.provider = 'email'), false) as em
+      from auth.users u left join auth.identities i on i.user_id = u.id
+      group by u.id, u.is_anonymous)
+    select jsonb_build_object('known', true, 'total', count(*),
+      'guests', count(*) filter (where anon and not g and not ph and not em),
+      'google', count(*) filter (where g),
+      'phone', count(*) filter (where ph),
+      'email_only', count(*) filter (where em and not g and not ph))
+    from p $q$ into r;
+  return r;
+end $$;
+
+
+-- ---------------------------------------------------------------- v39: challenge a friend who is online
+-- The challenger opens a room with the chosen game (classic or quick ludo, and the table's entry),
+-- and the friend gets an invite that says what the game is. The friend can say no, and the
+-- challenger is told. Coins move only through the normal table (stake_hold), never here.
+create or replace function public.challenge_friend(p_friend uuid, p_room text, p_variant text default 'classic', p_entry int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; f public.profiles; v text := case when p_variant = 'quick' then 'quick' else 'classic' end;
+        e int := greatest(0, coalesce(p_entry, 0)); room text := upper(left(coalesce(p_room, ''), 5));
+begin
+  p := public.me_checked();
+  if room !~ '^[A-Z0-9]{5}$' then return jsonb_build_object('ok', false, 'reason', 'bad_room'); end if;
+  if not exists (select 1 from public.friendships where status = 'accepted' and least(requester, addressee) = least(p.id, p_friend) and greatest(requester, addressee) = greatest(p.id, p_friend)) then
+    return jsonb_build_object('ok', false, 'reason', 'not_friend');
+  end if;
+  select * into f from public.profiles where id = p_friend;
+  if f.id is null or f.banned or f.last_seen is null or f.last_seen < now() - interval '3 minutes' then
+    return jsonb_build_object('ok', false, 'reason', 'offline');
+  end if;
+  if e > 0 and (e < public.cfgn('stake_min', 10) or e > public.cfgn('stake_max', 5000)) then return jsonb_build_object('ok', false, 'reason', 'bad_entry'); end if;
+  if e > 0 and p.coins < e then return jsonb_build_object('ok', false, 'reason', 'coins'); end if;
+  if exists (select 1 from public.notifications where from_user = p.id and user_id = p_friend and kind = 'invite' and created_at > now() - interval '20 seconds') then
+    return jsonb_build_object('ok', false, 'reason', 'too_fast');
+  end if;
+  insert into public.notifications (user_id, from_user, kind, title, body, data)
+    values (p_friend, p.id, 'invite', p.name || ' তোমাকে চ্যালেঞ্জ করেছে',
+      case when v = 'quick' then 'দ্রুত লুডু' else 'সাধারণ লুডু' end || ' · ' || case when e > 0 then translate(e::text, '0123456789', '০১২৩৪৫৬৭৮৯') || ' কয়েনের টেবিল' else 'ফ্রি খেলা' end,
+      jsonb_build_object('room', room, 'avatar', p.avatar, 'challenge', true, 'variant', v, 'entry', e, 'from', p.id, 'name', p.name));
+  return jsonb_build_object('ok', true, 'friend_coins_ok', e = 0 or f.coins >= e);
+end $$;
+
+-- the friend says no: the challenger hears it straight away
+create or replace function public.challenge_reply(p_from uuid, p_room text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; room text := upper(left(coalesce(p_room, ''), 5));
+begin
+  p := public.me_checked();
+  if not exists (select 1 from public.notifications where user_id = p.id and from_user = p_from and kind = 'invite'
+                 and data ->> 'room' = room and created_at > now() - interval '10 minutes') then
+    return jsonb_build_object('ok', false, 'reason', 'no_challenge');
+  end if;
+  insert into public.notifications (user_id, from_user, kind, title, body, data)
+    values (p_from, p.id, 'friend', p.name || ' এখন খেলবে না', 'চ্যালেঞ্জটা ফিরিয়ে দিয়েছে', jsonb_build_object('room', room, 'declined', true, 'avatar', p.avatar));
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- ---------------------------------------------------------------- row level security
 -- ---------------------------------------------------------------- v29: country, player card, coin audit
 create or replace function public.set_country(p_country text, p_lang text default null) returns jsonb

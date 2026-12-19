@@ -14,6 +14,9 @@ export const COLORS = ['red', 'green', 'yellow', 'blue'];
 export const START = { red: 0, green: 13, yellow: 26, blue: 39 };
 export const HOME = 56;
 export const LAST_TRACK = 50;
+// v39: how long a cut pawn takes to walk home: hops = squares back + the hop into the yard.
+// About 150 ms a square so everyone can follow it, 1.0 to 6.0 seconds (a tap on the board hurries it).
+export const walkHomeMs = hops => Math.min(6000, 700 + 150 * Math.max(1, hops));
 export const SAFE_ABS = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
 export const MODES = {
