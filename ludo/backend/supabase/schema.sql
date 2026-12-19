@@ -97,6 +97,17 @@ create table if not exists public.popups (
   created_at timestamptz not null default now()
 );
 
+-- v26: each pack's price in taka, as set in the admin panel (Play Console's price is what the player pays)
+alter table public.offers add column if not exists price_tk int not null default 0 check (price_tk >= 0);
+-- the four starting packs, only when the shop has none yet
+insert into public.offers (product_id, title, coins, bonus, badge, price_tk, sort)
+select * from (values
+  ('coins_100', 'ছোট থলি', 100, 0, '', 100, 1),
+  ('coins_500', 'বড় থলি', 500, 25, '', 500, 2),
+  ('coins_1000', 'কয়েনের বাক্স', 1000, 100, 'জনপ্রিয়', 1000, 3),
+  ('coins_5000', 'রাজার খাজানা', 5000, 750, 'সেরা দাম', 5000, 4)) v(product_id, title, coins, bonus, badge, price_tk, sort)
+where not exists (select 1 from public.offers);
+
 create table if not exists public.purchases (
   order_id text primary key,
   user_id uuid not null references public.profiles on delete cascade,
@@ -509,7 +520,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'config', (select jsonb_object_agg(key, value) from public.app_config),
     'events', coalesce((select jsonb_agg(to_jsonb(e) order by e.starts_at) from public.events e where e.active and now() between e.starts_at and e.ends_at), '[]'),
-    'offers', coalesce((select jsonb_agg(jsonb_build_object('product_id', o.product_id, 'title', o.title, 'coins', o.coins, 'bonus', o.bonus, 'badge', o.badge, 'ends_at', o.ends_at) order by o.sort, o.id)
+    'offers', coalesce((select jsonb_agg(jsonb_build_object('product_id', o.product_id, 'title', o.title, 'coins', o.coins, 'bonus', o.bonus, 'badge', o.badge, 'tk', o.price_tk, 'ends_at', o.ends_at) order by o.sort, o.id)
                         from public.offers o where o.active and now() >= o.starts_at and (o.ends_at is null or now() < o.ends_at)), '[]'),
     'popups', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'body', p.body, 'emoji', p.emoji, 'image_url', p.image_url, 'theme', p.theme,
                           'badge', p.badge, 'cta', p.cta, 'action', p.action, 'product_id', p.product_id, 'show_mode', p.show_mode, 'ends_at', p.ends_at) order by p.sort, p.id)
@@ -681,9 +692,11 @@ begin
 end $$;
 
 -- price of a coin pack in taka: 1 coin = 1 taka, so coins_500 costs 500 (the bonus is free)
+drop function if exists public.pack_tk(text, int);
 create or replace function public.pack_tk(p_product text, p_coins int) returns int
-language sql immutable as $$
-  select coalesce(nullif(regexp_replace(coalesce(p_product, ''), '\D', '', 'g'), '')::int, p_coins, 0)
+language sql stable set search_path = public as $$
+  select coalesce((select nullif(o.price_tk, 0) from public.offers o where o.product_id = p_product order by o.active desc, o.id limit 1),
+                  nullif(regexp_replace(coalesce(p_product, ''), '\D', '', 'g'), '')::int, p_coins, 0)
 $$;
 
 create or replace function public.admin_dashboard(p_days int default 14) returns jsonb

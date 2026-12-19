@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=25';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=25';
-import { Board, PAL } from './board.js?v=25';
-import { sfx, sound, setSound } from './sound.js?v=25';
-import { chooseMove } from './bot.js?v=25';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=25';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=25';
-import { music } from './music.js?v=25';
-import { VoiceHost, VoiceClient } from './voice.js?v=25';
-import { cloud } from './cloud.js?v=25';
-import { ads, billing, push } from './native.js?v=25';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=25';
-import { CONFIG } from './config.js?v=25';
-import { probe, Door } from './match.js?v=25';
+import * as R from './rules.js?v=26';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=26';
+import { Board, PAL } from './board.js?v=26';
+import { sfx, sound, setSound } from './sound.js?v=26';
+import { chooseMove } from './bot.js?v=26';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=26';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=26';
+import { music } from './music.js?v=26';
+import { VoiceHost, VoiceClient } from './voice.js?v=26';
+import { cloud } from './cloud.js?v=26';
+import { ads, billing, push } from './native.js?v=26';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=26';
+import { CONFIG } from './config.js?v=26';
+import { probe, Door } from './match.js?v=26';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -1453,6 +1453,7 @@ async function openShop() {
   $('#shop-bal').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
   const app = isNativeApp();
   const online = C.on();
+  if (online) await Promise.race([cloud.refreshLive(), new Promise(r => setTimeout(r, 1500))]);   // packs changed in the admin panel show at once
   const offers = online && cloud.live && cloud.live.offers && cloud.live.offers.length ? cloud.live.offers : null;
   const shopOn = !!offers && cloud.cfg('shop_enabled', true) !== false && billing.available();
   const adsOn = online && cloud.cfg('ads_enabled', true) !== false && ads.available();
@@ -1466,7 +1467,7 @@ async function openShop() {
     const label = shopOn ? (price ? esc(price) : 'পাওয়া যাচ্ছে না') : later;
     return `<div class="pack${o.badge ? ' hot' : ''}" data-pid="${esc(o.product_id)}" style="--d:${i * 70}ms">
       ${o.badge ? `<em>${esc(o.badge)}</em>` : ''}
-      ${PILE(Math.min(6, 1 + i * 2))}
+      ${PILE(+o.coins < 200 ? 1 : +o.coins < 700 ? 2 : +o.coins < 1500 ? 3 : +o.coins < 3000 ? 4 : 6)}
       <b>${bn((+o.coins).toLocaleString('en-US'))}</b>
       <small>${o.bonus ? `+${bn((+o.bonus).toLocaleString('en-US'))} বোনাস` : esc(o.title)}</small>
       ${!price && (o.tk || o.coins) ? `<small class="tk">৳${bn((+(o.tk || o.coins)).toLocaleString('en-US'))}</small>` : ''}

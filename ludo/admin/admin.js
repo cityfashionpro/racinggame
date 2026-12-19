@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=25';
-import { Board, PAL } from '../src/board.js?v=25';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=25';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=26';
+import { Board, PAL } from '../src/board.js?v=26';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=26';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -44,7 +44,7 @@ const PAGES = [
   { id: 'rooms', t: 'লাইভ রুম', s: 'এখন চলা অনলাইন খেলা' },
   { id: 'tables', t: 'কয়েনের টেবিল', s: 'প্রবেশ ফির খেলা আর অ্যাডমিন ফি' },
   { id: 'events', t: 'ইভেন্ট', s: 'কয়েন গুণ আর বাড়তি বোনাস', g: 'খেলা চালানো' },
-  { id: 'offers', t: 'অফার আর পপআপ', s: 'দোকানের প্যাক আর অ্যাপ খুললে দেখানো পপআপ' },
+  { id: 'offers', t: 'দোকান আর পপআপ', s: 'কয়েনের প্যাক, ফ্রি কয়েন আর অ্যাপ খুললে দেখানো পপআপ' },
   { id: 'notify', t: 'নোটিফিকেশন', s: 'সবাইকে বা একজনকে খবর' },
   { id: 'ai', t: 'AI খেলোয়াড়', s: 'নাম, ছবি, কঠিনতা আর কথা' },
   { id: 'config', t: 'সেটিংস', s: 'খেলার ধরন, কয়েন, ফি আর সময়' },
@@ -125,7 +125,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=25'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=26'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -604,43 +604,98 @@ function editEvent(e) {
   });
 }
 
-// ---------------------------------------------------------------- offers
+// ---------------------------------------------------------------- coin packs (the shop) and the free-coin ad
+const BADGES = ['জনপ্রিয়', 'সেরা দাম', 'নতুন', 'সীমিত সময়', 'বোনাস বেশি'];
+function packCard(o, i = 0) {
+  const n = o.coins < 200 ? 1 : o.coins < 700 ? 2 : o.coins < 1500 ? 3 : o.coins < 3000 ? 4 : 6;
+  return `<div class="pk${o.badge ? ' hot' : ''}${o.active === false ? ' off' : ''}" style="--i:${i}">${o.badge ? `<em>${esc(o.badge)}</em>` : ''}
+    <span class="pile">${'<i></i>'.repeat(n)}</span><b>${num(o.coins)}</b>
+    <span class="bn">${o.bonus ? `+${num(o.bonus)} বোনাস` : esc(o.title || '')}</span>
+    <span class="tk">${o.price_tk ? tk(o.price_tk) : 'দাম দাও'}</span>
+    ${o.ends_at ? `<span class="ends">শেষ ${when(o.ends_at)}</span>` : ''}
+    <span class="pid">${esc(o.product_id || 'product_id')}</span></div>`;
+}
 async function loadOffers() {
-  const list = await q(sb.from('offers').select('*').order('sort', { ascending: true }).order('id', { ascending: true }));
-  $('#offer-list').innerHTML = list.length ? list.map((o, i) => `<div class="item" data-id="${o.id}" style="--i:${i}"><span class="em">🪙</span><span class="tx">
-      <b>${esc(o.title)} ${o.badge ? `<span class="pill lobby">${esc(o.badge)}</span>` : ''} ${o.active ? '' : '<span class="pill">বন্ধ</span>'}</b>
-      <small>প্রোডাক্ট আইডি: ${esc(o.product_id)} · ${num(o.coins)} কয়েন${o.bonus ? ' + ' + num(o.bonus) + ' বোনাস' : ''} · ক্রম ${num(o.sort)}</small>
-      <small>${when(o.starts_at)} থেকে${o.ends_at ? ' ' + when(o.ends_at) + ' পর্যন্ত' : ', শেষের তারিখ নেই'}</small></span>
-      <span class="acts"><button class="small ed">বদলাও</button><button class="small danger del">মুছে ফেলো</button></span></div>`).join('') : '<p class="hint">কোনো অফার নেই। Play Console-এ in-app product বানিয়ে এখানে যোগ করো।</p>';
-  $$('#offer-list .item').forEach(it => {
-    const o = list.find(x => String(x.id) === it.dataset.id);
-    it.querySelector('.ed').onclick = () => editOffer(o);
-    it.querySelector('.del').onclick = async () => { if (!confirm(`"${o.title}" মুছে ফেলবে? এর বদলে "বন্ধ" করে রাখাও যায়।`)) return; await q(sb.from('offers').delete().eq('id', o.id)); toast('মুছে ফেলা হয়েছে'); loadOffers(); };
+  await loadAdCard();
+  const list = (await q(sb.from('offers').select('*').order('sort', { ascending: true }).order('id', { ascending: true }))).sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const el = $('#offer-list');
+  if (!list.length) { el.innerHTML = '<p class="hint">কোনো প্যাক নেই, তাই দোকানে আগের মতো চারটা ঠিক করা প্যাক দেখায়। "নতুন প্যাক" চেপে নিজের প্যাক বানাও।</p>'; return; }
+  el.innerHTML = list.map((o, i) => packCard(o, i).replace('</div>', '') + `<span class="pk-acts">
+      <label class="toggle" title="দোকানে দেখাবে কিনা"><input type="checkbox" class="on" ${o.active ? 'checked' : ''}><i></i></label>
+      <button class="mv" data-d="-1" title="আগে আনো" ${i === 0 ? 'disabled' : ''}>↑</button><button class="mv" data-d="1" title="পরে নাও" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
+      <button class="ed">বদলাও</button><button class="danger del">মুছো</button></span></div>`).join('');
+  [...el.children].forEach((card, i) => {
+    const o = list[i];
+    card.querySelector('.ed').onclick = () => editOffer(o);
+    card.querySelector('.on').onchange = async e => {
+      try { await q(sb.from('offers').update({ active: e.target.checked }).eq('id', o.id)); } catch { e.target.checked = !e.target.checked; return; }
+      toast(e.target.checked ? 'দোকানে দেখাচ্ছে' : 'দোকান থেকে লুকানো হয়েছে'); loadOffers();
+    };
+    card.querySelectorAll('.mv').forEach(b => b.onclick = async () => {
+      const j = i + +b.dataset.d; if (j < 0 || j >= list.length) return;
+      const order = list.slice(); [order[i], order[j]] = [order[j], order[i]];
+      try { for (let k = 0; k < order.length; k++) if (order[k].sort !== k + 1) await q(sb.from('offers').update({ sort: k + 1 }).eq('id', order[k].id)); } catch { return; }
+      loadOffers();
+    });
+    card.querySelector('.del').onclick = async () => { if (!confirm(`${num(o.coins)} কয়েনের প্যাক মুছে ফেলবে? এর বদলে সুইচ দিয়ে লুকিয়েও রাখা যায়।`)) return; await q(sb.from('offers').delete().eq('id', o.id)); toast('মুছে ফেলা হয়েছে'); loadOffers(); };
   });
+}
+async function loadAdCard() {
+  const rows = (await q(sb.from('app_config').select('key,value'))).filter(r => ['ad_coins', 'ads_per_day', 'ads_enabled'].includes(r.key));
+  const v = Object.fromEntries(rows.map(r => [r.key, r.value]));
+  $('#ad-card').innerHTML = `<span class="ad-ic">▶</span><span class="ad-tx"><b>ফ্রি কয়েন (বিজ্ঞাপন দেখে)</b><small>দোকানের উপরের সারি। পুরো বিজ্ঞাপন দেখলে খেলোয়াড় এই কয়েন পায়।</small></span>
+    <label>প্রতিবার কয়েন<input id="ad-coins" type="number" min="0" max="1000" value="${esc(v.ad_coins ?? 30)}"></label>
+    <label>দিনে সর্বোচ্চ<input id="ad-max" type="number" min="0" max="100" value="${esc(v.ads_per_day ?? 10)}"></label>
+    <label class="toggle"><input type="checkbox" id="ad-on" ${v.ads_enabled !== false ? 'checked' : ''}><i></i>চালু</label>
+    <button class="primary" id="ad-save">সেভ করো</button>`;
+  $('#ad-save').onclick = async () => {
+    const coins = parseInt($('#ad-coins').value, 10), max = parseInt($('#ad-max').value, 10);
+    if (!(coins >= 0 && coins <= 1000) || !(max >= 0 && max <= 100)) { toast('কয়েন ০ থেকে ১০০০, দিনে ০ থেকে ১০০', true); return; }
+    try {
+      await q(sb.from('app_config').update({ value: coins }).eq('key', 'ad_coins'));
+      await q(sb.from('app_config').update({ value: max }).eq('key', 'ads_per_day'));
+      await q(sb.from('app_config').update({ value: $('#ad-on').checked }).eq('key', 'ads_enabled'));
+    } catch { return; }
+    toast('ফ্রি কয়েনের নিয়ম সেভ হয়েছে');
+  };
 }
 $('#btn-new-offer').onclick = () => editOffer(null);
 function editOffer(o) {
-  const d = o || { product_id: '', title: '', coins: 1000, bonus: 0, badge: '', starts_at: new Date().toISOString(), ends_at: null, active: true, sort: 0 };
-  modal(`<h2>${o ? 'অফার বদলাও' : 'নতুন অফার'}</h2>
-    <div class="row2"><label>প্রোডাক্ট আইডি (Play Console-এর মতো হুবহু)<input id="of-pid" maxlength="100" value="${esc(d.product_id)}" placeholder="যেমন coins_1000"></label><label>নাম<input id="of-title" maxlength="40" value="${esc(d.title)}" placeholder="যেমন এক থলে কয়েন"></label></div>
-    <div class="row2"><label>কয়েন<input id="of-coins" type="number" min="1" value="${d.coins}"></label><label>বোনাস কয়েন<input id="of-bonus" type="number" min="0" value="${d.bonus}"></label></div>
-    <div class="row2"><label>ছোট লেবেল (যেমন "সেরা দাম")<input id="of-badge" maxlength="16" value="${esc(d.badge)}"></label><label>ক্রম (ছোট সংখ্যা আগে)<input id="of-sort" type="number" value="${d.sort}"></label></div>
+  const d = o || { product_id: '', title: '', coins: 1000, bonus: 0, badge: '', price_tk: 0, starts_at: new Date().toISOString(), ends_at: null, active: true, sort: 99 };
+  modal(`<h2>${o ? 'প্যাক বদলাও' : 'নতুন প্যাক'}</h2>
+    <div class="pop-ed"><div class="fields">
+    <div class="row2"><label>কয়েন<input id="of-coins" type="number" min="1" value="${d.coins}"></label><label>বোনাস কয়েন (ফ্রি)<input id="of-bonus" type="number" min="0" value="${d.bonus}"></label></div>
+    <div class="row2"><label>দাম (টাকা)<input id="of-tk" type="number" min="0" value="${d.price_tk || ''}" placeholder="যেমন ১০০০"></label><label>প্রোডাক্ট আইডি (Play Console-এর মতো)<input id="of-pid" maxlength="100" value="${esc(d.product_id)}" placeholder="যেমন coins_1000"></label></div>
+    <div class="row2"><label>নাম (বোনাস না থাকলে দেখায়)<input id="of-title" maxlength="40" value="${esc(d.title)}" placeholder="যেমন কয়েনের বাক্স"></label>
+      <label>উপরের লেবেল<input id="of-badge" maxlength="16" list="badge-list" value="${esc(d.badge)}" placeholder="খালি = লেবেল নেই"><datalist id="badge-list">${BADGES.map(b => `<option value="${b}">`).join('')}</datalist></label></div>
     <div class="row2"><label>শুরু<input id="of-start" type="datetime-local" value="${toLocalInput(d.starts_at)}"></label><label>শেষ (খালি = শেষ নেই)<input id="of-end" type="datetime-local" value="${toLocalInput(d.ends_at)}"></label></div>
-    <label class="chk"><input type="checkbox" id="of-active" ${d.active ? 'checked' : ''}> চালু</label>
+    <label class="toggle"><input type="checkbox" id="of-active" ${d.active ? 'checked' : ''}><i></i>দোকানে দেখাও</label>
+    <p class="hint" style="margin:0">খেলোয়াড় Play Console-এ বসানো দামই দেয়। এখানের দাম সেখানেও একই রাখো, আর নতুন প্যাক হলে Play Console-এ একই প্রোডাক্ট আইডিতে in-app product বানাও।</p>
+    </div><div class="pack-prev"><div id="of-prev"></div></div></div>
     <div class="acts"><button id="of-x">বাতিল</button><button class="primary" id="of-save">সেভ করো</button></div>`, c => {
+    $('#modal-card').classList.add('wide');
+    const v = id => c.querySelector(id).value.trim();
+    const read = () => ({
+      product_id: v('#of-pid'), title: v('#of-title'), coins: parseInt(v('#of-coins'), 10) || 0, bonus: Math.max(0, parseInt(v('#of-bonus'), 10) || 0),
+      price_tk: Math.max(0, parseInt(v('#of-tk'), 10) || 0), badge: v('#of-badge'),
+      starts_at: fromLocalInput(v('#of-start')) || new Date().toISOString(), ends_at: fromLocalInput(v('#of-end')), active: c.querySelector('#of-active').checked,
+    });
+    const draw = () => { c.querySelector('#of-prev').innerHTML = packCard(read()); };
+    c.querySelectorAll('input').forEach(el => el.addEventListener('input', draw));
+    c.querySelector('#of-coins').addEventListener('input', () => { if (!o && !c.querySelector('#of-pid').dataset.touched) { const n = parseInt(v('#of-coins'), 10); c.querySelector('#of-pid').value = n > 0 ? 'coins_' + n : ''; draw(); } });
+    c.querySelector('#of-pid').addEventListener('input', e => { e.target.dataset.touched = '1'; });
+    draw();
     c.querySelector('#of-x').onclick = closeModal;
     c.querySelector('#of-save').onclick = async () => {
-      const row = {
-        product_id: c.querySelector('#of-pid').value.trim(), title: c.querySelector('#of-title').value.trim(),
-        coins: parseInt(c.querySelector('#of-coins').value, 10) || 0, bonus: Math.max(0, parseInt(c.querySelector('#of-bonus').value, 10) || 0),
-        badge: c.querySelector('#of-badge').value.trim(), sort: parseInt(c.querySelector('#of-sort').value, 10) || 0,
-        starts_at: fromLocalInput(c.querySelector('#of-start').value) || new Date().toISOString(), ends_at: fromLocalInput(c.querySelector('#of-end').value),
-        active: c.querySelector('#of-active').checked,
-      };
+      const row = read();
       if (!/^[a-z0-9][a-z0-9._]{0,99}$/.test(row.product_id)) { toast('প্রোডাক্ট আইডিতে ছোট হাতের ইংরেজি অক্ষর, সংখ্যা, _ আর . চলে', true); return; }
-      if (!row.title || row.coins < 1) { toast('নাম আর কয়েন লাগবে', true); return; }
+      if (row.coins < 1) { toast('কয়েন লাগবে', true); return; }
+      if (row.price_tk < 1) { toast('দাম (টাকা) দাও', true); return; }
+      if (row.ends_at && new Date(row.ends_at) <= new Date(row.starts_at)) { toast('শেষের সময় শুরুর পরে হতে হবে', true); return; }
+      if (!row.title) row.title = num(row.coins) + ' কয়েন';
+      if (!o) { const last = await q(sb.from('offers').select('sort').order('sort', { ascending: false }).limit(1)); row.sort = ((last[0] && last[0].sort) || 0) + 1; }
       try { o ? await q(sb.from('offers').update(row).eq('id', o.id)) : await q(sb.from('offers').insert(row)); } catch { return; }
-      toast('সেভ হয়েছে'); closeModal(); loadOffers();
+      toast('সেভ হয়েছে। খেলোয়াড়রা দোকান খুললেই নতুনটা দেখবে'); closeModal(); loadOffers();
     };
   });
 }
