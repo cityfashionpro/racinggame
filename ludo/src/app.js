@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=23';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=23';
-import { Board, PAL } from './board.js?v=23';
-import { sfx, sound, setSound } from './sound.js?v=23';
-import { chooseMove } from './bot.js?v=23';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=23';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=23';
-import { music } from './music.js?v=23';
-import { VoiceHost, VoiceClient } from './voice.js?v=23';
-import { cloud } from './cloud.js?v=23';
-import { ads, billing, push } from './native.js?v=23';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=23';
-import { CONFIG } from './config.js?v=23';
-import { probe, Door } from './match.js?v=23';
+import * as R from './rules.js?v=24';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=24';
+import { Board, PAL } from './board.js?v=24';
+import { sfx, sound, setSound } from './sound.js?v=24';
+import { chooseMove } from './bot.js?v=24';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=24';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=24';
+import { music } from './music.js?v=24';
+import { VoiceHost, VoiceClient } from './voice.js?v=24';
+import { cloud } from './cloud.js?v=24';
+import { ads, billing, push } from './native.js?v=24';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=24';
+import { CONFIG } from './config.js?v=24';
+import { probe, Door } from './match.js?v=24';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -1646,6 +1646,11 @@ async function cloudStart() {
     if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
   });
   cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); maybePromo(); if (isNativeApp()) startAds(); });
+  cloud.on('error', e => {
+    const why = ((e && e.step) ? '[' + e.step + '] ' : '') + String((e && e.message) || e || '').slice(0, 300);
+    if (PARAMS.has('debug')) message('অনলাইন সার্ভারের সাথে যুক্ত হওয়া যায়নি:\n' + why);
+    else netbar('অনলাইন সার্ভারের সাথে যুক্ত হওয়া যায়নি, অফলাইনে চলছে', false, 3500);
+  });
   cloud.on('notes', () => notesBadge());
   cloud.on('note', n => onNote(n));
   cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।' + (botModeOn() || localOn() ? ' তুমি ' + [botModeOn() && 'AI-এর সাথে', localOn() && 'এক ফোনে'].filter(Boolean).join(' আর ') + ' খেলতে পারবে।' : '')); });

@@ -6,9 +6,9 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=23';
+import { CONFIG, cloudConfigured } from './config.js?v=24';
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=23', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=24', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -39,18 +39,23 @@ export const cloud = {
 
   async start({ name, avatar, platform }) {
     if (!this.enabled) return null;
+    let step = 'script';
     try {
       await loadScript(SCRIPT);
+      step = 'client';
       this.sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
         auth: { storageKey: 'ludo-player', persistSession: true, autoRefreshToken: true },
       });
+      step = 'session';
       let { data: { session } } = await this.sb.auth.getSession();
       if (!session) {
+        step = 'sign-in';
         const r = await this.sb.auth.signInAnonymously();
         if (r.error) throw r.error;
         session = r.data.session;
       }
       this.uid = session.user.id;
+      step = 'profile';
       await this.saveProfile({ name, avatar, platform });
       this.ready = true;
       this.refreshLive();
@@ -64,7 +69,7 @@ export const cloud = {
     } catch (e) {
       console.warn('cloud', e);
       if (String(e && e.message).includes('banned')) { this.banned = true; emit('banned'); }
-      emit('error', e);
+      emit('error', { step, message: (e && (e.message || e.code)) || String(e) });
       return null;
     }
   },
