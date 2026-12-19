@@ -6,9 +6,9 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=33';
+import { CONFIG, cloudConfigured } from './config.js?v=34';
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=33', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=34', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -183,9 +183,16 @@ export const cloud = {
   },
   async reportGame({ room, online, won, captures, homes }) {
     const r = await this.rpc('report_game', { p_room: room || null, p_mode: online ? 'online' : 'offline', p_won: !!won, p_captures: captures | 0, p_homes: homes | 0 });
-    if (r && r.ok) { this.profile.played++; if (won) this.profile.won++; this.profile.xp += r.xp || 0; }
+    if (r && r.ok) { this.profile.played++; if (won) this.profile.won++; this.profile.xp += r.xp || 0; if (r.streak != null) this.profile.win_streak = r.streak; if (r.challenge) this.profile.cday_wins = r.challenge.wins; }
     this.setCoins(r && r.coins);
     return r;
+  },
+  // v34: TURN servers from Cloudflare through our own function (the key stays on the server)
+  async turn() {
+    if (!this.ready || !this.sb.functions) return null;
+    const { data, error } = await this.sb.functions.invoke('turn', { body: {} });
+    if (error || !data || !data.ok || !Array.isArray(data.iceServers)) return null;
+    return data;
   },
   // coin tables: the entry is held when the game starts, the pot is paid when the players' apps agree on the winner
   async stakeHold(room, entry) {

@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=33';
-import { Board, PAL } from '../src/board.js?v=33';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=33';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=34';
+import { Board, PAL } from '../src/board.js?v=34';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=34';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -127,7 +127,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=33'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=34'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -358,6 +358,22 @@ function boardSvg(state, cls = '') {
 function people(r) {
   return (r.players || []).map(p => `<span class="${p.connected === false ? 'off' : ''}" style="--c:${(PAL[p.color] || {}).main || '#888'}">${esc(p.avatar)} ${esc(p.kind === 'bot' ? 'কম্পিউটার' : p.name)}</span>`).join('');
 }
+// v34: what the dice actually did at this table. Every player at a table has the same six
+// chance (the mode's); a count far above it is worth a look (a changed app, for example).
+function diceStats(r) {
+  const s = r.state;
+  if (!s || !s.colors || !s.stats) return '';
+  const p = ((s.opts && s.opts.sixPct) || 100 / 6) / 100;
+  const names = Object.fromEntries((r.players || []).map(x => [x.color, x]));
+  const rows = s.colors.map(c => {
+    const n = (s.stats.rolls || {})[c] || 0, six = (s.stats.sixes || {})[c] || 0, cap = (s.stats.caps || {})[c] || 0;
+    const z = n ? (six - n * p) / Math.sqrt(n * p * (1 - p)) : 0, odd = n >= 24 && Math.abs(z) > 3;
+    const nm = names[c] ? (names[c].kind === 'bot' ? 'AI ' : '') + (names[c].name || '') : (COLOR_BN[c] || c);
+    return `<span class="ds${odd ? ' odd' : ''}" style="--c:${(PAL[c] || {}).main || '#888'}"><b>${esc(nm)}</b> চাল ${num(n)} · ছক্কা ${num(six)}${n ? ` (${num(Math.round(six * 100 / n))}%)` : ''} · কাটা ${num(cap)}${odd ? ' · <em>অস্বাভাবিক</em>' : ''}</span>`;
+  }).join('');
+  const mode = s.opts && s.opts.variant === 'quick' ? 'দ্রুত লুডু' : 'সাধারণ লুডু';
+  return `<div class="dstats"><small>${mode} · এই টেবিলে ছক্কার সম্ভাবনা সবার জন্য ${num(Math.round(p * 100))}%</small>${rows}</div>`;
+}
 function statusPill(r) {
   if (r.closed) return '<span class="pill closed">বন্ধ করা</span>';
   return { playing: '<span class="pill playing">খেলা চলছে</span>', lobby: '<span class="pill lobby">অপেক্ষায়</span>', ended: '<span class="pill">শেষ</span>' }[r.status] || '';
@@ -384,6 +400,7 @@ function renderRooms() {
     d.style.setProperty('--i', i);
     d.innerHTML = `<div class="rh"><span class="code">${esc(r.code)}</span><span>${r.entry > 0 ? `<span class="pill vio">ফি ${num(r.entry)}</span> ` : ''}${statusPill(r)}</span></div>`;
     d.appendChild(boardSvg(r.state));
+    d.insertAdjacentHTML('beforeend', diceStats(r));
     d.insertAdjacentHTML('beforeend', `<div class="ppl">${people(r)}</div><small class="hint" style="margin:0">${esc(r.mode)} · শুরু ${r.started_at ? when(r.started_at) : 'হয়নি'} · শেষ খবর ${ago(r.updated_at)}</small>`);
     d.onclick = () => openRoom(r.code);
     el.appendChild(d);
@@ -396,6 +413,7 @@ function openRoom(code) {
   modal(`<div class="bar" style="margin:0"><h2>রুম ${esc(r.code)}</h2><span id="lr-pill">${statusPill(r)}</span></div>
     <div id="lr-board"></div>
     <div class="ppl" id="lr-ppl">${people(r)}</div>
+    <div id="lr-dice">${diceStats(r)}</div>
     <p class="hint" id="lr-turn" style="margin:0"></p>
     <label>রুম বন্ধ করার কারণ (খেলোয়াড়রা দেখবে)<input id="lr-reason" maxlength="120" placeholder="যেমন: নিয়ম ভাঙা হয়েছে"></label>
     <div class="acts"><button id="lr-x">ঠিক আছে</button><button class="danger" id="lr-close" ${r.closed || r.status === 'ended' ? 'disabled' : ''}>রুম বন্ধ করো</button></div>`, c => {
@@ -430,6 +448,7 @@ function onRoomRow(row) {
     const svg = $('#lr-board svg');
     if (svg && r.state && r.state.colors) svg._b.reset(r.state);
     $('#lr-ppl') && ($('#lr-ppl').innerHTML = people(r));
+    $('#lr-dice') && ($('#lr-dice').innerHTML = diceStats(r));
     $('#lr-pill') && ($('#lr-pill').innerHTML = statusPill(r));
     renderTurn(r);
   }
@@ -573,7 +592,7 @@ async function loadTables() {
 
 // ---------------------------------------------------------------- coin audit
 const ACT = { coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
-const REASON = { start: 'শুরুর কয়েন', daily: 'ডেইলি', game: 'খেলা', ad: 'বিজ্ঞাপন', purchase: 'কেনা', admin: 'অ্যাডমিন', table: 'টেবিলে প্রবেশ', table_win: 'টেবিলে জয়', table_refund: 'টেবিল ফেরত' };
+const REASON = { streak: 'জয়ের ধারা', challenge: 'দিনের চ্যালেঞ্জ', level: 'লেভেল পুরস্কার', start: 'শুরুর কয়েন', daily: 'ডেইলি', game: 'খেলা', ad: 'বিজ্ঞাপন', purchase: 'কেনা', admin: 'অ্যাডমিন', table: 'টেবিলে প্রবেশ', table_win: 'টেবিলে জয়', table_refund: 'টেবিল ফেরত' };
 async function loadAudit() {
   const r = await rpc('admin_audit', { p_limit: 100 });
   stamp();
@@ -864,11 +883,19 @@ async function loadSent() {
   $$('#sent-list .item').forEach(it => it.querySelector('button').onclick = async () => { await q(sb.from('notifications').delete().eq('id', it.dataset.id)); loadSent(); });
 }
 
+$('#btn-double-hour') && ($('#btn-double-hour').onclick = async () => {
+  if (!confirm('এখন থেকে ১ ঘণ্টা সবার খেলার কয়েন ডাবল হবে। চালু করবে?')) return;
+  const now = new Date();
+  await q(sb.from('events').insert({ title: 'ডাবল কয়েন ঘণ্টা', body: 'এই এক ঘণ্টা খেলায় কয়েন ডাবল!', emoji: '⚡', starts_at: now.toISOString(), ends_at: new Date(now.getTime() + 3600e3).toISOString(), coin_multiplier: 2, daily_bonus_extra: 0, active: true }));
+  toast('ডাবল কয়েন ঘণ্টা চালু হলো'); loadEvents();
+});
 LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPopups()]); LOAD.notify = loadSent;
 
 // ---------------------------------------------------------------- settings
 const CFG_GROUPS = [
   { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
+  { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
+  { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
   { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },

@@ -403,3 +403,10 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 #tab-audit .grid2 h3 { margin: 0 0 8px; font-size: 15px; }
 #tab-audit .plus { color: #3ee08f; } #tab-audit .minus { color: #ff6b81; }
 .brand-ic { background: none; box-shadow: 0 8px 20px -8px #ff4f6d99; overflow: hidden; } .brand-ic img { width: 100%; height: 100%; display: block; }
+
+/* v34: dice counts on a live room */
+.dstats { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.dstats small { opacity: .75; }
+.dstats .ds { font-size: 12.5px; padding: 4px 8px; border-radius: 10px; background: #ffffff0d; border-left: 3px solid var(--c); }
+.dstats .ds.odd { background: #ff4f6d22; border-left-color: var(--acc2); }
+.dstats .ds em { color: var(--acc2); font-style: normal; font-weight: 800; }

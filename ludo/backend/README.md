@@ -11,6 +11,7 @@
   - অনলাইন রুমগুলোর লাইভ অবস্থা, অ্যাডমিন রুম বন্ধ করতে পারে
 - `supabase/functions/verify-purchase` : Play Store-এ কয়েন কেনা Google-এর কাছে যাচাই করে কয়েন যোগ করে
 - `supabase/functions/send-push` : অ্যাডমিন প্যানেল থেকে ফোনে পুশ নোটিফিকেশন পাঠায়
+- `supabase/functions/turn` : খেলোয়াড়কে Cloudflare-এর অল্প সময়ের TURN চাবি দেয় (ভয়েস আর কঠিন নেটওয়ার্কের জন্য)
 - `../admin/` : অ্যাডমিন প্যানেল, ঠিকানা `https://cityfashionpro.github.io/racinggame/ludo/admin/`
 - কয়েন শুধু খেলার ভেতরের জিনিস: টাকায় তোলা, অন্যকে পাঠানো বা বাজি ধরা যায় না। এটা Play Store-এর নিয়মের জন্যও জরুরি।
 
@@ -49,6 +50,22 @@ supabase secrets set PLAY_SERVICE_ACCOUNT_JSON="$(cat play-service-account.json)
 supabase secrets set FIREBASE_SERVICE_ACCOUNT_JSON="$(cat firebase-service-account.json)"
 ```
 এই JSON ফাইলগুলো গোপন: GitHub-এ তুলবে না, কাউকে পাঠাবে না।
+
+## ধাপ ৩খ: ভয়েস আর অনলাইন খেলার জন্য Cloudflare TURN (ফ্রি)
+কিছু মোবাইল নেটওয়ার্কে খেলোয়াড়দের ফোন সরাসরি জোড়া লাগে না। TURN সার্ভার তখন মাঝখান দিয়ে কথা আর চাল পৌঁছে দেয়।
+Cloudflare-এ প্রতি মাসে প্রথম ১,০০০ GB ফ্রি (SFU আর TURN মিলিয়ে), তারপর প্রতি GB $0.05 (Cloudflare-এর Realtime pricing পেজ অনুযায়ী)।
+1. https://dash.cloudflare.com -এ নিজের একাউন্টে ঢোকো (না থাকলে বানাও, ফ্রি)।
+2. বাঁ দিকের মেনুতে **Realtime** খোলো, তারপর **TURN Server** অংশে নতুন একটা TURN key বানাও।
+3. বানানোর পর দুটো জিনিস দেখাবে: **Turn Token ID** আর **API Token**। API Token শুধু একবার দেখায়, তখনই কপি করে রাখো।
+4. কম্পিউটারে (ধাপ ৩-এর মতো `cd ludo/backend` আর `supabase link` করার পর):
+```
+supabase functions deploy turn
+supabase secrets set CF_TURN_KEY_ID="এখানে Turn Token ID"
+supabase secrets set CF_TURN_KEY_API_TOKEN="এখানে API Token"
+```
+5. schema.sql আবার চালাও (এতে TURN ফাংশনের সীমা ঠিক করা আছে)।
+এরপর অ্যাপ নিজে থেকে TURN নেবে। চাবি শুধু Supabase-এর গোপন ঘরে থাকে, অ্যাপে বা GitHub-এ যায় না।
+কিছু ঠিকমতো না হলে খেলা আগের মতো STUN দিয়েই চলে।
 
 ## ধাপ ৪: কয়েন কেনা (Google Play Billing)
 শুধু Play Store-এর অ্যাপে কেনা যায়; ওয়েবে দোকানে "অ্যাপে কেনা যায়" লেখা দেখায়।

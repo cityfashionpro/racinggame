@@ -634,7 +634,12 @@ export default {
   "খেলার সময় গান":"Music during the game",
   "AI-র কথা":"AI talk",
   "আমার মাইক":"My mic",
-  "ভয়েস চ্যাট শুধু অনলাইন রুমে চলে।":"Voice chat works in online rooms only."
+  "ভয়েস চ্যাট শুধু অনলাইন রুমে চলে।":"Voice chat works in online rooms only.",
+  "সাধারণ লুডু":"Classic Ludo",
+  "দ্রুত লুডু":"Quick Ludo",
+  "কিছু খেলার ধরনে (যেমন দ্রুত লুডু) খেলা তাড়াতাড়ি এগোনোর জন্য ছক্কা পড়ার সম্ভাবনা একটু বদলানো থাকে। একটা টেবিলে সেটা সবার জন্য একই, পুরো খেলা জুড়ে।":"Some game modes (like Quick Ludo) change the chance of a six a little so the game moves faster. At a table it is the same for everyone, for the whole game.",
+  "আজকের চ্যালেঞ্জ":"Today's challenge",
+  "আজকের চ্যালেঞ্জ পূরণ হয়েছে":"Today's challenge done"
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
@@ -657,6 +662,11 @@ export const rules = [
   [/প্রবেশ ফি: ([০-৯\d]+) কয়েন/g, 'Entry fee: $1 coins'],
   [/জিতলে ([০-৯\d]+) কয়েন/g, 'Win $1 coins'],
   [/খেলা শুরু হলে তোমার ([০-৯\d]+) কয়েন কাটা হবে।/g, 'When the game starts, $1 of your coins will be taken.'],
+  [/অনলাইনে ([০-৯\d]+)টা খেলা জেতো, পাবে ([০-৯\d]+) কয়েন/g, 'Win $1 online games to get $2 coins'],
+  [/কয়েন পেয়েছ, কাল আবার নতুন/g, 'coins earned, a new one tomorrow'],
+  [/টানা ([০-৯\d]+) জয়!/g, '$1 wins in a row!'],
+  [/আজকের চ্যালেঞ্জ পূরণ!/g, "Today's challenge done!"],
+  [/লেভেল ([০-৯\d]+)!/g, 'Level $1!'],
   [/লেভেল ([০-৯\d]+)/g, 'Level $1'],
   [/আবার ছুড়তে ([০-৯\d]+) সেকেন্ড/g, 'Throw again in $1 s'],
 ];

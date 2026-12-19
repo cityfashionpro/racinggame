@@ -55,7 +55,9 @@ export function createGame(mode, players, opts = {}) {
     winnerTeam: null,
     seq: 0,             // increases on every change
     last: null,         // last event, for the UI
-    opts: { threeSixes: opts.threeSixes !== false, partnerPlay: opts.partnerPlay !== false },
+    opts: { threeSixes: opts.threeSixes !== false, partnerPlay: opts.partnerPlay !== false, variant: VARIANTS[opts.variant] ? opts.variant : 'classic', sixPct: sixPctOf(opts) },
+    // live counts for everyone to see (and for the admin): rolls, sixes, captures by colour
+    stats: { rolls: {}, sixes: {}, caps: {} },
   };
 }
 
@@ -172,6 +174,7 @@ export function applyRoll(state, value) {
   s.seq++;
   s.dice = value;
   if (value === 6) s.sixes++;
+  count(s, 'rolls', color); if (value === 6) count(s, 'sixes', color);
   if (value === 6 && s.sixes >= 3 && s.opts.threeSixes) {
     s.last = { type: 'threeSixes', color, dice: value };
     nextTurn(s);
@@ -202,6 +205,7 @@ export function applyMove(state, move) {
   const from = s.tokens[color][move.token];
   s.tokens[color][move.token] = to;
   for (const c of captures) s.tokens[c.color][c.token] = -1;
+  if (captures.length) count(s, 'caps', color, captures.length);
   s.seq++;
   let bonus = s.dice === 6;
   if (captures.length) bonus = true;
@@ -217,6 +221,32 @@ export function applyMove(state, move) {
     nextTurn(s);
   }
   return s;
+}
+
+// Game modes. Every mode's rule is the same for every player at the table and is
+// shown before joining. Quick ludo: a six comes up more often (for everyone alike).
+// The admin sets each mode's six chance (17 to 33 %); it is fixed when a game starts
+// and is the same for every player at the table for the whole game.
+export const VARIANTS = { classic: { name: 'সাধারণ লুডু' }, quick: { name: 'দ্রুত লুডু' } };
+export const SIX_MIN = 17, SIX_MAX = 33;
+function sixPctOf(opts) {
+  const p = Number(opts.sixPct);
+  if (!isFinite(p) || p <= SIX_MIN) return null;   // a fair die
+  return Math.min(SIX_MAX, Math.round(p));
+}
+function count(s, k, color, n = 1) {
+  if (!s.stats) s.stats = { rolls: {}, sixes: {}, caps: {} };
+  s.stats[k][color] = (s.stats[k][color] || 0) + n;
+}
+function rand01() {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+  return Math.random();
+}
+/** a roll for this game: fair, or the mode's six chance (the same for every player) */
+export function rollFor(state) {
+  const p = state && state.opts && state.opts.sixPct;
+  if (!p) return randomDice();
+  return rand01() < p / 100 ? 6 : 1 + Math.floor(rand01() * 5);
 }
 
 export function randomDice() {

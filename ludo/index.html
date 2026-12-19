@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -43,6 +43,7 @@
       <button class="qb qb-promo hidden" id="qb-promo"><span class="qi">🎉</span>অফার<i class="badge hidden" id="promo-badge"></i></button>
     </div>
     <div class="event-strip hidden" id="event-strip"></div>
+    <div class="challenge hidden" id="challenge"></div>
     <div class="hero">
       <div class="hero-stage" id="hero-stage"></div>
       <h1 class="wordmark"><span class="w1">লুডু</span><span class="w2">আড্ডা</span></h1>
@@ -95,6 +96,7 @@
       <button data-mode="3p">৩ জন</button>
       <button data-mode="4p">৪ জন</button>
     </div>
+    <div class="seg var-seg hidden" id="seg-setup-var"><button data-v="classic" class="on">সাধারণ লুডু</button><button data-v="quick">⚡ দ্রুত লুডু</button></div>
     <p class="hint" id="setup-hint"></p>
     <div id="setup-seats" class="seats"></div>
     <button class="primary green" id="btn-setup-start"><span class="bi">▶</span>খেলা শুরু</button>
@@ -117,6 +119,8 @@
       <button data-mode="3p">৩ জন</button>
       <button data-mode="4p">৪ জন</button>
     </div>
+    <div class="seg var-seg hidden" id="seg-lobby-var"><button data-v="classic">সাধারণ লুডু</button><button data-v="quick">⚡ দ্রুত লুডু</button></div>
+    <p class="var-tag hidden" id="lobby-var">⚡ দ্রুত লুডু</p>
     <div class="voice-row hidden" id="lobby-voice">
       <button id="btn-mic2"><span>🎤</span><b>মাইক চালু করো</b></button>
       <button id="btn-spk2"><span>🔊</span><b>শুনছি</b></button>
@@ -158,6 +162,7 @@
       <li>1 vs 1: যে আগে চারটা গুটি পৌঁছায় সে জেতে।</li>
       <li>2 vs 2: মুখোমুখি দুই রং এক দল (লাল+হলুদ, সবুজ+নীল)। দলের সাথীর গুটি কাটা যায় না। নিজের চারটা শেষ হলে সাথীর গুটি চালাও। দুজনের আটটা গুটি আগে পৌঁছালে সেই দল জেতে।</li>
       <li>অনলাইনে ৩০ সেকেন্ডে চাল না দিলে খেলা নিজেই চাল দিয়ে দেয়। কেউ বেরিয়ে গেলে তার ফেরার জন্য কিছুক্ষণ সময় থাকে। এর মধ্যে ফিরলে খেলা চলে, না ফিরলে সে হেরে যায় আর বাকিরা জেতে।</li>
+      <li>কিছু খেলার ধরনে (যেমন দ্রুত লুডু) খেলা তাড়াতাড়ি এগোনোর জন্য ছক্কা পড়ার সম্ভাবনা একটু বদলানো থাকে। একটা টেবিলে সেটা সবার জন্য একই, পুরো খেলা জুড়ে।</li>
     </ul>
   </section>
 
@@ -307,6 +312,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=33"></script>
+<script type="module" src="src/app.js?v=34"></script>
 </body>
 </html>

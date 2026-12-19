@@ -912,6 +912,133 @@ begin
     group by s.room order by min(s.created_at) desc limit least(greatest(coalesce(p_limit, 60), 1), 200)) x);
 end $$;
 
+-- ---------------------------------------------------------------- v34: game modes, rewards, live tables
+-- Game modes: the admin sets the six chance per mode. It is the same for every player at a
+-- table and is fixed when a game starts. Bounds: 17 % (a fair die) to 33 %.
+insert into public.app_config (key, value, note) values
+  ('quick_mode_enabled', 'true', 'দ্রুত লুডু মোড চালু'),
+  ('six_pct_classic', '17', 'সাধারণ লুডুতে ছক্কা পড়ার সম্ভাবনা % (১৭ = সাধারণ ছক্কা, সর্বোচ্চ ৩৩); টেবিলের সবার জন্য একই, নতুন খেলা থেকে'),
+  ('six_pct_quick', '25', 'দ্রুত লুডুতে ছক্কা পড়ার সম্ভাবনা % (১৭ থেকে ৩৩); টেবিলের সবার জন্য একই, নতুন খেলা থেকে'),
+  ('ai_level_all', '0', 'সব AI-এর কঠিনতা একসাথে: ০ = প্রত্যেকের নিজেরটা, ১ সহজ, ২ মাঝারি, ৩ কঠিন'),
+  ('streak_min', '3', 'টানা কয়টা জিতলে জয়ের ধারার বোনাস শুরু'),
+  ('streak_bonus', '20', 'জয়ের ধারায় প্রতি জয়ে বাড়তি কয়েন (০ = বন্ধ)'),
+  ('challenge_wins', '3', 'দিনের চ্যালেঞ্জ: আজ কয়টা অনলাইন খেলা জিততে হবে'),
+  ('challenge_coins', '100', 'দিনের চ্যালেঞ্জ পূরণ করলে কয়েন (০ = বন্ধ)'),
+  ('level_reward', '50', 'প্রতি নতুন লেভেলে কয়েন (০ = বন্ধ)')
+on conflict (key) do nothing;
+
+-- numbers the admin can set stay inside safe limits
+create or replace function public.config_bounds() returns trigger
+language plpgsql as $$
+declare v numeric;
+begin
+  if new.key in ('six_pct_classic', 'six_pct_quick') then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v < 17 or v > 33 then raise exception 'six chance must be between 17 and 33'; end if;
+  elsif new.key = 'ai_level_all' then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v not in (0, 1, 2, 3) then raise exception 'AI level must be 0, 1, 2 or 3'; end if;
+  elsif new.key in ('streak_bonus', 'challenge_coins', 'level_reward') then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v < 0 or v > 1000 then raise exception 'reward must be between 0 and 1000'; end if;
+  elsif new.key in ('streak_min', 'challenge_wins') then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v < 1 or v > 20 then raise exception 'must be between 1 and 20'; end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists config_bounds on public.app_config;
+create trigger config_bounds before insert or update on public.app_config for each row execute function public.config_bounds();
+
+-- what the rewards need to remember
+alter table public.profiles add column if not exists win_streak int not null default 0;
+alter table public.profiles add column if not exists cday date;
+alter table public.profiles add column if not exists cday_wins int not null default 0;
+alter table public.profiles add column if not exists level_paid int not null default 1;
+
+-- the level from XP, the same steps as the app (100 XP, then 40 more for each level)
+create or replace function public.level_of(p_xp bigint) returns int
+language plpgsql immutable as $$
+declare lv int := 1; need int := 100; base bigint := 0;
+begin
+  while coalesce(p_xp, 0) >= base + need and lv < 500 loop base := base + need; lv := lv + 1; need := 100 + (lv - 1) * 40; end loop;
+  return lv;
+end $$;
+
+create or replace function public.profile_json(p public.profiles) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'avatar', p.avatar, 'coins', p.coins, 'xp', p.xp,
+    'played', p.played, 'won', p.won, 'daily_last', p.daily_last, 'daily_streak', p.daily_streak, 'banned', p.banned,
+    'daily_ready', p.daily_last is distinct from public.today_bd(), 'country', p.country, 'lang', p.lang,
+    'win_streak', p.win_streak, 'cday_wins', case when p.cday = public.today_bd() then p.cday_wins else 0 end);
+$$;
+
+-- game result: the coins as before, plus the win-streak bonus, the daily challenge and level rewards.
+-- The rewards come only from games that pay (online against people), inside the daily game limit.
+create or replace function public.report_game(p_room text, p_mode text, p_won boolean, p_captures int, p_homes int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; r public.rooms; base numeric; reward int; gain_xp int; ev record; bal bigint; online boolean := p_mode = 'online'; day_count int; pays boolean;
+  capped boolean; streak int; cwins int; s_bonus int := 0; c_bonus int := 0; l_bonus int := 0; new_lv int; paid_lv int; extra int;
+begin
+  p := public.me_checked();
+  day_count := case when p.game_day = public.today_bd() then p.game_count else 0 end;
+  if online then
+    select * into r from public.rooms where code = upper(p_room);
+    if r.code is null or r.started_at is null or now() - r.started_at < make_interval(secs => public.cfgn('min_online_sec', 120))
+       or not (r.players @> jsonb_build_array(jsonb_build_object('uid', p.id::text)))
+       or jsonb_array_length(coalesce(r.players, '[]'::jsonb)) < 2 then
+      online := false;  -- not a game against real people: paid like an offline one
+    elsif r.state->>'phase' = 'over' and r.state ? 'winnerTeam' then
+      -- the room's own board says who won; a player can't claim a win the board doesn't show
+      select (r.state->'teams'->>(x->>'color'))::int = (r.state->>'winnerTeam')::int into p_won
+        from jsonb_array_elements(r.players) x where x->>'uid' = p.id::text limit 1;
+      p_won := coalesce(p_won, false);
+    end if;
+  end if;
+  pays := online or not public.cfgb('coins_online_only', true);
+  if pays and p.last_game is not null and now() - p.last_game < interval '45 seconds' then
+    return jsonb_build_object('ok', false, 'reason', 'too_fast', 'coins', p.coins);
+  end if;
+  select * into ev from public.event_now();
+  base := public.cfgn('play_coins', 10)
+        + case when p_won then public.cfgn('win_coins', 40) else 0 end
+        + least(greatest(coalesce(p_captures, 0), 0), 12) * public.cfgn('capture_coins', 5)
+        + least(greatest(coalesce(p_homes, 0), 0), 8) * public.cfgn('home_coins', 2);
+  if not pays then base := 0; elsif not online then base := base * public.cfgn('offline_factor', 0.5); end if;
+  capped := pays and day_count >= public.cfgn('games_per_day', 40);
+  reward := case when not pays or capped then 0 else round(base * ev.multiplier)::int end;
+  gain_xp := 20 + case when p_won then 50 else 0 end + least(greatest(coalesce(p_captures, 0), 0), 12) * 5;
+
+  -- win streak and today's wins count only games that pay
+  streak := case when not pays then p.win_streak when p_won then p.win_streak + 1 else 0 end;
+  cwins := case when p.cday = public.today_bd() then p.cday_wins else 0 end;
+  if pays and p_won then cwins := cwins + 1; end if;
+  if pays and not capped then
+    if p_won and streak >= public.cfgn('streak_min', 3) then s_bonus := round(public.cfgn('streak_bonus', 20) * ev.multiplier)::int; end if;
+    if p_won and cwins = public.cfgn('challenge_wins', 3) then c_bonus := public.cfgn('challenge_coins', 100)::int; end if;
+  end if;
+  -- level rewards: only for levels reached in a game that pays (levels from AI games are just levels)
+  new_lv := public.level_of(p.xp + gain_xp);
+  paid_lv := greatest(p.level_paid, 1);
+  if new_lv > paid_lv then
+    if pays and not capped then l_bonus := least(new_lv - paid_lv, 5) * public.cfgn('level_reward', 50)::int; end if;
+    paid_lv := new_lv;
+  end if;
+
+  update public.profiles set played = played + 1, won = won + (case when p_won then 1 else 0 end), xp = profiles.xp + gain_xp,
+    last_game = case when pays then now() else profiles.last_game end, game_day = public.today_bd(), game_count = day_count + (case when pays then 1 else 0 end),
+    win_streak = streak, cday = public.today_bd(), cday_wins = cwins, level_paid = paid_lv where id = p.id;
+  insert into public.plays (user_id, online, won) values (p.id, online, coalesce(p_won, false));
+  bal := case when reward > 0 then public.add_coins(p.id, reward, 'game', p_mode || coalesce(':' || upper(p_room), '')) else p.coins end;
+  if s_bonus > 0 then bal := public.add_coins(p.id, s_bonus, 'streak', streak::text); end if;
+  if c_bonus > 0 then bal := public.add_coins(p.id, c_bonus, 'challenge', public.today_bd()::text); end if;
+  if l_bonus > 0 then bal := public.add_coins(p.id, l_bonus, 'level', new_lv::text); end if;
+  return jsonb_build_object('ok', true, 'reward', reward, 'xp', gain_xp, 'coins', bal, 'online', online, 'pays', pays, 'capped', capped, 'event', ev.title,
+    'streak', streak, 'streak_bonus', s_bonus, 'challenge', jsonb_build_object('wins', cwins, 'target', public.cfgn('challenge_wins', 3), 'coins', c_bonus),
+    'level', new_lv, 'level_bonus', l_bonus);
+end $$;
+
+
 -- ---------------------------------------------------------------- row level security
 -- ---------------------------------------------------------------- v29: country, player card, coin audit
 create or replace function public.set_country(p_country text, p_lang text default null) returns jsonb
@@ -1073,9 +1200,11 @@ grant execute on function public.credit_purchase(uuid, text, text, text) to serv
 grant execute on function public.add_coins(uuid, bigint, text, text) to service_role;
 grant execute on function public.get_live() to anon;
 revoke execute on function public.rate_ok(uuid, text, int, interval) from authenticated;
+grant execute on function public.rate_ok(uuid, text, int, interval) to service_role;   -- v34: the turn function's limit
 revoke execute on function public.admin_note(text, uuid, jsonb) from authenticated;
 revoke execute on function public.coin_tx_lock() from authenticated;
 revoke execute on function public.coins_guard() from authenticated;
+revoke execute on function public.config_bounds() from authenticated;
 
 -- live updates for notifications (players) and rooms (host and admin panel)
 do $$ begin

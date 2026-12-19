@@ -1089,3 +1089,19 @@ input::placeholder { letter-spacing: normal; text-transform: none; font-family: 
 @media (prefers-reduced-motion: reduce) { .pbar.talk .av { animation: none; } }
 #scr-game #btn-spk { display: none !important; }   /* v33: "hear the others" lives in the sound sheet */
 #splash.out { pointer-events: none; }
+
+/* v34: game mode buttons (classic / quick) */
+.var-seg { margin-top: 8px; }
+.var-seg button[data-v="quick"].on { background: linear-gradient(180deg, var(--b-gold), var(--b-gold-d)); color: #3a2400; }
+.var-tag { margin: 6px auto 0; padding: 5px 14px; border-radius: 99px; width: max-content; font-weight: 800; font-size: 14px; color: #3a2400; background: linear-gradient(180deg, #ffe27a, var(--b-gold)); }
+
+/* v34: today's challenge on the home screen, and game bonuses on the result */
+.challenge { position: relative; display: flex; align-items: center; gap: 10px; margin: 8px auto 0; width: min(100%, 560px); padding: 8px 14px 12px; border-radius: 16px; background: linear-gradient(160deg, #ffffff1c, #ffffff08); border: 1px solid #ffffff22; overflow: hidden; }
+.challenge .ch-ic { font-size: 24px; }
+.challenge .ch-tx { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.challenge .ch-tx b { font-size: 14px; } .challenge .ch-tx small { font-size: 12px; opacity: .8; }
+.challenge .ch-n { font-weight: 900; color: var(--b-gold); }
+.challenge .ch-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: var(--p); background: linear-gradient(90deg, var(--b-mint), var(--b-gold)); border-radius: 0 4px 4px 0; transition: width .6s; }
+.challenge.done { border-color: #1fd6a066; }
+.res-bonus { display: flex; flex-direction: column; gap: 3px; width: 100%; margin-top: 6px; }
+.res-bonus b { font-size: 14px; color: var(--b-gold); animation: pcPop .45s cubic-bezier(.3,1.6,.5,1); }

@@ -2,9 +2,9 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=33';
-import { chooseMove } from './bot.js?v=33';
-import { DEFAULT_AI, pickLine } from './ai.js?v=33';
+import * as R from './rules.js?v=34';
+import { chooseMove } from './bot.js?v=34';
+import { DEFAULT_AI, pickLine } from './ai.js?v=34';
 
 export const PROTO = 1;
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
@@ -24,7 +24,7 @@ export function animMs(state, timing) {
   if (!e) return 0;
   if (e.type === 'move') {
     const steps = e.from === -1 ? 1 : e.to - e.from;
-    return steps * timing.stepMs + (e.captures && e.captures.length ? 1700 : 120);
+    return steps * timing.stepMs + (e.captures && e.captures.length ? 3600 : 120);   // v34: the cobra and the slower walk home
   }
   if (e.type === 'roll' || e.type === 'noMove' || e.type === 'threeSixes') return timing.diceMs + (e.type === 'roll' ? 0 : 700);
   if (e.type === 'out') return 1200;
@@ -56,7 +56,7 @@ export class HostCore {
    * me: {pid, name}; send(pid, msg) and broadcast(msg) deliver to remote players.
    * local: true for a game on one device (no remote players, no turn timer).
    */
-  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onThrow = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null, entry = 0 }) {
+  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onThrow = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null, entry = 0, variant = 'classic', sixFor = () => null }) {
     this.me = me;
     this.code = code;
     this.send = send;
@@ -75,6 +75,9 @@ export class HostCore {
     this.rejoinTimers = {};
     // coins each player puts in at an online table (0 = free); people only, no AI
     this.entry = local ? 0 : Math.max(0, (restore ? restore.entry : entry) | 0);
+    // the game mode (classic or quick); its six chance comes from the admin and is fixed at the start
+    this.variant = R.VARIANTS[restore && restore.variant] ? restore.variant : R.VARIANTS[variant] ? variant : 'classic';
+    this.sixFor = sixFor;
     if (restore) {
       this.mode = restore.mode;
       this.seats = restore.seats.map(s => ({ ...s, connected: s.pid === me.pid || s.kind === 'bot' || (local && s.kind === 'human') }));
@@ -92,10 +95,11 @@ export class HostCore {
     }
   }
 
-  snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code, entry: this.entry }; }
+  snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code, entry: this.entry, variant: this.variant }; }
+  setVariant(v) { if (this.state || !R.VARIANTS[v] || v === this.variant) return; this.variant = v; this.publish(); }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant };
   }
 
   stateMsg() {
@@ -258,7 +262,8 @@ export class HostCore {
 
   start() {
     if (!this.canStart()) return false;
-    this.state = R.createGame(this.mode, this.seats.map(s => ({ name: s.name, kind: s.kind, id: s.pid })));
+    let six = null; try { six = this.sixFor(this.variant); } catch {}
+    this.state = R.createGame(this.mode, this.seats.map(s => ({ name: s.name, kind: s.kind, id: s.pid })), { variant: this.variant, sixPct: six });
     this.state.seq = 1;
     this.saidAt = {};
     this.publish();
@@ -297,7 +302,7 @@ export class HostCore {
     const s = this.state;
     try {
       if (action.type === 'roll' && s.phase === 'roll') {
-        this.state = R.applyRoll(s, action.dice || R.randomDice());
+        this.state = R.applyRoll(s, action.dice || R.rollFor(s));
       } else if (action.type === 'move' && s.phase === 'move') {
         const color = action.color || R.legalMoves(s).find(m => m.token === action.token)?.color;
         this.state = R.applyMove(s, { color, token: action.token });

@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=33';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=34';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -343,18 +343,19 @@ export class Board {
     pts.push(spot(color, -1, token));
     this.shown[color][token] = -1;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // one smooth run back along the track, hopping square to square: 0.4 to 1.1 seconds however far
-    const n = pts.length - 1, total = reduce ? 1 : Math.min(1100, 360 + 16 * n);
+    // v34: a clear walk back, hop by hop, so everyone sees the pawn going home:
+    // about 70 ms a square, 0.6 to 2.8 seconds however far (a tap hurries it)
+    const n = pts.length - 1, total = reduce ? 1 : Math.min(2800, 450 + 70 * n);
     // the last hop (into the yard) is longer, so it gets a bigger share of the time
     const w = pts.slice(1).map((_, i) => i === n - 1 ? 3 : 1), sum = w.reduce((s, x) => s + x, 0);
     const cum = [0]; w.forEach(x => cum.push(cum[cum.length - 1] + x / sum));
     let i = 0;
     await this.frames(total, k => {
-      const e = k < 1 ? 1 - Math.pow(1 - k, 1.6) * (1 - k * 0.4) : 1;   // starts brisk, eases in at the yard
+      const e = k < 1 ? (k < 0.08 ? k * k / 0.16 : k - 0.04) / 0.96 : 1;   // a steady walk after a short start
       while (i < n - 1 && e > cum[i + 1]) i++;
       const f = Math.min(1, Math.max(0, (e - cum[i]) / (cum[i + 1] - cum[i])));
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
-      const hop = Math.sin(Math.PI * f) * (i === n - 1 ? 0.8 : 0.22);
+      const hop = Math.sin(Math.PI * f) * (i === n - 1 ? 0.8 : 0.32);
       this.place(cg, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 1, hop);
     });
     this.place(cg, pts[n][0], pts[n][1]);
