@@ -7,7 +7,7 @@
 <title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -177,8 +177,21 @@
       <div class="acc-card hidden" id="acc-card"></div>
       <input id="in-name" maxlength="16" autocomplete="nickname" placeholder="তোমার নাম লেখো" aria-label="তোমার নাম">
       <div class="avatar-grid" id="avatar-grid"></div>
+      <label class="cc-row"><span id="cc-flag">🏳️</span><select id="in-country" aria-label="তোমার দেশ"></select></label>
       <div class="pf-stats" id="prof-stats"></div>
       <button class="primary" id="btn-profile-ok">ঠিক আছে</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-pcard" role="dialog" aria-label="খেলোয়াড়ের প্রোফাইল">
+    <div class="sheet pcard-sheet">
+      <div class="pc-top"><span class="pc-av" id="pcd-av">🦊</span><span class="pc-lv" id="pcd-lv">১</span></div>
+      <h3 id="pcd-name">খেলোয়াড়</h3>
+      <p class="pc-cc" id="pcd-cc"></p>
+      <div class="pc-stats" id="pcd-stats"></div>
+      <div class="pc-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" class="bg"/><circle cx="18" cy="18" r="15.5" class="fg" id="pcd-arc"/></svg><b id="pcd-pct">০%</b><small>জয়ের হার</small></div>
+      <p class="pc-note" id="pcd-note"></p>
+      <button class="primary" id="pcd-friend">বন্ধু হিসেবে যোগ করো</button>
+      <button id="pcd-x">বন্ধ করো</button>
     </div>
   </div>
   <div class="overlay hidden" id="ov-auth">
@@ -187,6 +200,7 @@
   <div class="overlay hidden" id="ov-settings">
     <div class="sheet settings">
       <h3>সেটিংস</h3>
+      <div class="set-row"><span class="sl wide">🌐 ভাষা</span><div class="seg lang-seg" id="seg-lang" data-no-tr></div></div>
       <div class="set-row"><span class="sl">🎵 গান</span><input type="range" id="vol-music" min="0" max="1" step="0.05"><button class="tog" id="tog-music" aria-label="গান চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl wide">🎲 খেলার সময়ও গান</span><button class="tog" id="tog-gmusic" aria-label="খেলার সময় গান চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl">🔔 শব্দ</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05"><button class="tog" id="tog-sfx" aria-label="শব্দ চালু/বন্ধ"></button></div>
@@ -268,6 +282,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=29"></script>
+<script type="module" src="src/app.js?v=30"></script>
 </body>
 </html>

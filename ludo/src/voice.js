@@ -4,7 +4,7 @@
 // (host microphone + the other players), made with Web Audio.
 // Everyone sends a stream from the start (silent until the mic is turned on),
 // so the microphone permission is asked only when a player taps the mic.
-import { audioCtx } from './audio.js?v=29';
+import { audioCtx } from './audio.js?v=30';
 
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false };
 

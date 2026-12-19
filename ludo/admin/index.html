@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a0f22">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=29">
+<link rel="stylesheet" href="admin.css?v=30">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -90,6 +90,16 @@
         <div class="list" id="table-list"></div>
       </section>
 
+      <section id="tab-audit" class="page hidden">
+        <div class="kpis small" id="audit-kpis"></div>
+        <div class="card glass audit-ok" id="audit-ok"></div>
+        <div class="list" id="audit-mm"></div>
+        <div class="grid2">
+          <div class="card glass"><h3>বড় লেনদেন</h3><div class="list" id="audit-big"></div></div>
+          <div class="card glass"><h3>অ্যাডমিনের কাজ</h3><div class="list" id="audit-log"></div></div>
+        </div>
+      </section>
+
       <section id="tab-events" class="page hidden">
         <div class="bar"><p class="hint" style="margin:0">ইভেন্ট চলার সময় খেলায় কয়েন গুণ হয় (১ থেকে ৫ গুণ) আর ডেইলি বোনাসে বাড়তি কয়েন যোগ হয়। খেলার হোম স্ক্রিনে ইভেন্টের নাম দেখায়।</p><button class="primary" id="btn-new-event">+ নতুন ইভেন্ট</button></div>
         <div class="list" id="event-list"></div>
@@ -140,6 +150,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=29"></script>
+<script type="module" src="admin.js?v=30"></script>
 </body>
 </html>

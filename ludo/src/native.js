@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=29';
+import { CONFIG } from './config.js?v=30';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -121,4 +121,17 @@ export const push = {
       if (perm.receive === 'granted') await p.register();
     } catch (e) { console.warn('push', e); }
   },
+};
+
+// ---------------------------------------------------------------- the phone's back button
+// Without this the Android back button would close the app from any screen. The game decides
+// what back means (close a sheet, leave a page, ask before quitting a game); on the home screen
+// it closes the app.
+export const appNav = {
+  onBack(fn) {
+    const app = plugin('App');
+    if (!app) return false;
+    try { app.addListener('backButton', () => fn()); return true; } catch { return false; }
+  },
+  exit() { const app = plugin('App'); if (app) try { app.exitApp(); } catch {} },
 };

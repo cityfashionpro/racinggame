@@ -906,3 +906,37 @@ body.scare-shake #app { animation: scShake .42s linear; }
 #ov-entry .entry-win.bad { color: #c8243a; }
 #ov-entry .entry-note { margin: 0; font-size: 11.5px; color: #8a849c; text-align: center; }
 #ov-entry #entry-go:disabled { opacity: .5; }
+
+/* ---------- v29: country and the player card ---------- */
+.cc-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 14px; background: #1d1a2b0b; box-shadow: inset 0 0 0 1px #1d1a2b1a; }
+.cc-row span { font-size: 24px; line-height: 1; }
+.cc-row select { flex: 1; min-width: 0; padding: 8px 6px; border: 0; background: transparent; font: inherit; font-size: 15px; color: #1d1a2b; }
+.pbar .nm .flag { font-style: normal; margin-right: 4px; font-size: .95em; }
+.pbar .av, .pbar .info { cursor: pointer; }
+#ov-pcard .pcard-sheet { width: min(360px, 100%); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.pc-top { position: relative; margin-top: -4px; }
+.pc-av { display: grid; place-items: center; width: 86px; height: 86px; border-radius: 50%; font-size: 46px; background: radial-gradient(circle at 35% 30%, #fff, #f1eefb); box-shadow: 0 0 0 4px var(--pc, #8b5cf6), 0 10px 24px -8px var(--pc, #8b5cf6); animation: pcPop .45s var(--spring, cubic-bezier(.3,1.6,.5,1)); }
+.pc-lv { position: absolute; right: -4px; bottom: -2px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #3a2400; background: linear-gradient(180deg, #ffe27a, #ffb21e); box-shadow: 0 0 0 3px #fff; }
+#ov-pcard h3 { margin: 6px 0 0; } #ov-pcard h3 small { font-size: 13px; opacity: .6; }
+.pc-cc { margin: 0; font-size: 14px; color: #6b6580; }
+.pc-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+.pc-stats span { display: flex; flex-direction: column; padding: 8px 2px; border-radius: 14px; background: #1d1a2b0b; }
+.pc-stats b { font-size: 18px; color: #1d1a2b; } .pc-stats small { font-size: 11.5px; color: #6b6580; }
+.pc-ring { position: relative; width: 96px; height: 96px; display: grid; place-items: center; }
+.pc-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.pc-ring circle { fill: none; stroke-width: 3.4; } .pc-ring .bg { stroke: #1d1a2b14; }
+.pc-ring .fg { stroke: #22c87a; stroke-linecap: round; stroke-dasharray: 0 97.4; transition: stroke-dasharray .9s ease; }
+.pc-ring b { font-size: 20px; color: #0b6b3c; margin-top: -8px; } .pc-ring small { position: absolute; bottom: 24px; font-size: 10.5px; color: #6b6580; }
+.pc-note { margin: 0; font-size: 13px; color: #6b6580; min-height: 0; }
+.pc-note:empty { display: none; }
+#ov-pcard #pcd-friend:disabled { opacity: .6; }
+@keyframes pcPop { from { transform: scale(.5); opacity: 0; } }
+
+/* v29: language picker */
+.lang-seg { display: flex; gap: 4px; padding: 3px; border-radius: 99px; background: #1d1a2b10; }
+#ov-settings .lang-seg button { padding: 6px 12px; border-radius: 99px; border: 0; font: inherit; font-size: 13px; font-weight: 700; color: #4b4560; background: transparent; }
+#ov-settings .lang-seg button.on { color: #fff; background: linear-gradient(180deg, #8b5cf6, #6d3fe0); }
+
+/* v29: delete account */
+#acc-card { flex-wrap: wrap; }
+#ov-profile #acc-card .acc-del { flex-basis: 100%; margin-top: 4px; padding: 4px; border: 0; background: none; box-shadow: none; font: inherit; font-size: 12px; color: #c8243a; text-decoration: underline; opacity: .8; }

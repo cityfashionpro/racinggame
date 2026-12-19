@@ -6,9 +6,9 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=29';
+import { CONFIG, cloudConfigured } from './config.js?v=30';
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=29', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=30', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -133,6 +133,12 @@ export const cloud = {
     if (d && d.user) this.user = d.user;
     return d;
   },
+  async deleteAccount() {
+    await this.rpc('delete_my_account');
+    await this.sb.auth.signOut().catch(() => {});
+    try { localStorage.removeItem('ludo:profile'); } catch {}
+    location.reload();
+  },
   async signOut() { await this.sb.auth.signOut().catch(() => {}); location.reload(); },
 
   async rpc(fn, args = {}) {
@@ -200,6 +206,9 @@ export const cloud = {
 
   // ---- friends ----
   friends() { return this.rpc('list_friends').then(r => r || []); },
+  playerCard(uid) { return this.rpc('player_card', { p_user: uid }); },
+  friendById(uid) { return this.rpc('friend_by_id', { p_user: uid }); },
+  async setCountry(cc, lang) { try { this.setProfile(await this.rpc('set_country', { p_country: cc || null, p_lang: lang || null })); } catch {} },
   addFriend(code) { return this.rpc('send_friend_request', { p_code: String(code || '').trim().toUpperCase() }); },
   respond(uid, accept) { return this.rpc('respond_friend', { p_other: uid, p_accept: !!accept }); },
   invite(uid, room) { return this.rpc('invite_friend', { p_friend: uid, p_room: room }); },

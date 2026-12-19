@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=29';
-import { Board, PAL } from '../src/board.js?v=29';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=29';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=30';
+import { Board, PAL } from '../src/board.js?v=30';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=30';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -35,6 +35,7 @@ const IC = {
   user_plus: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.3-5.5 6.5-5.5 1.6 0 3 .5 4.1 1.3M18 14v6M15 17h6"/>',
   ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
   pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  audit: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4M9 18h7"/>',
 };
 const icon = (k, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${IC[k] || ''}</svg>`;
 const PAGES = [
@@ -43,6 +44,7 @@ const PAGES = [
   { id: 'buys', t: 'কেনাকাটা', s: 'কে কখন কোন প্যাক কিনেছে' },
   { id: 'rooms', t: 'লাইভ রুম', s: 'এখন চলা অনলাইন খেলা' },
   { id: 'tables', t: 'কয়েনের টেবিল', s: 'প্রবেশ ফির খেলা আর অ্যাডমিন ফি' },
+  { id: 'audit', t: 'কয়েনের খাতা', s: 'হিসাব মিলছে কিনা, বড় লেনদেন আর অ্যাডমিনের প্রতিটা কাজ' },
   { id: 'events', t: 'ইভেন্ট', s: 'কয়েন গুণ আর বাড়তি বোনাস', g: 'খেলা চালানো' },
   { id: 'offers', t: 'দোকান আর পপআপ', s: 'কয়েনের প্যাক, ফ্রি কয়েন আর অ্যাপ খুললে দেখানো পপআপ' },
   { id: 'notify', t: 'নোটিফিকেশন', s: 'সবাইকে বা একজনকে খবর' },
@@ -125,7 +127,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=29'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=30'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -154,7 +156,7 @@ async function enter(user) {
   $('#who').textContent = user.email || '';
   $('#me-av').textContent = (user.email || 'A')[0].toUpperCase();
   buildNav();
-  show('dash');
+  show(pageFromHash(), false);
   listenRooms();
   setInterval(() => { if (document.hidden) return; if (tab === 'dash') loadStats(); if (tab === 'rooms') loadRooms(); }, 30000);
 }
@@ -176,9 +178,17 @@ $('#btn-pass').onclick = () => { menu(false); modal(`<h2>পাসওয়া�
 }); };
 
 const LOAD = {};
-function show(t) {
+// every page has its own address (#/players, #/buys …), so refresh, back and bookmarks keep you there
+function pageFromHash() { const id = (location.hash.match(/^#\/([\w-]+)/) || [])[1]; return PAGES.some(p => p.id === id) ? id : 'dash'; }
+window.addEventListener('hashchange', () => { if (me && pageFromHash() !== tab) show(pageFromHash(), false); });
+function show(t, push = true) {
+  if (!PAGES.some(x => x.id === t)) t = 'dash';
   tab = t;
+  const want = '#/' + t;
+  if (push && location.hash !== want) history.pushState(null, '', want);
+  else if (!push && location.hash !== want) history.replaceState(null, '', want);
   const p = PAGES.find(x => x.id === t);
+  document.title = p.t + ' · লুডু আড্ডা অ্যাডমিন';
   $('#page-title').textContent = p.t; $('#page-sub').textContent = p.s;
   $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $$('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
@@ -497,6 +507,7 @@ async function openPlayer(id) {
       if (!dlt) { toast('একটা সংখ্যা লেখো', true); return; }
       if (Math.abs(dlt) > 1000000) { toast('সংখ্যাটা অনেক বড়', true); return; }
       const reason = c.querySelector('#pp-reason').value.trim();
+      if (!reason) { toast('কারণ লেখো, সব কয়েন বদল খাতায় কারণসহ থাকে', true); c.querySelector('#pp-reason').focus(); return; }
       if (!confirm(`${p.name}-এর কয়েন ${dlt > 0 ? '+' : ''}${dlt} করবে?`)) return;
       try { await rpc('admin_adjust_coins', { p_user: p.id, p_delta: dlt, p_reason: reason }); } catch { return; }
       toast('কয়েন বদলানো হয়েছে'); openPlayer(p.id); if (tab === 'players') loadPlayers();
@@ -559,6 +570,36 @@ async function loadTables() {
       <span class="who">${(t.players || []).map(p => `<span class="${p.status === 'won' ? 'won' : ''}">${esc(p.avatar)} ${esc(p.name)}${p.status === 'won' ? ' +' + num(p.paid) : ''}</span>`).join('')}</span></span>
       <span class="pot"><b class="coinv">${num(t.pot)}</b><small class="hint" style="margin:0">ফি ${num(t.fee)}</small></span></div>`).join('') : '<div class="card glass empty-chart">এখনো কোনো কয়েনের টেবিলে খেলা হয়নি।</div>';
 }
+
+// ---------------------------------------------------------------- coin audit
+const ACT = { coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
+const REASON = { start: 'শুরুর কয়েন', daily: 'ডেইলি', game: 'খেলা', ad: 'বিজ্ঞাপন', purchase: 'কেনা', admin: 'অ্যাডমিন', table: 'টেবিলে প্রবেশ', table_win: 'টেবিলে জয়', table_refund: 'টেবিল ফেরত' };
+async function loadAudit() {
+  const r = await rpc('admin_audit', { p_limit: 100 });
+  stamp();
+  const mm = r.mismatch || [];
+  kpis($('#audit-kpis'), [
+    [r.total_coins, 'সবার মোট কয়েন', 'coin', '#ffb020', '#ff6a3d'],
+    [r.ledger_rows, 'খাতায় লেনদেন', 'audit', '#8b5cf6', '#22d3ee'],
+    [mm.length, 'হিসাব না মেলা', 'ban', mm.length ? '#ff4d6d' : '#22c87a', mm.length ? '#ff6a3d' : '#10b39a'],
+    [(r.log || []).length, 'অ্যাডমিনের কাজ', 'players', '#22c87a', '#0ea5a0'],
+  ]);
+  const today = r.today || {};
+  $('#audit-ok').innerHTML = (mm.length
+    ? `<b class="bad">${num(mm.length)} জনের কয়েন খাতার সাথে মিলছে না</b><small>এগুলো সাধারণত v29-এর আগের পুরোনো লেনদেন থেকে। নতুন কোনো বদল খাতা ছাড়া হয় না।</small>`
+    : `<b class="good">সব খেলোয়াড়ের কয়েন খাতার সাথে মিলছে ✓</b><small>কয়েন শুধু সার্ভারের হিসাবে বদলায়, প্রতিটা বদল খাতায় থাকে, কেউ খাতা বদলাতে পারে না।</small>`)
+    + `<div class="today">${Object.keys(today).length ? Object.entries(today).map(([k, v]) => `<span><em>${esc(REASON[k] || k)}</em><b class="${v < 0 ? 'minus' : 'plus'}">${v > 0 ? '+' : ''}${num(v)}</b></span>`).join('') : '<span><em>আজ এখনো কোনো লেনদেন নেই</em></span>'}</div>`;
+  $('#audit-mm').innerHTML = mm.map(x => `<div class="item"><span class="em">${esc(x.avatar)}</span><span class="tx"><b>${esc(x.name)}</b><small>কয়েন ${num(x.coins)} · খাতায় ${num(x.ledger)}</small></span></div>`).join('');
+  $('#audit-big').innerHTML = (r.big || []).length ? r.big.map(x => `<div class="item"><span class="em">${esc(x.avatar)}</span><span class="tx"><b>${esc(x.name)} <span class="${x.delta < 0 ? 'minus' : 'plus'}">${x.delta > 0 ? '+' : ''}${num(x.delta)}</span></b><small>${esc(REASON[x.reason] || x.reason)}${x.ref ? ' · ' + esc(x.ref) : ''} · ${when(x.created_at)}</small></span></div>`).join('') : '<p class="hint">১০০০ বা তার বেশি কয়েনের কোনো লেনদেন নেই।</p>';
+  $('#audit-log').innerHTML = (r.log || []).length ? r.log.map(x => {
+    const d = x.detail || {};
+    const what = x.action === 'coins' ? `${d.delta > 0 ? '+' : ''}${num(d.delta)} কয়েন · ${esc(d.reason || '')}`
+      : x.action === 'config' ? `${esc(d.key)}: ${esc(JSON.stringify(d.from))} → ${esc(JSON.stringify(d.to))}`
+      : x.action === 'close_room' ? `রুম ${esc(d.room)} · ${esc(d.reason || '')}` : x.action === 'notify' ? esc(d.title || '') : '';
+    return `<div class="item"><span class="em">🛡️</span><span class="tx"><b>${esc(ACT[x.action] || x.action)}${x.target_name ? ' · ' + esc(x.target_name) : ''}</b><small>${what}</small><small>${esc(x.admin || '')} · ${when(x.created_at)}</small></span></div>`;
+  }).join('') : '<p class="hint">এখনো কোনো অ্যাডমিন কাজ লেখা হয়নি।</p>';
+}
+LOAD.audit = loadAudit;
 
 // ---------------------------------------------------------------- events
 async function loadEvents() {

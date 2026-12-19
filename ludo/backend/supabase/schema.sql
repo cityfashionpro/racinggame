@@ -220,6 +220,53 @@ insert into public.app_config (key, value, note) values
   ('popup_max', '5', 'একবারে সবচেয়ে বেশি কয়টা পপআপ দেখাবে (১ থেকে ১০)')
 on conflict (key) do nothing;
 
+-- ---------------------------------------------------------------- v29: stronger coins, country, admin log
+alter table public.profiles add column if not exists country text check (country is null or country ~ '^[A-Z]{2}$');
+alter table public.profiles add column if not exists lang text check (lang is null or lang ~ '^[a-z]{2}$');
+create unique index if not exists purchases_token on public.purchases (purchase_token);
+
+-- every coin change is a row in coin_tx; the ledger can't be edited afterwards
+create or replace function public.coin_tx_lock() returns trigger
+language plpgsql as $$
+begin
+  raise exception 'the coin ledger can''t be changed';
+end $$;
+drop trigger if exists coin_tx_lock on public.coin_tx;
+create trigger coin_tx_lock before update on public.coin_tx for each row execute function public.coin_tx_lock();
+
+-- a player's balance changes only through add_coins (which writes the ledger row)
+create or replace function public.coins_guard() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.coins <> 0 and coalesce(current_setting('ludo.coin_ok', true), '') <> '1' then new.coins := 0; end if;
+  elsif new.coins is distinct from old.coins and coalesce(current_setting('ludo.coin_ok', true), '') <> '1' then
+    raise exception 'coins change only through the ledger';
+  end if;
+  return new;
+end $$;
+drop trigger if exists coins_guard on public.profiles;
+create trigger coins_guard before insert or update on public.profiles for each row execute function public.coins_guard();
+
+-- what each admin did, newest first in the admin panel
+create table if not exists public.admin_log (
+  id bigserial primary key,
+  admin_id uuid,
+  action text not null,          -- coins, ban, unban, close_room, notify, config
+  target uuid,
+  detail jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_log_time on public.admin_log (created_at desc);
+
+-- simple rate limits: how often one player may call a function
+create table if not exists public.rate_hits (
+  user_id uuid not null,
+  action text not null,
+  at timestamptz not null default now()
+);
+create index if not exists rate_hits_idx on public.rate_hits (user_id, action, at desc);
+
 -- ---------------------------------------------------------------- helpers
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -253,13 +300,36 @@ $$;
 -- every coin change goes through here
 create or replace function public.add_coins(p_user uuid, p_delta bigint, p_reason text, p_ref text default null) returns bigint
 language plpgsql security definer set search_path = public as $$
-declare bal bigint;
+declare cur bigint; d bigint := coalesce(p_delta, 0); bal bigint;
 begin
-  update public.profiles set coins = greatest(0, coins + p_delta) where id = p_user returning coins into bal;
-  if bal is null then raise exception 'no profile'; end if;
-  insert into public.coin_tx (user_id, delta, balance, reason, ref) values (p_user, p_delta, bal, p_reason, p_ref);
+  if abs(d) > 10000000 then raise exception 'coin change too large'; end if;
+  select coins into cur from public.profiles where id = p_user for update;
+  if cur is null then raise exception 'no profile'; end if;
+  if cur + d < 0 then
+    if p_reason = 'admin' then d := -cur;     -- an admin can take a player down to 0, not below
+    else raise exception 'not enough coins'; end if;
+  end if;
+  perform set_config('ludo.coin_ok', '1', true);
+  update public.profiles set coins = cur + d where id = p_user returning coins into bal;
+  perform set_config('ludo.coin_ok', '', true);
+  insert into public.coin_tx (user_id, delta, balance, reason, ref) values (p_user, d, bal, p_reason, p_ref);
   return bal;
 end $$;
+
+-- true while this player is under the limit; counts the call
+create or replace function public.rate_ok(p_user uuid, p_action text, p_max int, p_window interval) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.rate_hits where user_id = p_user and action = p_action and at > now() - p_window) >= p_max then return false; end if;
+  insert into public.rate_hits (user_id, action) values (p_user, p_action);
+  if random() < 0.01 then delete from public.rate_hits where at < now() - interval '1 day'; end if;
+  return true;
+end $$;
+
+create or replace function public.admin_note(p_action text, p_target uuid, p_detail jsonb) returns void
+language sql security definer set search_path = public as $$
+  insert into public.admin_log (admin_id, action, target, detail) values (auth.uid(), p_action, p_target, p_detail);
+$$;
 
 create or replace function public.me_checked() returns public.profiles
 language plpgsql security definer set search_path = public as $$
@@ -276,7 +346,7 @@ create or replace function public.profile_json(p public.profiles) returns jsonb
 language sql stable as $$
   select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'avatar', p.avatar, 'coins', p.coins, 'xp', p.xp,
     'played', p.played, 'won', p.won, 'daily_last', p.daily_last, 'daily_streak', p.daily_streak, 'banned', p.banned,
-    'daily_ready', p.daily_last is distinct from public.today_bd());
+    'daily_ready', p.daily_last is distinct from public.today_bd(), 'country', p.country, 'lang', p.lang);
 $$;
 
 -- ---------------------------------------------------------------- player functions
@@ -349,6 +419,11 @@ begin
        or not (r.players @> jsonb_build_array(jsonb_build_object('uid', p.id::text)))
        or jsonb_array_length(coalesce(r.players, '[]'::jsonb)) < 2 then
       online := false;  -- not a game against real people: paid like an offline one
+    elsif r.state->>'phase' = 'over' and r.state ? 'winnerTeam' then
+      -- the room's own board says who won; a player can't claim a win the board doesn't show
+      select (r.state->'teams'->>(x->>'color'))::int = (r.state->>'winnerTeam')::int into p_won
+        from jsonb_array_elements(r.players) x where x->>'uid' = p.id::text limit 1;
+      p_won := coalesce(p_won, false);
     end if;
   end if;
   -- with coins_online_only on, AI and one-phone games earn no coins and don't use up the daily game limit
@@ -405,6 +480,7 @@ create or replace function public.stake_settle(p_room text, p_force boolean defa
 language plpgsql security definer set search_path = public as $$
 declare n int; nrep int; kinds int; win int; pot int; v_fee int; winners int; share int; rest int; st record; r public.rooms; first_rep timestamptz;
 begin
+  perform pg_advisory_xact_lock(hashtext('stake:' || p_room));
   select count(*), count(report), count(distinct report), min(report), coalesce(sum(entry), 0), min(reported_at)
     into n, nrep, kinds, win, pot, first_rep from public.stakes where room = p_room and status = 'held';
   if n = 0 then return; end if;
@@ -467,6 +543,8 @@ language plpgsql security definer set search_path = public as $$
 declare p public.profiles; st public.stakes; bal bigint;
 begin
   p := public.me_checked();
+  if p_winner is null or p_winner < 0 or p_winner > 3 then return jsonb_build_object('ok', false, 'reason', 'bad_winner', 'coins', p.coins); end if;
+  if not public.rate_ok(p.id, 'stake_report', 30, interval '1 minute') then return jsonb_build_object('ok', false, 'reason', 'too_fast', 'coins', p.coins); end if;
   -- this player's latest table in the room
   select * into st from public.stakes where split_part(room, ':', 1) = upper(p_room) and user_id = p.id order by created_at desc limit 1;
   if st.room is not null then
@@ -502,7 +580,8 @@ create or replace function public.credit_purchase(p_user uuid, p_order text, p_p
 language plpgsql security definer set search_path = public as $$
 declare o public.offers; total int; bal bigint;
 begin
-  if exists (select 1 from public.purchases where order_id = p_order) then
+  perform pg_advisory_xact_lock(hashtext('order:' || p_order));
+  if exists (select 1 from public.purchases where order_id = p_order or purchase_token = p_token) then
     return jsonb_build_object('ok', true, 'duplicate', true, 'coins', (select coins from public.profiles where id = p_user));
   end if;
   select * into o from public.offers where product_id = p_product order by active desc, sort, id limit 1;   -- a pack switched off after it was paid for still pays
@@ -533,6 +612,7 @@ language plpgsql security definer set search_path = public as $$
 declare p public.profiles; other public.profiles; f public.friendships;
 begin
   p := public.me_checked();
+  if not public.rate_ok(p.id, 'friend', 10, interval '1 minute') then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
   select * into other from public.profiles where code = upper(trim(p_code));
   if other.id is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
   if other.id = p.id then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
@@ -662,9 +742,14 @@ end $$;
 
 create or replace function public.admin_adjust_coins(p_user uuid, p_delta bigint, p_reason text) returns bigint
 language plpgsql security definer set search_path = public as $$
+declare bal bigint;
 begin
   perform public.admin_check();
-  return public.add_coins(p_user, p_delta, 'admin', left(coalesce(p_reason, ''), 120));
+  if nullif(trim(coalesce(p_reason, '')), '') is null then raise exception 'write a reason'; end if;
+  if abs(p_delta) > 1000000 then raise exception 'too many coins at once'; end if;
+  bal := public.add_coins(p_user, p_delta, 'admin', left(p_reason, 120));
+  perform public.admin_note('coins', p_user, jsonb_build_object('delta', p_delta, 'reason', left(p_reason, 120), 'balance', bal));
+  return bal;
 end $$;
 
 create or replace function public.admin_ban(p_user uuid, p_banned boolean) returns void
@@ -672,6 +757,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform public.admin_check();
   update public.profiles set banned = p_banned where id = p_user;
+  perform public.admin_note(case when p_banned then 'ban' else 'unban' end, p_user, null);
   if p_banned then update public.rooms set closed = true, close_reason = 'এই খেলোয়াড়কে নিষেধ করা হয়েছে' where host = p_user and status <> 'ended'; end if;
 end $$;
 
@@ -680,6 +766,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform public.admin_check();
   update public.rooms set closed = true, close_reason = coalesce(nullif(left(p_reason, 120), ''), 'অ্যাডমিন রুমটা বন্ধ করেছে'), status = 'ended' where code = upper(p_code);
+  perform public.admin_note('close_room', null, jsonb_build_object('room', upper(p_code), 'reason', left(p_reason, 120)));
 end $$;
 
 create or replace function public.admin_notify(p_user uuid, p_title text, p_body text, p_kind text default 'admin') returns bigint
@@ -688,6 +775,7 @@ declare nid bigint;
 begin
   perform public.admin_check();
   insert into public.notifications (user_id, kind, title, body) values (p_user, coalesce(p_kind, 'admin'), left(p_title, 80), left(coalesce(p_body, ''), 400)) returning id into nid;
+  perform public.admin_note('notify', p_user, jsonb_build_object('title', left(p_title, 80)));
   return nid;
 end $$;
 
@@ -823,7 +911,97 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- row level security
+-- ---------------------------------------------------------------- v29: country, player card, coin audit
+create or replace function public.set_country(p_country text, p_lang text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  p := public.me_checked();
+  update public.profiles set country = case when upper(coalesce(p_country, '')) ~ '^[A-Z]{2}$' then upper(p_country) else country end,
+    lang = case when lower(coalesce(p_lang, '')) ~ '^[a-z]{2}$' then lower(p_lang) else lang end
+    where id = p.id returning * into p;
+  return public.profile_json(p);
+end $$;
+
+-- what anyone may see about another player in a game: no coins, no codes
+create or replace function public.player_card(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare o public.profiles; f public.friendships;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select * into o from public.profiles where id = p_user;
+  if o.id is null then return jsonb_build_object('ok', false); end if;
+  select * into f from public.friendships where least(requester, addressee) = least(auth.uid(), o.id) and greatest(requester, addressee) = greatest(auth.uid(), o.id);
+  return jsonb_build_object('ok', true, 'id', o.id, 'name', o.name, 'avatar', o.avatar, 'country', o.country, 'xp', o.xp,
+    'played', o.played, 'won', o.won, 'code', case when o.id = auth.uid() or f.status = 'accepted' then o.code end,
+    'friend', case when o.id = auth.uid() then 'me' when f.id is null then 'none' when f.status = 'accepted' then 'yes'
+                   when f.requester = auth.uid() then 'sent' else 'incoming' end,
+    'since', o.created_at);
+end $$;
+
+-- add a friend straight from a game, without typing their code
+create or replace function public.friend_by_id(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  select code into c from public.profiles where id = p_user;
+  if c is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  return public.send_friend_request(c);
+end $$;
+
+-- the admin panel's coin audit: balances that don't match the ledger, and what admins did
+create or replace function public.admin_audit(p_limit int default 80) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'mismatch', (select coalesce(jsonb_agg(x), '[]') from (
+        select p.id, p.name, p.avatar, p.coins, coalesce(sum(t.delta), 0) as ledger
+        from public.profiles p left join public.coin_tx t on t.user_id = p.id
+        group by p.id having p.coins <> coalesce(sum(t.delta), 0) limit 50) x),
+    'players', (select count(*) from public.profiles),
+    'total_coins', (select coalesce(sum(coins), 0) from public.profiles),
+    'ledger_rows', (select count(*) from public.coin_tx),
+    'today', (select jsonb_object_agg(reason, s) from (select reason, sum(delta) s from public.coin_tx where created_at >= date_trunc('day', now()) group by reason) z),
+    'big', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+        select t.created_at, t.delta, t.reason, t.ref, p.name, p.avatar from public.coin_tx t join public.profiles p on p.id = t.user_id
+        where abs(t.delta) >= 1000 order by t.created_at desc limit 20) x),
+    'log', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+        select l.created_at, l.action, l.detail, u.email as admin, p.name as target_name
+        from public.admin_log l left join auth.users u on u.id = l.admin_id left join public.profiles p on p.id = l.target
+        order by l.created_at desc limit greatest(1, least(p_limit, 200))) x));
+end $$;
+
+-- a player deletes their own account and everything kept about it (Play Store asks every app to offer this)
+create or replace function public.delete_my_account() returns jsonb
+language plpgsql security definer set search_path = public, auth as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  delete from public.friendships where requester = me or addressee = me;
+  delete from public.notifications where user_id = me or from_user = me;
+  delete from public.rooms where host = me;
+  delete from public.rate_hits where user_id = me;
+  delete from public.profiles where id = me;      -- coins, ledger, tables, games and purchases go with it
+  delete from auth.users where id = me;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- a settings change in the admin panel is logged too
+create or replace function public.config_log() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and new.value is distinct from old.value then
+    insert into public.admin_log (admin_id, action, detail) values (auth.uid(), 'config', jsonb_build_object('key', new.key, 'from', old.value, 'to', new.value));
+  end if;
+  return new;
+end $$;
+drop trigger if exists config_log on public.app_config;
+create trigger config_log after update on public.app_config for each row execute function public.config_log();
+
 alter table public.profiles enable row level security;
+alter table public.admin_log enable row level security;
+alter table public.rate_hits enable row level security;
 alter table public.coin_tx enable row level security;
 alter table public.app_config enable row level security;
 alter table public.events enable row level security;
@@ -871,6 +1049,8 @@ drop policy if exists "admin notifications" on public.notifications;
 create policy "admin notifications" on public.notifications for delete using (public.is_admin());
 drop policy if exists "rooms read" on public.rooms;
 create policy "rooms read" on public.rooms for select using (host = auth.uid() or public.is_admin());
+drop policy if exists "admin log read" on public.admin_log;
+create policy "admin log read" on public.admin_log for select using (public.is_admin());
 drop policy if exists "admins read" on public.admins;
 create policy "admins read" on public.admins for select using (user_id = auth.uid());
 
@@ -890,6 +1070,10 @@ revoke execute on function public.credit_purchase(uuid, text, text, text) from a
 grant execute on function public.credit_purchase(uuid, text, text, text) to service_role;
 grant execute on function public.add_coins(uuid, bigint, text, text) to service_role;
 grant execute on function public.get_live() to anon;
+revoke execute on function public.rate_ok(uuid, text, int, interval) from authenticated;
+revoke execute on function public.admin_note(text, uuid, jsonb) from authenticated;
+revoke execute on function public.coin_tx_lock() from authenticated;
+revoke execute on function public.coins_guard() from authenticated;
 
 -- live updates for notifications (players) and rooms (host and admin panel)
 do $$ begin

@@ -15,6 +15,7 @@ const blank = () => ({
   stats: { played: 0, won: 0, online: 0, onlineWon: 0, captures: 0, homes: 0, streak: 0, best: 0 },
   coins: 500, xp: 0, // for fun only: no buying, no real money
   account: null, // { provider, id, name }
+  country: '',
 });
 
 export function loadProfile() {

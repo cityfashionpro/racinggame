@@ -1,18 +1,20 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=29';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=29';
-import { Board, PAL } from './board.js?v=29';
-import { sfx, sound, setSound } from './sound.js?v=29';
-import { chooseMove } from './bot.js?v=29';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=29';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=29';
-import { music } from './music.js?v=29';
-import { VoiceHost, VoiceClient } from './voice.js?v=29';
-import { cloud } from './cloud.js?v=29';
-import { ads, billing, push } from './native.js?v=29';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=29';
-import { CONFIG } from './config.js?v=29';
-import { probe, Door } from './match.js?v=29';
+import * as R from './rules.js?v=30';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=30';
+import { Board, PAL } from './board.js?v=30';
+import { sfx, sound, setSound } from './sound.js?v=30';
+import { chooseMove } from './bot.js?v=30';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=30';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=30';
+import { music } from './music.js?v=30';
+import { VoiceHost, VoiceClient } from './voice.js?v=30';
+import { cloud } from './cloud.js?v=30';
+import { ads, billing, push, appNav } from './native.js?v=30';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=30';
+import { CONFIG } from './config.js?v=30';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=30';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=30';
+import { probe, Door } from './match.js?v=30';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -47,12 +49,13 @@ const AUTO = !!TAB && PARAMS.has('auto'); // test only: this tab plays itself
 let PID = TAB ? 'tab' + TAB : store.get('pid');
 if (!PID) { PID = rid(); store.set('pid', PID); }
 let PROFILE = loadProfile();
+if (!PROFILE.country) { PROFILE.country = guessCountry(); saveProfile(PROFILE); }
 function myName() {
   const v = $('#in-name').value.trim().slice(0, 16);
   if (v) { store.set('name', v); if (PROFILE.name !== v) { PROFILE.name = v; saveProfile(PROFILE); renderProfile(); } return v; }
   return PROFILE.name || store.get('name') || 'খেলোয়াড়';
 }
-function me() { return { pid: PID, uid: cloud.ready ? cloud.uid : '', name: myName(), avatar: PROFILE.avatar }; }
+function me() { return { pid: PID, uid: cloud.ready ? cloud.uid : '', name: myName(), avatar: PROFILE.avatar, cc: PROFILE.country || '' }; }
 
 // ---------- screens ----------
 let curScreen = 'home';
@@ -71,11 +74,86 @@ function show(id) {
   voiceUI();
   if (ads.started) ads.banner(id === 'home');
   if (cloud.enabled) cloudUI();
+  syncUrl();
 }
 function overlay(id, on) {
   $('#ov-' + id).classList.toggle('hidden', !on);
   if (!on && id !== 'promo' && cloud.enabled && curScreen === 'home') maybePromo();   // waiting pop-ups come once the sheet closes
+  if (SHEET_OPEN[id]) syncUrl();
 }
+
+// ---------- addresses and the back button ----------
+// Menu pages and sheets have their own address (#/online, #/shop …), so refresh and bookmarks open them.
+// The browser's or the phone's back button closes the open sheet, leaves a page, and in a game asks before quitting.
+// A room keeps its own ?r=CODE address, as before.
+const SHEET_OPEN = {
+  shop: () => openShop(), friends: () => openFriends(), profile: () => openProfile(), notes: () => openNotes(),
+  settings: () => { renderSettings(); overlay('settings', true); },
+};
+let routeReady = false, applying = false, navPushed = 0, navSkip = 0, gameUrl = '';
+const inPlay = () => curScreen === 'game' || curScreen === 'lobby';
+function navLevel(h) { return !h ? 0 : SHEET_OPEN[h.slice(2)] ? 2 : 1; }
+function wantHash() {
+  const sheet = Object.keys(SHEET_OPEN).find(id => !$('#ov-' + id).classList.contains('hidden'));
+  if (sheet) return '#/' + sheet;
+  if (curScreen === 'online' || curScreen === 'rules') return '#/' + curScreen;
+  if (curScreen === 'setup') return setupKind === 'bot' ? '#/ai' : '#/local';
+  return '';
+}
+function syncUrl() {
+  if (!routeReady || applying) return;
+  if (inPlay()) { gameUrl = location.pathname + location.search; return; }
+  const h = wantHash(), cur = location.hash;
+  if (h === cur) return;
+  const search = new URLSearchParams(location.search); search.delete('r');
+  const url = location.pathname + (search.toString() ? '?' + search : '') + h;
+  if (navLevel(h) > navLevel(cur)) { history.pushState({ ludo: 1 }, '', url); navPushed++; }
+  else if (navLevel(h) < navLevel(cur) && navPushed > 0) { navPushed--; navSkip++; history.back(); }
+  else history.replaceState({ ludo: 1 }, '', url);
+}
+// close whatever sits on top; true if something was closed
+function closeTop() {
+  const open = $$('.overlay:not(.hidden)');
+  if (!open.length) return false;
+  const id = open[open.length - 1].id.slice(3);
+  if (id === 'msg') $('#msg-ok').click();
+  else if (id === 'entry') closeEntry(false);
+  else if (id === 'match') $('#btn-mm-cancel').click();
+  else overlay(id, false);
+  return true;
+}
+function applyHash(h) {
+  applying = true;
+  try {
+    const id = (h || '').replace(/^#\//, '');
+    // sheets the address doesn't name close
+    Object.keys(SHEET_OPEN).forEach(k => { if (k !== id && !$('#ov-' + k).classList.contains('hidden')) overlay(k, false); });
+    if (!$('#ov-entry').classList.contains('hidden')) closeEntry(false);
+    ['auth', 'promo'].forEach(k => { if (!$('#ov-' + k).classList.contains('hidden')) overlay(k, false); });
+    if (SHEET_OPEN[id]) { if ($('#ov-' + id).classList.contains('hidden')) SHEET_OPEN[id](); }
+    else if (id === 'online' || id === 'rules') { if (curScreen !== id) show(id); }
+    else if (id === 'ai' || id === 'local') { if (curScreen !== 'setup' || setupKind !== (id === 'ai' ? 'bot' : 'local')) openSetup(id === 'ai' ? 'bot' : 'local'); }
+    else if (curScreen !== 'home') goHome();
+  } finally { applying = false; }
+}
+function appBack() {
+  if (closeTop()) return;
+  if (inPlay()) { $('#btn-menu').click(); return; }
+  if (curScreen !== 'home') { goHome(); return; }
+  appNav.exit();
+}
+window.addEventListener('popstate', () => {
+  if (!routeReady) return;
+  if (navSkip) { navSkip--; syncUrl(); return; }
+  if (navPushed > 0) navPushed--;
+  if (inPlay()) {
+    // stay in the game: put its address back and ask before quitting
+    history.pushState({ ludo: 1 }, '', gameUrl || location.pathname + location.search);
+    if (!closeTop()) $('#btn-menu').click();
+    return;
+  }
+  applyHash(location.hash);
+});
 function message(text, then) {
   $('#msg-text').textContent = text;
   overlay('msg', true);
@@ -173,6 +251,9 @@ const game = {
     $$('.pbar').forEach(b => {
       b.innerHTML = '<div class="av"><span></span><div class="ring"></div></div><div class="info"><div class="nm"></div><div class="sub"></div></div><button class="dice" aria-label="ছক্কা চালো">' + CUBE + '</button>';
       b.querySelector('.dice').addEventListener('click', () => this.tapDice(b));
+      const card = e => { e.stopPropagation(); if (b.dataset.seat != null && !b.classList.contains('empty')) openPlayerCard(+b.dataset.seat); };
+      b.querySelector('.av').addEventListener('click', card);
+      b.querySelector('.info').addEventListener('click', card);
     });
   },
   stop() { if (this.hissing) { this.hissing.fadeOut(150); this.hissing = null; } this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); },
@@ -293,7 +374,8 @@ const game = {
       b.dataset.seat = i;
       const home = st.tokens[c].filter(p => p === R.HOME).length;
       b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? (seat.avatar || '🤖') : (seat && seat.avatar) || [...(st.players[i].name || '?')][0];
-      b.querySelector('.nm').innerHTML = '<span class="nmt">' + esc((seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '')) + '</span>' + (seat && seat.kind === 'bot' ? AI_BADGE : '');
+      const cc = seat && seat.kind === 'human' ? (mine.includes(i) && S.kind !== 'local' ? PROFILE.country : seat.cc) : '';
+      b.querySelector('.nm').innerHTML = (cc ? '<i class="flag">' + ccFlag(cc) + '</i>' : '') + '<span class="nmt">' + esc((seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '')) + '</span>' + (seat && seat.kind === 'bot' ? AI_BADGE : '');
       let sub = `${COLOR_BN[c]} · ঘরে ${bn(home)}/৪`;
       if (st.mode === '2v2') sub = (st.teams[c] === 0 ? 'দল ১' : 'দল ২') + ' · ' + sub;
       b.classList.toggle('out', R.isOut(st, c));
@@ -539,7 +621,7 @@ const game = {
   },
 };
 
-function bn(n) { return String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]); }
+function bn(n) { return getLang() === 'bn' ? String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]) : String(n); }
 function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
@@ -1260,6 +1342,7 @@ function renderProfile() {
     ? `<span><b>${bn(st.played)}</b> খেলা</span><span><b>${bn(st.won)}</b> জয়</span><span><b>${bn(st.captures)}</b> কাটা</span><span><b>${bn(st.best)}</b> টানা জয়</span>`
     : '<span>প্রথম খেলাটা খেলো, এখানে তোমার হিসাব জমবে</span>');
   renderAccountCard();
+  renderCountry();
   const acc = PROFILE.account;
   const pg = $('#btn-pg');
   pg.classList.toggle('hidden', !providers.playgames.available());
@@ -1277,10 +1360,81 @@ function openProfile() {
   renderProfile();
   overlay('profile', true);
 }
+// ---------- country ----------
+function renderCountry() {
+  const sel = $('#in-country');
+  if (!sel) return;
+  if (!sel.options.length) {
+    sel.innerHTML = `<option value="">দেশ বাছো</option>` + COUNTRIES.map(c => `<option value="${c[0]}">${ccFlag(c[0])} ${esc(countryName(c[0], LANG()))}</option>`).join('');
+    sel.onchange = () => { PROFILE.country = sel.value; saveProfile(PROFILE); renderCountry(); if (C.on()) cloud.setCountry(sel.value); };
+  }
+  sel.value = PROFILE.country || '';
+  $('#cc-flag').textContent = ccFlag(PROFILE.country) || '🏳️';
+}
+const LANG = () => getLang() === 'bn' ? 'bn' : 'en';
+
+// ---------- a player's card, opened by tapping them in a game ----------
+let cardSeat = null;
+async function openPlayerCard(i) {
+  const lb = lobbyOf(), st = stateOf();
+  if (!lb || !st) return;
+  const seat = lb.seats[i] || {}, mine = mySeats().includes(i) && S.kind !== 'local';
+  cardSeat = { i, uid: mine ? (cloud.ready ? cloud.uid : '') : seat.uid || '' };
+  const name = seat.name || (st.players[i] && st.players[i].name) || 'খেলোয়াড়';
+  const cc = mine ? PROFILE.country : seat.cc;
+  $('#pcd-av').textContent = seat.kind === 'bot' ? (seat.avatar || '🤖') : seat.avatar || [...name][0];
+  $('#pcd-av').style.setProperty('--pc', PAL[st.colors[i]].main);
+  $('#pcd-name').innerHTML = esc(name) + (seat.kind === 'bot' ? ' ' + AI_BADGE : '') + (mine ? ' <small>(তুমি)</small>' : '');
+  $('#pcd-cc').textContent = cc ? `${ccFlag(cc)} ${countryName(cc, LANG())}` : '';
+  const fb = $('#pcd-friend');
+  fb.classList.add('hidden'); fb.disabled = false;
+  let s = null, note = '';
+  if (seat.kind === 'bot') note = 'এটা কম্পিউটার (AI) খেলোয়াড়, মানুষ নয়।';
+  else if (mine) s = { played: (cloud.profile && cloud.profile.played) ?? PROFILE.stats.played, won: (cloud.profile && cloud.profile.won) ?? PROFILE.stats.won, xp: PROFILE.xp || 0 };
+  else if (!cardSeat.uid || !C.on()) note = S.kind === 'local' ? 'এক ফোনের খেলা: এই খেলোয়াড়ের অনলাইন হিসাব নেই।' : 'এই খেলোয়াড়ের হিসাব দেখা যাচ্ছে না।';
+  showCardStats(s, note);
+  overlay('pcard', true);
+  if (!s && !note) {
+    $('#pcd-note').textContent = 'লোড হচ্ছে…';
+    try {
+      const r = await cloud.playerCard(cardSeat.uid);
+      if (!r || !r.ok || !cardSeat || cardSeat.i !== i) { if (r && !r.ok) showCardStats(null, 'এই খেলোয়াড়ের হিসাব পাওয়া গেল না।'); return; }
+      if (r.country && !cc) $('#pcd-cc').textContent = `${ccFlag(r.country)} ${countryName(r.country, LANG())}`;
+      showCardStats({ played: r.played, won: r.won, xp: r.xp }, '');
+      const fr = { none: ['বন্ধু হিসেবে যোগ করো', false], sent: ['অনুরোধ পাঠানো আছে', true], incoming: ['অনুরোধ মেনে নাও', false], yes: ['✓ তোমার বন্ধু', true] }[r.friend];
+      if (fr) { fb.classList.remove('hidden'); fb.textContent = fr[0]; fb.disabled = fr[1]; }
+    } catch { showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
+  }
+}
+function showCardStats(s, note) {
+  const lv = s ? levelOf({ xp: s.xp || 0 }).level : null;
+  $('#pcd-lv').textContent = lv ? bn(lv) : '';
+  $('#pcd-lv').classList.toggle('hidden', !lv);
+  const played = s ? +s.played || 0 : 0, won = s ? +s.won || 0 : 0, lost = Math.max(0, played - won), pct = played ? Math.round(won * 100 / played) : 0;
+  $('#pcd-stats').innerHTML = s ? [[bn(played), 'মোট খেলা'], [bn(won), 'জয়'], [bn(lost), 'হার'], [bn(lv), 'লেভেল']].map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('') : '';
+  $('#pcd-stats').classList.toggle('hidden', !s);
+  $('.pc-ring').classList.toggle('hidden', !s);
+  $('#pcd-pct').textContent = bn(pct) + '%';
+  $('#pcd-arc').style.strokeDasharray = `${(pct / 100 * 97.4).toFixed(1)} 97.4`;
+  $('#pcd-note').textContent = note || (s && !played ? 'এখনো কোনো খেলা শেষ করেনি।' : '');
+}
+async function cardFriend() {
+  if (!cardSeat || !cardSeat.uid) return;
+  const fb = $('#pcd-friend');
+  fb.disabled = true;
+  try {
+    const r = await cloud.friendById(cardSeat.uid);
+    const why = { not_found: 'খেলোয়াড়কে পাওয়া গেল না', self: 'এটা তুমি নিজে', already: 'আগে থেকেই বন্ধু', pending: 'অনুরোধ আগেই পাঠানো আছে', limit: 'এখন অনেক অনুরোধ পাঠিয়েছ, একটু পরে চেষ্টা করো' };
+    if (r.ok) { sfx.coin(); fb.textContent = r.accepted ? '✓ তোমার বন্ধু' : 'অনুরোধ পাঠানো হয়েছে'; netbar(r.accepted ? `${r.name} এখন তোমার বন্ধু` : `${r.name}-কে বন্ধুত্বের অনুরোধ পাঠানো হয়েছে`, true, 3000); }
+    else { fb.textContent = why[r.reason] || 'হলো না'; fb.disabled = r.reason === 'already' || r.reason === 'pending'; if (!fb.disabled) fb.disabled = false; }
+  } catch (e) { fb.disabled = false; message(cloudErr(e)); }
+}
+
 function closeProfile() { myName(); renderProfile(); overlay('profile', false); if (C.on()) cloud.saveProfile({ name: PROFILE.name, avatar: PROFILE.avatar }).catch(() => {}); }
 
 // ---------- settings ----------
 function renderSettings() {
+  renderLang();
   $('#vol-music').value = settings.musicVol; $('#vol-sfx').value = settings.sfxVol; $('#vol-voice').value = settings.voiceVol;
   document.querySelectorAll('#ov-settings input[type=range]').forEach(r => r.style.setProperty('--p', r.value * 100 + '%'));
   $('#tog-music').classList.toggle('on', settings.musicOn); $('#tog-sfx').classList.toggle('on', settings.sfxOn);
@@ -1288,7 +1442,17 @@ function renderSettings() {
   $('#tog-aivoice').classList.toggle('on', settings.aiVoice);
   $('#aivoice-note').hidden = !settings.aiVoice || canSpeak();
 }
+function renderLang() {
+  $$('#seg-lang button').forEach(b => b.classList.toggle('on', b.dataset.l === getLang()));
+}
 function wireSettings() {
+  $('#seg-lang').innerHTML = Object.entries(LANGS).map(([k, l]) => `<button data-l="${k}">${l.name}</button>`).join('');
+  $$('#seg-lang button').forEach(b => b.onclick = async () => {
+    sfx.click();
+    await setLang(b.dataset.l);
+    renderLang();
+    if (C.on()) cloud.setCountry(null, b.dataset.l);
+  });
   $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
   $('#btn-settings2').onclick = () => { overlay('menu', false); renderSettings(); overlay('settings', true); };
   $('#btn-close-settings').onclick = () => overlay('settings', false);
@@ -1364,6 +1528,9 @@ const C = {
 };
 function cloudProfile(p) {
   if (!p) return;
+  // the country follows the account: take the server's, or send ours if the server has none
+  if (p.country && p.country !== PROFILE.country) { PROFILE.country = p.country; renderCountry(); }
+  else if (!p.country && PROFILE.country && !cloudProfile.sent) { cloudProfile.sent = true; cloud.setCountry(PROFILE.country); }
   const before = PROFILE.coins;
   PROFILE.coins = p.coins; PROFILE.xp = Math.max(PROFILE.xp || 0, p.xp || 0);
   saveProfile(PROFILE);
@@ -1737,6 +1904,15 @@ function renderAccountCard() {
       cloud.signOut();
     };
   }
+  const del = document.createElement('button');
+  del.className = 'acc-del'; del.id = 'acc-del'; del.textContent = 'একাউন্ট মুছে ফেলো';
+  del.onclick = async () => {
+    if (!confirm('তোমার একাউন্ট, কয়েন, লেভেল, বন্ধু আর খেলার সব হিসাব চিরতরে মুছে যাবে। কেনা কয়েনও ফেরত আসবে না। মুছে ফেলবে?')) return;
+    const word = prompt('নিশ্চিত হতে নিচে "মুছে ফেলো" লেখো');
+    if ((word || '').trim() !== 'মুছে ফেলো' && (word || '').trim().toUpperCase() !== 'DELETE') { netbar('একাউন্ট মোছা হয়নি', false, 2500); return; }
+    try { await cloud.deleteAccount(); } catch (e) { message(cloudErr(e)); }
+  };
+  card.appendChild(del);
 }
 let authBusy = false;
 function authSheet(html, wire) {
@@ -2051,6 +2227,9 @@ function wire() {
   bindPromo();
   $('#btn-invite').onclick = () => S && S.code && openFriends(S.code);
   $('#btn-add-friend').onclick = () => addFriend();
+  $('#pcd-friend').onclick = () => cardFriend();
+  $('#pcd-x').onclick = () => { cardSeat = null; overlay('pcard', false); };
+  $('#ov-pcard').addEventListener('click', e => { if (e.target.id === 'ov-pcard') { cardSeat = null; overlay('pcard', false); } });
   $('#in-friend').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
   $('#in-friend').addEventListener('keydown', e => { if (e.key === 'Enter') addFriend(); });
   $('#btn-copy-mycode').onclick = () => cloud.profile && copy(cloud.profile.code, 'তোমার কোড কপি হয়েছে');
@@ -2062,6 +2241,7 @@ function wire() {
 }
 
 function boot() {
+  setLang(savedLang(), { save: false });
   applyFlags();
   heroStage();
   cloudStart();
@@ -2091,7 +2271,10 @@ function boot() {
     return;
   }
   show('home');
-  if (!PROFILE.name) setTimeout(openProfile, 900);
+  appNav.onBack(appBack);
+  routeReady = true;
+  if (/^#\/\w/.test(location.hash)) applyHash(location.hash);
+  if (!PROFILE.name && curScreen === 'home') setTimeout(openProfile, 900);
 }
 
 window.__ludo = { get S() { return S; }, game, R, cloud, scare: jumpScare };
