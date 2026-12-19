@@ -415,3 +415,12 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 .turn-card { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .turn-card label { display: flex; flex-direction: column; gap: 4px; }
 .turn-card .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* v38: SMS gateway card */
+.sms-card details { border: 1px solid rgba(255,255,255,.1); border-radius: 12px; padding: 8px 10px; }
+.sms-card summary { cursor: pointer; font-weight: 600; }
+.sms-card details[open] { display: flex; flex-direction: column; gap: 8px; }
+.sms-card .sms-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.sms-card select { min-height: 38px; }
+.sms-card .sms-test { display: flex; gap: 8px; flex-wrap: wrap; }
+.sms-card .sms-test input { flex: 1 1 180px; }

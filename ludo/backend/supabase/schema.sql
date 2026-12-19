@@ -1084,6 +1084,82 @@ begin
     from unnest(array['cf_turn_key_id', 'cf_turn_key_api_token']) k);
 end $$;
 
+
+-- ---------------------------------------------------------------- v38: your own SMS gateway for login codes
+-- Supabase's "Send SMS" hook calls the send-sms function, which reads these settings and
+-- posts the code to the gateway (set up for BulkSMS Dhaka by default; every part can be changed).
+-- They live in the server-only secrets table. The admin panel sets them and reads them back,
+-- except the API key and the hook secret, which it only sees masked.
+alter table public.secrets drop constraint if exists secrets_key_check;
+alter table public.secrets add constraint secrets_key_check check (key in ('cf_turn_key_id', 'cf_turn_key_api_token',
+  'sms_api_url', 'sms_method', 'sms_key_in', 'sms_param_to', 'sms_param_msg', 'sms_param_key', 'sms_param_sender',
+  'sms_sender_id', 'sms_number_format', 'sms_extra', 'sms_template', 'sms_api_key', 'sms_hook_secret'));
+
+create or replace function public.sms_defaults() returns jsonb
+language sql immutable set search_path = public as $$
+  select jsonb_build_object(
+    'sms_api_url', 'https://bulksmsdhaka.net/api/v2/sms/send', 'sms_method', 'JSON', 'sms_key_in', 'bearer',
+    'sms_param_to', 'to', 'sms_param_msg', 'message', 'sms_param_key', 'api_key', 'sms_param_sender', 'sender_id',
+    'sms_sender_id', '', 'sms_number_format', 'local', 'sms_extra', '', 'sms_template', 'লুডু আড্ডা কোড: {code}')
+$$;
+
+-- what the admin panel shows: the plain settings, and only whether the two secrets are set
+create or replace function public.admin_sms_settings() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d jsonb := public.sms_defaults(); r jsonb := '{}'::jsonb; k text;
+begin
+  perform public.admin_check();
+  for k in select jsonb_object_keys(d) loop
+    r := r || jsonb_build_object(k, coalesce((select value from public.secrets where key = k), d ->> k));
+  end loop;
+  r := r || jsonb_build_object(
+    'sms_api_key', coalesce((select jsonb_build_object('set', true, 'updated_at', s.updated_at, 'masked', '••••••••' || right(s.value, 4))
+      from public.secrets s where s.key = 'sms_api_key'), jsonb_build_object('set', false)),
+    'sms_hook_secret', coalesce((select jsonb_build_object('set', true, 'updated_at', s.updated_at)
+      from public.secrets s where s.key = 'sms_hook_secret'), jsonb_build_object('set', false)));
+  return r;
+end $$;
+
+-- save any of the settings; an empty API key or hook secret leaves the saved one as it is
+-- (p_clear = true removes both). Each value is checked before it is kept.
+create or replace function public.admin_set_sms(p jsonb, p_clear boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare k text; v text; changed text[] := '{}';
+begin
+  perform public.admin_check();
+  if p_clear then
+    delete from public.secrets where key in ('sms_api_key', 'sms_hook_secret');
+    perform public.admin_note('sms', null, jsonb_build_object('cleared', true));
+    return public.admin_sms_settings();
+  end if;
+  for k, v in select key, btrim(coalesce(value, '')) from jsonb_each_text(coalesce(p, '{}'::jsonb)) loop
+    if k not in ('sms_api_url', 'sms_method', 'sms_key_in', 'sms_param_to', 'sms_param_msg', 'sms_param_key', 'sms_param_sender',
+                 'sms_sender_id', 'sms_number_format', 'sms_extra', 'sms_template', 'sms_api_key', 'sms_hook_secret') then
+      raise exception 'unknown setting %', k;
+    end if;
+    if k in ('sms_api_key', 'sms_hook_secret') and v = '' then continue; end if;
+    if k = 'sms_api_url' and (v !~ '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^\s]*)?$' or length(v) > 300) then
+      raise exception 'the gateway address must start with https://'; end if;
+    if k = 'sms_method' and v not in ('GET', 'POST', 'JSON') then raise exception 'method must be GET, POST or JSON'; end if;
+    if k = 'sms_key_in' and v not in ('bearer', 'x-api-key', 'param') then raise exception 'bad key place'; end if;
+    if k like 'sms_param_%' and v !~ '^[A-Za-z0-9_.\[\]-]{1,40}$' then raise exception 'bad parameter name: %', v; end if;
+    if k = 'sms_sender_id' and (length(v) > 40 or v ~ '[\r\n]') then raise exception 'sender ID is too long'; end if;
+    if k = 'sms_number_format' and v not in ('local', 'bd', 'plus') then raise exception 'bad number format'; end if;
+    if k = 'sms_extra' and (length(v) > 300 or v ~ '[\r\n]') then raise exception 'extra parameters are too long'; end if;
+    if k = 'sms_template' and (position('{code}' in v) = 0 or length(v) > 300) then
+      raise exception 'the message must contain {code}'; end if;
+    if k = 'sms_api_key' and (length(v) > 400 or v ~ '\s') then raise exception 'that does not look like a key'; end if;
+    if k = 'sms_hook_secret' and v !~ '^(v1,)?whsec_[A-Za-z0-9+/=]{16,200}$' then
+      raise exception 'the hook secret looks like v1,whsec_...'; end if;
+    insert into public.secrets (key, value, updated_at, updated_by) values (k, v, now(), auth.uid())
+      on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = auth.uid();
+    changed := changed || k;
+  end loop;
+  -- the log names what changed, never the values
+  if array_length(changed, 1) > 0 then perform public.admin_note('sms', null, jsonb_build_object('keys', to_jsonb(changed))); end if;
+  return public.admin_sms_settings();
+end $$;
+
 -- ---------------------------------------------------------------- row level security
 -- ---------------------------------------------------------------- v29: country, player card, coin audit
 create or replace function public.set_country(p_country text, p_lang text default null) returns jsonb

@@ -1,21 +1,21 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=37';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=37';
-import { Board, PAL } from './board.js?v=37';
-import { sfx, sound, setSound } from './sound.js?v=37';
-import { chooseMove } from './bot.js?v=37';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=37';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=37';
-import { music } from './music.js?v=37';
-import { VoiceHost, VoiceClient } from './voice.js?v=37';
-import { cloud } from './cloud.js?v=37';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=37';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=37';
-import { CONFIG } from './config.js?v=37';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=37';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=37';
-import { probe, Door } from './match.js?v=37';
-import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=37';
+import * as R from './rules.js?v=38';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=38';
+import { Board, PAL } from './board.js?v=38';
+import { sfx, sound, setSound } from './sound.js?v=38';
+import { chooseMove } from './bot.js?v=38';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=38';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=38';
+import { music } from './music.js?v=38';
+import { VoiceHost, VoiceClient } from './voice.js?v=38';
+import { cloud } from './cloud.js?v=38';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=38';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=38';
+import { CONFIG } from './config.js?v=38';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=38';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=38';
+import { probe, Door } from './match.js?v=38';
+import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=38';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows

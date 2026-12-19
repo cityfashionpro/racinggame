@@ -12,6 +12,7 @@
 - `supabase/functions/verify-purchase` : Play Store-এ কয়েন কেনা Google-এর কাছে যাচাই করে কয়েন যোগ করে
 - `supabase/functions/send-push` : অ্যাডমিন প্যানেল থেকে ফোনে পুশ নোটিফিকেশন পাঠায়
 - `supabase/functions/turn` : খেলোয়াড়কে Cloudflare-এর অল্প সময়ের TURN চাবি দেয় (ভয়েস আর কঠিন নেটওয়ার্কের জন্য)
+- `supabase/functions/send-sms` : ফোন লগইনের কোড নিজের SMS গেটওয়ে (যেমন BulkSMS Dhaka) দিয়ে পাঠায়
 - `../admin/` : অ্যাডমিন প্যানেল, ঠিকানা `https://cityfashionpro.github.io/racinggame/ludo/admin/`
 - কয়েন শুধু খেলার ভেতরের জিনিস: টাকায় তোলা, অন্যকে পাঠানো বা বাজি ধরা যায় না। এটা Play Store-এর নিয়মের জন্যও জরুরি।
 
@@ -200,3 +201,24 @@ npm run open
 - অ্যাডমিনের প্রতিটা কাজ (কয়েন বদল, নিষেধ, রুম বন্ধ, খবর, সেটিংস) `admin_log`-এ লেখা থাকে। অ্যাডমিন প্যানেলের নতুন "কয়েনের খাতা" পেজে দেখা যায়। অ্যাডমিন কয়েন বদলালে কারণ লেখা বাধ্যতামূলক।
 - খেলোয়াড়ের দেশ (`country`) আর ভাষা (`lang`), খেলার মধ্যে অন্যের প্রোফাইল (`player_card`), সেখান থেকে বন্ধু যোগ (`friend_by_id`)।
 - খেলোয়াড় নিজের একাউন্ট মুছতে পারে (`delete_my_account`), Play Store এটা চায়।
+
+## v36 আর v38: ফোন নম্বরে লগইন, নিজের SMS গেটওয়ে (BulkSMS Dhaka) দিয়ে কোড
+খেলোয়াড় নম্বর দিলে Supabase একটা ৬ অঙ্কের কোড বানায়, আর `send-sms` ফাংশন সেটা তোমার SMS গেটওয়ে দিয়ে পাঠায়।
+BulkSMS Dhaka-র জন্য আগে থেকেই সাজানো (ঠিকানা `https://bulksmsdhaka.net/api/v2/sms/send`, API key হেডারে, নম্বর 017... ধরনে)।
+অন্য গেটওয়ে হলে অ্যাডমিন প্যানেলের "অন্য গেটওয়ে হলে" অংশে ঠিকানা আর ঘরের নাম বদলালেই হয়, কোড বদলাতে হয় না।
+
+1. `schema.sql` আবার পুরোটা SQL Editor-এ চালাও।
+2. Supabase ড্যাশবোর্ড > **Edge Functions** > **Deploy a new function** > **Via Editor**, নাম দাও `send-sms`,
+   `supabase/functions/send-sms/index.ts`-এর পুরো লেখা পেস্ট করে **Deploy** চাপো।
+   তারপর ফাংশনের **Details** বা **Settings**-এ **Verify JWT** বন্ধ করে সেভ করো (Supabase-এর হুক নিজের সই দিয়ে আসে, ফাংশন সেটা মিলিয়ে দেখে)।
+3. **Authentication** > **Hooks** > **Add hook** > **Send SMS hook**: ধরন **HTTPS**, ঠিকানা `https://<তোমার-প্রজেক্ট>.supabase.co/functions/v1/send-sms`।
+   **Generate secret** চাপলে `v1,whsec_...` এর মতো একটা secret দেখাবে: সেটা কপি করো, তারপর হুক সেভ করো।
+4. **Authentication** > **Sign In / Providers** > **Phone** চালু করো (হুক চালু থাকলে Twilio বা অন্য কোনো SMS প্রোভাইডারের দরকার নেই, কোড হুক দিয়েই যায়)।
+5. অ্যাডমিন প্যানেল > **সেটিংস** > **📩 ফোন লগইনের SMS**: BulkSMS Dhaka-র API key, Sender ID আর ধাপ ৩-এর Hook secret বসিয়ে **সেভ করো**।
+   নিজের নম্বর লিখে **পরীক্ষার SMS পাঠাও** চাপো: "123456" কোডসহ SMS আসা উচিত।
+6. সেটিংসের **লগইন** অংশে `phone_login_enabled` চালু করে সেভ করো। তখন অ্যাপে "ফোন নম্বর দিয়ে" বোতাম দেখা যায়।
+
+জানা থাকা ভালো:
+- API key আর Hook secret শুধু সার্ভারের গোপন টেবিলে থাকে; অ্যাপে, GitHub-এ বা অ্যাডমিন লগে যায় না, প্যানেলে শুধু শেষ ৪ অক্ষর দেখায়।
+- BulkSMS Dhaka-তে একই নম্বরে ১০ মিনিটে ৩টার বেশি SMS যায় না। বাংলা মেসেজে এক SMS-এ ৭০ অক্ষর, ইংরেজিতে ১৬০; প্যানেলে কত SMS-এর দাম, সেটা দেখায়।
+- প্রতিটা কোডে গেটওয়ের খরচ হয়। Supabase-এর **Authentication > Rate Limits**-এ ঘণ্টায় কতগুলো SMS যাবে, সেটা কমিয়ে রাখা যায়।

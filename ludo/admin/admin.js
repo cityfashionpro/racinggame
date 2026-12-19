@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=37';
-import { Board, PAL } from '../src/board.js?v=37';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=37';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=38';
+import { Board, PAL } from '../src/board.js?v=38';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=38';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -127,7 +127,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=37'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=38'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -902,7 +902,7 @@ const CFG_GROUPS = [
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', ic: 'config', test: () => true },
 ];
-LOAD.config = () => Promise.all([loadConfig(), loadTurn()]);
+LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms()]);
 // v35: Cloudflare TURN keys, kept on the server; the panel only sees whether they are set
 function showTurn(st) {
   const line = (x, el) => { $(el).textContent = x && x.set ? `বসানো আছে: ${x.masked} · ${when(x.updated_at)}` : 'এখনো বসানো হয়নি'; };
@@ -942,6 +942,75 @@ $('#turn-test').onclick = async () => {
       : /Failed to send|not found|404/i.test(why) ? 'সার্ভারে "turn" ফাংশনটা এখনো চালু হয়নি (supabase functions deploy turn)।'
       : 'কাজ করেনি: ' + why;
   } catch (e) { $('#turn-msg').textContent = 'কাজ করেনি: ' + (e.message || e); }
+};
+
+// v38: your own SMS gateway for phone login codes (set up for BulkSMS Dhaka by default)
+const SMS_FIELDS = { sms_api_url: '#sms-url', sms_method: '#sms-method', sms_key_in: '#sms-keyin', sms_number_format: '#sms-fmt',
+  sms_param_to: '#sms-p-to', sms_param_msg: '#sms-p-msg', sms_param_sender: '#sms-p-sender', sms_param_key: '#sms-p-key',
+  sms_extra: '#sms-extra', sms_sender_id: '#sms-sender', sms_template: '#sms-tpl' };
+function showSms(st) {
+  if (!st) return;
+  for (const [k, el] of Object.entries(SMS_FIELDS)) $(el).value = st[k] == null ? '' : st[k];
+  const k = st.sms_api_key || {}, h = st.sms_hook_secret || {};
+  $('#sms-key-st').textContent = k.set ? `বসানো আছে: ${k.masked} · ${when(k.updated_at)}` : 'এখনো বসানো হয়নি';
+  $('#sms-hook-st').textContent = h.set ? `বসানো আছে · ${when(h.updated_at)}` : 'এখনো বসানো হয়নি (Supabase-এর Hooks পাতা থেকে আসে)';
+  smsTplHint();
+}
+function smsTplHint() {
+  const t = $('#sms-tpl').value.replace(/\{code\}/g, '123456'), bn = /[^\x00-\x7f]/.test(t);
+  const per = bn ? 70 : 160, parts = Math.max(1, Math.ceil(t.length / per));
+  $('#sms-tpl-st').textContent = `দেখতে এমন: "${t}" · ${num(t.length)} অক্ষর, ${bn ? 'বাংলা' : 'ইংরেজি'}, ${num(parts)}টা SMS-এর দাম`;
+}
+$('#sms-tpl').addEventListener('input', smsTplHint);
+async function loadSms() { try { showSms(await rpc('admin_sms_settings')); } catch (e) { $('#sms-msg').textContent = 'SMS সেটিং আনা গেল না: ' + (e.message || e); } }
+const SMS_ERR = [
+  [/the message must contain \{code\}/, 'মেসেজে {code} লেখাটা রাখতে হবে, সেখানে কোড বসে।'],
+  [/must start with https/, 'গেটওয়ের ঠিকানা https:// দিয়ে শুরু হতে হবে।'],
+  [/hook secret looks like/, 'Hook secret দেখতে v1,whsec_... এর মতো হয়। Supabase থেকে পুরোটা কপি করো।'],
+  [/does not look like a key/, 'API key-তে ফাঁকা জায়গা থাকতে পারে না। আবার কপি করে বসাও।'],
+  [/bad parameter name/, 'ঘরের নামে শুধু ইংরেজি অক্ষর, সংখ্যা আর _ থাকতে পারে।'],
+];
+$('#sms-save').onclick = async () => {
+  const p = {};
+  for (const [k, el] of Object.entries(SMS_FIELDS)) p[k] = $(el).value.trim();
+  const key = $('#sms-key').value.trim(), hook = $('#sms-hook').value.trim();
+  if (key) p.sms_api_key = key;
+  if (hook) p.sms_hook_secret = hook;
+  try {
+    showSms(await rpc('admin_set_sms', { p }));
+    $('#sms-key').value = ''; $('#sms-hook').value = '';
+    $('#sms-msg').textContent = 'সেভ হয়েছে। এখন নিজের নম্বরে একটা পরীক্ষার SMS পাঠিয়ে দেখো।'; toast('SMS সেটিং সেভ হয়েছে');
+  } catch (e) {
+    const m = String(e.message || e), hit = SMS_ERR.find(([re]) => re.test(m));
+    $('#sms-msg').textContent = 'সেভ হলো না: ' + (hit ? hit[1] : m);
+  }
+};
+$('#sms-clear').onclick = async () => {
+  if (!confirm('API key আর Hook secret মুছে ফেলবে? তখন ফোনে কোড যাবে না।')) return;
+  try { showSms(await rpc('admin_set_sms', { p: {}, p_clear: true })); $('#sms-msg').textContent = 'চাবি মুছে ফেলা হয়েছে।'; }
+  catch (e) { $('#sms-msg').textContent = 'হলো না: ' + (e.message || e); }
+};
+const SMS_CODE = {
+  NO_KEY: 'API key এখনো বসানো হয়নি।', NO_URL: 'গেটওয়ের ঠিকানা বসানো নেই।', NUMBER: 'নম্বরটা ঠিক দাও, যেমন 01712345678।',
+  MISSING_API_KEY: 'গেটওয়ে API key পায়নি: "API key কোথায় যায়" ঘরটা দেখো।', INVALID_API_KEY: 'গেটওয়ে API key মানেনি: Developer পাতা থেকে আবার কপি করে বসাও।',
+  INSUFFICIENT_BALANCE: 'গেটওয়ের অ্যাকাউন্টে ব্যালেন্স নেই, রিচার্জ করতে হবে।', SENDER_NOT_APPROVED: 'এই Sender ID অনুমোদিত নয়: গেটওয়ের অ্যাকাউন্টে যেটা অনুমোদিত, সেটা বসাও।',
+  INVALID_NUMBER: 'গেটওয়ে নম্বরটা মানেনি: "নম্বরের ধরন" দেখো।', FLOOD_LIMIT: 'একই নম্বরে ১০ মিনিটে ৩টার বেশি SMS যায় না। একটু পরে আবার চেষ্টা করো।',
+  RATE_LIMITED: 'গেটওয়ে বলছে খুব দ্রুত পাঠানো হচ্ছে, একটু পরে চেষ্টা করো।', SPAM_DETECTED: 'গেটওয়ে মেসেজটাকে স্প্যাম ভেবেছে: মেসেজের লেখা বদলাও।',
+  CONTENT_BLOCKED: 'গেটওয়ে মেসেজের লেখা আটকে দিয়েছে: লেখা বদলাও।', UNREACHABLE: 'গেটওয়ের ঠিকানায় পৌঁছানো গেল না: ঠিকানা দেখো।',
+};
+$('#sms-test').onclick = async () => {
+  const no = $('#sms-test-no').value.trim();
+  if (!no) { $('#sms-msg').textContent = 'আগে নিজের একটা নম্বর লেখো।'; return; }
+  $('#sms-msg').textContent = 'পাঠাচ্ছি…';
+  try {
+    const { data, error } = await sb.functions.invoke('send-sms', { body: { test: no } });
+    let r = data || {};
+    if (error && error.context && typeof error.context.json === 'function') { try { r = await error.context.json(); } catch {} }
+    if (r.ok) { $('#sms-msg').textContent = `গেটওয়ে নিয়েছে (${r.detail || 'ঠিক আছে'})। ফোনে "123456" কোডসহ একটা SMS আসার কথা।`; return; }
+    const why = r.code || r.reason || (error && error.message) || '';
+    $('#sms-msg').textContent = SMS_CODE[why] || (/Failed to send|not found|404/i.test(why) ? 'সার্ভারে "send-sms" ফাংশনটা এখনো চালু হয়নি।'
+      : 'পাঠানো যায়নি: ' + why + (r.detail ? ' · ' + r.detail : ''));
+  } catch (e) { $('#sms-msg').textContent = 'পাঠানো যায়নি: ' + (e.message || e); }
 };
 
 async function loadConfig() {

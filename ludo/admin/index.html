@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=37">
+<link rel="stylesheet" href="admin.css?v=38">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -149,6 +149,35 @@
           <div class="acts"><button class="primary" id="turn-save">সেভ করো</button><button id="turn-test">পরীক্ষা করো</button><button class="danger" id="turn-clear">মুছে ফেলো</button></div>
           <p class="hint" id="turn-msg"></p>
         </div>
+        <div class="card glass turn-card sms-card" id="sms-card">
+          <div class="cfg-h">📩 ফোন লগইনের SMS: নিজের গেটওয়ে</div>
+          <p class="hint">খেলোয়াড় ফোন নম্বরে লগইন করলে কোডটা এই গেটওয়ে দিয়ে যায়। BulkSMS Dhaka-র জন্য আগে থেকেই সাজানো আছে: শুধু API key আর Sender ID বসাও। API key আর Hook secret শুধু সার্ভারে থাকে, বসানোর পর পুরোটা আর দেখা যায় না।</p>
+          <label>API key<input id="sms-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="গেটওয়ের Developer পাতার API key"></label>
+          <small class="hint" id="sms-key-st"></small>
+          <label>Sender ID<input id="sms-sender" autocomplete="off" spellcheck="false" placeholder="অনুমোদিত Sender ID, বা নন-মাস্কিং হলে গেটওয়ে যা বলে"></label>
+          <label>মেসেজ (কোডের জায়গায় {code} রাখো)<input id="sms-tpl" autocomplete="off" maxlength="300"></label>
+          <small class="hint" id="sms-tpl-st"></small>
+          <label>Supabase Hook secret<input id="sms-hook" type="password" autocomplete="new-password" spellcheck="false" placeholder="v1,whsec_..."></label>
+          <small class="hint" id="sms-hook-st"></small>
+          <details class="sms-adv"><summary>অন্য গেটওয়ে হলে: ঠিকানা আর ঘরের নাম</summary>
+            <label>গেটওয়ের ঠিকানা<input id="sms-url" autocomplete="off" spellcheck="false" placeholder="https://..."></label>
+            <div class="sms-row">
+              <label>পাঠানোর ধরন<select id="sms-method"><option value="JSON">POST (JSON)</option><option value="POST">POST (ফর্ম)</option><option value="GET">GET</option></select></label>
+              <label>API key কোথায় যায়<select id="sms-keyin"><option value="bearer">হেডার: Authorization Bearer</option><option value="x-api-key">হেডার: X-API-Key</option><option value="param">একটা ঘর হিসেবে</option></select></label>
+              <label>নম্বরের ধরন<select id="sms-fmt"><option value="local">01712345678</option><option value="bd">8801712345678</option><option value="plus">+8801712345678</option></select></label>
+            </div>
+            <div class="sms-row">
+              <label>নম্বরের ঘর<input id="sms-p-to" spellcheck="false"></label>
+              <label>মেসেজের ঘর<input id="sms-p-msg" spellcheck="false"></label>
+              <label>Sender ID-র ঘর<input id="sms-p-sender" spellcheck="false"></label>
+              <label>API key-র ঘর<input id="sms-p-key" spellcheck="false"></label>
+            </div>
+            <label>বাড়তি ঘর (যেমন type=text&amp;label=transactional)<input id="sms-extra" spellcheck="false"></label>
+          </details>
+          <div class="acts"><button class="primary" id="sms-save">সেভ করো</button><button class="danger" id="sms-clear">চাবি মুছে ফেলো</button></div>
+          <div class="sms-test"><input id="sms-test-no" inputmode="tel" autocomplete="off" placeholder="পরীক্ষার নম্বর, যেমন 017XXXXXXXX"><button id="sms-test">পরীক্ষার SMS পাঠাও</button></div>
+          <p class="hint" id="sms-msg"></p>
+        </div>
         <div id="config-rows" class="cfg"></div>
       </section>
     </main>
@@ -161,6 +190,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=37"></script>
+<script type="module" src="admin.js?v=38"></script>
 </body>
 </html>
