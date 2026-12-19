@@ -151,3 +151,20 @@ npm run open
 - Supabase-এ `gen_random_bytes` ফাংশন `extensions` নামের জায়গায় থাকে, তাই খেলোয়াড়ের একাউন্ট বানানোর সময় (`ensure_profile`) ভুল হচ্ছিল আর অ্যাপ অফলাইনে চলছিল। এ কারণে পপআপ, কয়েন, বন্ধু, খবর কিছুই অনলাইনে আসছিল না। এখন PostgreSQL-এর নিজের `gen_random_uuid()` দিয়ে কোড বানানো হয়।
 - আবার একবার পুরো `schema.sql` SQL Editor-এ চালাও।
 - কোনো সমস্যা হলে গেমের লিংকের শেষে `?debug=1` জুড়ে খুললে কোন ধাপে আটকাচ্ছে তা লেখা আসে।
+
+## v25: Google আর ইমেইল লগইন, পাসওয়ার্ড রিসেট, নতুন প্রোফাইল চিপ, বোর্ড আর নড়ে না
+- খেলোয়াড় প্রথমে অতিথি (anonymous)। প্রোফাইলে "একাউন্ট" চাপলে:
+  - **Google দিয়ে চালিয়ে যাও**: অতিথির একাউন্টেই Google যুক্ত হয় (`linkIdentity`), তাই কয়েন, লেভেল, বন্ধু সব থাকে। ওই Google আগেই অন্য একাউন্টে থাকলে অ্যাপ জিজ্ঞেস করে সেটাতে ঢুকবে কিনা।
+  - **ইমেইল দিয়ে**: নতুন একাউন্টে ইমেইলে লিংক যায়, লিংক চাপলে অ্যাপে ফিরে পাসওয়ার্ড ঠিক করে (একই একাউন্ট, কয়েন থাকে)। অন্য ফোনে "লগইন" দিয়ে ইমেইল আর পাসওয়ার্ড। "পাসওয়ার্ড ভুলে গেছো?" চাপলে রিসেটের লিংক যায়।
+  - লগইন করা থাকলে প্রোফাইলে ইমেইল আর "লগআউট" দেখায়।
+- Android অ্যাপের ভেতরে Google বোতাম লুকানো থাকে (অ্যাপে ফিরে আসার জন্য আলাদা ব্যবস্থা লাগে); ইমেইল লগইন সেখানেও চলে।
+
+### Supabase-এ যা চালু করতে হবে
+1. Authentication > URL Configuration: Site URL `https://cityfashionpro.github.io/racinggame/ludo/`, আর Redirect URLs-এ যোগ করো `https://cityfashionpro.github.io/racinggame/ludo/**`
+2. Authentication > Sign In / Providers: "Allow manual linking" চালু (অতিথিকে Google-এ যুক্ত করতে লাগে)। Anonymous sign-ins চালু থাকবে।
+3. Google Cloud Console (console.cloud.google.com) > APIs & Services > Credentials > Create credentials > OAuth client ID > Web application:
+   - Authorized JavaScript origins: `https://cityfashionpro.github.io`
+   - Authorized redirect URIs: `https://<project>.supabase.co/auth/v1/callback`
+   - আগে OAuth consent screen বানাতে বলবে: অ্যাপের নাম, সাপোর্ট ইমেইল দাও, তারপর Publish করো।
+4. Supabase > Authentication > Sign In / Providers > Google: চালু করে Client ID আর Client Secret বসাও, Save।
+5. Supabase-এর নিজের ইমেইল পাঠানো ঘণ্টায় খুব কম (শুধু পরীক্ষার জন্য)। সত্যিকারের খেলোয়াড়দের জন্য Authentication > Emails > SMTP Settings-এ নিজের ইমেইল সার্ভিস বসাও।

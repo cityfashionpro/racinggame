@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=24';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=24';
-import { Board, PAL } from './board.js?v=24';
-import { sfx, sound, setSound } from './sound.js?v=24';
-import { chooseMove } from './bot.js?v=24';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=24';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=24';
-import { music } from './music.js?v=24';
-import { VoiceHost, VoiceClient } from './voice.js?v=24';
-import { cloud } from './cloud.js?v=24';
-import { ads, billing, push } from './native.js?v=24';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=24';
-import { CONFIG } from './config.js?v=24';
-import { probe, Door } from './match.js?v=24';
+import * as R from './rules.js?v=25';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=25';
+import { Board, PAL } from './board.js?v=25';
+import { sfx, sound, setSound } from './sound.js?v=25';
+import { chooseMove } from './bot.js?v=25';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=25';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=25';
+import { music } from './music.js?v=25';
+import { VoiceHost, VoiceClient } from './voice.js?v=25';
+import { cloud } from './cloud.js?v=25';
+import { ads, billing, push } from './native.js?v=25';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=25';
+import { CONFIG } from './config.js?v=25';
+import { probe, Door } from './match.js?v=25';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -1183,7 +1183,11 @@ function refreshHome() {
   $('#pc-name').textContent = PROFILE.name || 'নাম দাও';
   const lv = levelOf(PROFILE);
   $('#pc-lvl').textContent = bn(lv.level);
-  $('#pc-xp').style.width = Math.round(lv.frac * 100) + '%';
+  $('#pc-ring').style.setProperty('--p', Math.round(lv.frac * 100));
+  $('#pc-sub').textContent = `লেভেল ${bn(lv.level)} · ${bn(lv.into)}/${bn(lv.need)}`;
+  const acc = $('#pc-acc'), online = C.on();
+  acc.classList.toggle('hidden', !online);
+  if (online) { const g = cloud.isGuest(); acc.className = 'pc-acc ' + (g ? 'guest' : 'saved'); acc.textContent = g ? 'অতিথি' : 'সেভড ✓'; }
   $('#pc-coins b').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
 }
 function renderProfile() {
@@ -1193,6 +1197,7 @@ function renderProfile() {
   $('#prof-stats').innerHTML = `<span><b>লেভেল ${bn(lv.level)}</b> (${bn(lv.into)}/${bn(lv.need)})</span>` + (st.played
     ? `<span><b>${bn(st.played)}</b> খেলা</span><span><b>${bn(st.won)}</b> জয়</span><span><b>${bn(st.captures)}</b> কাটা</span><span><b>${bn(st.best)}</b> টানা জয়</span>`
     : '<span>প্রথম খেলাটা খেলো, এখানে তোমার হিসাব জমবে</span>');
+  renderAccountCard();
   const acc = PROFILE.account;
   const pg = $('#btn-pg');
   pg.classList.toggle('hidden', !providers.playgames.available());
@@ -1636,11 +1641,165 @@ function bindPromo() {
   $('#qb-promo').onclick = () => { sfx.unlock(); const l = promoList().slice(0, 10); if (l.length) openPromo(l); };
   window.addEventListener('resize', () => { if (!$('#ov-promo').classList.contains('hidden')) promoGo(promoIdx, true); });
 }
+// ---------- account: guest, Google, or email and password ----------
+const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
+const okEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+function authErr(e) {
+  const m = String((e && (e.message || e.code)) || e || '');
+  if (/invalid login|invalid_credentials/i.test(m)) return 'ইমেইল বা পাসওয়ার্ড মেলেনি।';
+  if (/not confirmed|email_not_confirmed/i.test(m)) return 'ইমেইলটা এখনো নিশ্চিত হয়নি। ইমেইলে পাঠানো লিংকটা চাপো।';
+  if (/already (been )?registered|already exists|email_exists|user_already_exists/i.test(m)) return 'এই ইমেইলে আগেই একাউন্ট আছে। "লগইন" দিয়ে ঢোকো।';
+  if (/manual linking|linking.*disabled/i.test(m)) return 'Google যুক্ত করা এখনো চালু হয়নি। অ্যাডমিনকে Supabase-এ "manual linking" চালু করতে হবে।';
+  if (/provider is not enabled|unsupported provider/i.test(m)) return 'Google লগইন এখনো চালু হয়নি। অ্যাডমিনকে Supabase-এ Google চালু করতে হবে।';
+  if (/rate limit|too many|security purposes/i.test(m)) return 'একটু পরে আবার চেষ্টা করো, অনেকবার চাওয়া হয়েছে।';
+  if (/password.*(at least|short|weak)/i.test(m)) return 'পাসওয়ার্ড আরো লম্বা আর শক্ত দাও (অন্তত ৮ অক্ষর)।';
+  if (/fetch|network/i.test(m)) return 'ইন্টারনেট সংযোগ দেখো, তারপর আবার চেষ্টা করো।';
+  return 'হলো না: ' + m.slice(0, 120);
+}
+function renderAccountCard() {
+  const card = $('#acc-card');
+  if (!card) return;
+  const on = C.on();
+  card.classList.toggle('hidden', !on);
+  if (!on) return;
+  const a = cloud.account();
+  card.classList.toggle('saved', !a.guest);
+  if (a.guest) {
+    card.innerHTML = `<span class="ai">🛡️</span><span class="at"><b>তুমি অতিথি হিসেবে খেলছো</b>${a.pendingEmail ? `${esc(a.pendingEmail)}-এ পাঠানো লিংকটা চাপো` : 'একাউন্ট খুললে কয়েন আর লেভেল যেকোনো ফোনে থাকবে'}</span><button id="acc-open">একাউন্ট</button>`;
+    card.querySelector('#acc-open').onclick = () => { sfx.click(); openAuth('main'); };
+  } else {
+    card.innerHTML = `<span class="ai">✅</span><span class="at"><b>${esc(a.email || a.name || 'একাউন্ট')}</b>${a.google ? 'Google দিয়ে লগইন করা' : 'ইমেইল দিয়ে লগইন করা'} · কয়েন সেভ থাকে</span><button id="acc-out">লগআউট</button>`;
+    card.querySelector('#acc-out').onclick = () => {
+      if (!confirm('লগআউট করবে? এই ফোনে নতুন অতিথি হিসেবে শুরু হবে। আবার লগইন করলে তোমার কয়েন আর লেভেল ফিরে পাবে।')) return;
+      cloud.signOut();
+    };
+  }
+}
+let authBusy = false;
+function authSheet(html, wire) {
+  const box = $('#auth-sheet');
+  box.innerHTML = html;
+  box.style.animation = 'none'; void box.offsetWidth; box.style.animation = '';
+  overlay('auth', true);
+  box.querySelectorAll('[data-x]').forEach(b => b.onclick = () => overlay('auth', false));
+  box.querySelectorAll('.pw-wrap button').forEach(b => b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'দেখাও' : 'লুকাও'; });
+  wire && wire(box);
+}
+async function authRun(box, btn, fn) {
+  if (authBusy) return;
+  authBusy = true; btn.disabled = true;
+  const err = box.querySelector('.auth-err'); if (err) err.textContent = '';
+  try { await fn(); } catch (e) { if (err) err.textContent = authErr(e); else message(authErr(e)); }
+  finally { authBusy = false; btn.disabled = false; }
+}
+const PW = (id, ph, auto) => `<span class="pw-wrap"><input id="${id}" type="password" minlength="8" autocomplete="${auto}" placeholder="${ph}"><button type="button">দেখাও</button></span>`;
+function openAuth(view = 'main', opt = {}) {
+  if (!C.on()) { message('অনলাইন সার্ভারের সাথে যুক্ত হলে একাউন্ট খোলা যাবে।'); return; }
+  const guest = cloud.isGuest();
+  const google = !isNativeApp();
+  if (view === 'main') {
+    authSheet(`<div class="auth-hero">🔐</div><h3>একাউন্ট খোলো বা লগইন করো</h3>
+      <p class="lead">${guest ? 'এক চাপেই হয়ে যায়। এখনকার কয়েন, লেভেল আর বন্ধু থেকে যাবে।' : 'তুমি লগইন করা আছো।'}</p>
+      ${google ? `<button class="g-btn" id="au-google">${G_LOGO}Google দিয়ে চালিয়ে যাও</button><div class="auth-or">অথবা</div>` : ''}
+      <button class="e-btn" id="au-email">✉️ ইমেইল দিয়ে</button>
+      <p class="auth-err"></p>
+      <p class="auth-fine">Google-এ প্রথমবার ঢুকলে নিজে থেকেই একাউন্ট খুলে যায়। আমরা শুধু নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>
+      <button data-x>পরে করব</button>`, box => {
+      const g = box.querySelector('#au-google');
+      if (g) g.onclick = () => authRun(box, g, async () => { store.set('linking', 'google'); try { await (guest ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; } });
+      box.querySelector('#au-email').onclick = () => openAuth(guest ? 'new' : 'login');
+    });
+  } else if (view === 'new' || view === 'login') {
+    const isNew = view === 'new';
+    authSheet(`<h3>ইমেইল দিয়ে</h3>
+      ${guest ? `<div class="auth-tabs"><button data-v="new" class="${isNew ? 'on' : ''}">নতুন একাউন্ট</button><button data-v="login" class="${isNew ? '' : 'on'}">লগইন</button></div>` : ''}
+      <label>ইমেইল<input id="au-mail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(opt.email || '')}"></label>
+      ${isNew ? '<p class="lead">ইমেইলে একটা লিংক যাবে। লিংক চাপলে এখানে ফিরে পাসওয়ার্ড দেবে। এখনকার কয়েন আর লেভেল থেকে যাবে।</p>'
+        : `<label>পাসওয়ার্ড${PW('au-pass', 'তোমার পাসওয়ার্ড', 'current-password')}</label>${guest && (PROFILE.stats.played || 0) > 0 ? '<p class="auth-fine">লগইন করলে এই ফোনের অতিথি হিসাব ছেড়ে ওই একাউন্টে ঢুকবে।</p>' : ''}`}
+      <p class="auth-err"></p>
+      <button class="primary" id="au-go">${isNew ? 'লিংক পাঠাও' : 'লগইন'}</button>
+      ${isNew ? '' : '<button class="link" id="au-forgot">পাসওয়ার্ড ভুলে গেছো?</button>'}
+      <button data-x>বাতিল</button>`, box => {
+      box.querySelectorAll('.auth-tabs button').forEach(b => b.onclick = () => openAuth(b.dataset.v, { email: box.querySelector('#au-mail').value.trim() }));
+      const go = box.querySelector('#au-go');
+      const f = box.querySelector('#au-forgot');
+      if (f) f.onclick = () => openAuth('forgot', { email: box.querySelector('#au-mail').value.trim() });
+      go.onclick = () => authRun(box, go, async () => {
+        const email = box.querySelector('#au-mail').value.trim().toLowerCase();
+        if (!okEmail(email)) throw new Error('ঠিক ইমেইল ঠিকানা দাও');
+        if (isNew) {
+          await cloud.addEmail(email);
+          store.set('needPass', email);
+          authSheet(`<div class="auth-hero">📬</div><h3>ইমেইল দেখো</h3><p class="auth-ok">${esc(email)}-এ একটা লিংক পাঠানো হয়েছে। লিংকটা চাপলে এখানে ফিরে পাসওয়ার্ড ঠিক করবে। ইনবক্সে না পেলে স্প্যাম ফোল্ডার দেখো।</p><button class="primary" data-x>ঠিক আছে</button>`);
+        } else {
+          const pass = box.querySelector('#au-pass').value;
+          if (pass.length < 6) throw new Error('পাসওয়ার্ড দাও');
+          await cloud.signInEmail(email, pass);   // the page reloads into that account
+        }
+      });
+    });
+  } else if (view === 'forgot') {
+    authSheet(`<div class="auth-hero">🔑</div><h3>পাসওয়ার্ড ভুলে গেছো?</h3><p class="lead">তোমার ইমেইলে নতুন পাসওয়ার্ড দেওয়ার লিংক যাবে।</p>
+      <label>ইমেইল<input id="au-mail" type="email" inputmode="email" autocomplete="email" value="${esc(opt.email || '')}"></label>
+      <p class="auth-err"></p><button class="primary" id="au-go">লিংক পাঠাও</button><button data-x>বাতিল</button>`, box => {
+      const go = box.querySelector('#au-go');
+      go.onclick = () => authRun(box, go, async () => {
+        const email = box.querySelector('#au-mail').value.trim().toLowerCase();
+        if (!okEmail(email)) throw new Error('ঠিক ইমেইল ঠিকানা দাও');
+        await cloud.resetPassword(email);
+        authSheet(`<div class="auth-hero">📬</div><h3>লিংক পাঠানো হয়েছে</h3><p class="auth-ok">${esc(email)}-এ একাউন্ট থাকলে নতুন পাসওয়ার্ডের লিংক যাবে। লিংক চাপলে এখানে ফিরে নতুন পাসওয়ার্ড দেবে। স্প্যাম ফোল্ডারও দেখো।</p><button class="primary" data-x>ঠিক আছে</button>`);
+      });
+    });
+  } else if (view === 'newpass') {
+    authSheet(`<div class="auth-hero">🔒</div><h3>${opt.recovery ? 'নতুন পাসওয়ার্ড দাও' : 'পাসওয়ার্ড ঠিক করো'}</h3>
+      <p class="lead">${opt.recovery ? 'এটা দিয়ে পরের বার লগইন করবে।' : 'ইমেইল নিশ্চিত হয়েছে। এখন একটা পাসওয়ার্ড দাও, যেটা দিয়ে অন্য ফোনে লগইন করবে।'}</p>
+      <label>নতুন পাসওয়ার্ড (অন্তত ৮ অক্ষর)${PW('au-p1', '', 'new-password')}</label>
+      <label>আবার লেখো${PW('au-p2', '', 'new-password')}</label>
+      <p class="auth-err"></p><button class="primary" id="au-go">সেভ করো</button><button data-x>পরে</button>`, box => {
+      const go = box.querySelector('#au-go');
+      go.onclick = () => authRun(box, go, async () => {
+        const a = box.querySelector('#au-p1').value, b = box.querySelector('#au-p2').value;
+        if (a.length < 8) throw new Error('পাসওয়ার্ড অন্তত ৮ অক্ষরের দাও');
+        if (a !== b) throw new Error('দুইবার একই পাসওয়ার্ড লেখো');
+        await cloud.setPassword(a);
+        store.del('needPass');
+        authSheet(`<div class="auth-hero">✅</div><h3>হয়ে গেছে</h3><p class="auth-ok">পাসওয়ার্ড সেভ হয়েছে। অন্য ফোনে এই ইমেইল আর পাসওয়ার্ড দিয়ে লগইন করলে তোমার কয়েন আর লেভেল পাবে।</p><button class="primary" data-x>ঠিক আছে</button>`);
+        renderProfile();
+      });
+    });
+  } else if (view === 'exists') {
+    authSheet(`<div class="auth-hero">👤</div><h3>এই Google একাউন্ট আগেই খোলা</h3>
+      <p class="lead">ওই একাউন্টে ঢুকলে সেখানকার কয়েন আর লেভেল পাবে। এই ফোনের অতিথি হিসাব ছেড়ে যাবে।</p>
+      <p class="auth-err"></p>
+      <button class="g-btn" id="au-google">${G_LOGO}ওই একাউন্টে ঢোকো</button><button data-x>এখানেই থাকি</button>`, box => {
+      const g = box.querySelector('#au-google');
+      g.onclick = () => authRun(box, g, () => cloud.signInGoogle());
+    });
+  }
+}
+function afterAccountReady() {
+  const a = cloud.account();
+  if (store.get('linking') && !a.guest) {
+    store.del('linking');
+    if (!PROFILE.name && a.name) { PROFILE.name = a.name.slice(0, 16); saveProfile(PROFILE); cloud.saveProfile({ name: PROFILE.name }).catch(() => {}); }
+    netbar(a.google ? 'Google যুক্ত হয়েছে, তোমার কয়েন সেভ থাকবে' : 'লগইন হয়েছে', true, 3500);
+  }
+  const n = cloud.authNote;
+  if (n) {
+    cloud.authNote = null; store.del('linking');
+    if (/identity_already_exists|already.*linked/i.test(n.code + ' ' + n.text)) openAuth('exists');
+    else if (!/access_denied/i.test(n.code)) message(authErr({ message: n.text || n.code }));
+  }
+  if (cloud.recovery) { cloud.recovery = false; openAuth('newpass', { recovery: true }); return; }
+  const need = store.get('needPass');
+  if (need && !a.guest && a.email && a.email.toLowerCase() === String(need).toLowerCase()) openAuth('newpass');
+  refreshHome(); renderAccountCard();
+}
 async function cloudStart() {
   if (!cloud.enabled) return;
   cloud.on('profile', p => { cloudProfile(p); renderEntry(false); });
   cloud.on('ready', () => {
-    cloudUI(); notesBadge();
+    cloudUI(); notesBadge(); afterAccountReady();
     // purchases that were paid but not yet counted (for example the app closed)
     if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
     if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
@@ -1651,6 +1810,8 @@ async function cloudStart() {
     if (PARAMS.has('debug')) message('অনলাইন সার্ভারের সাথে যুক্ত হওয়া যায়নি:\n' + why);
     else netbar('অনলাইন সার্ভারের সাথে যুক্ত হওয়া যায়নি, অফলাইনে চলছে', false, 3500);
   });
+  cloud.on('recovery', () => openAuth('newpass', { recovery: true }));
+  cloud.on('account', () => { refreshHome(); renderAccountCard(); });
   cloud.on('notes', () => notesBadge());
   cloud.on('note', n => onNote(n));
   cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।' + (botModeOn() || localOn() ? ' তুমি ' + [botModeOn() && 'AI-এর সাথে', localOn() && 'এক ফোনে'].filter(Boolean).join(' আর ') + ' খেলতে পারবে।' : '')); });

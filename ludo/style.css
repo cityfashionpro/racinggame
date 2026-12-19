@@ -783,3 +783,65 @@ input::placeholder { letter-spacing: normal; text-transform: none; font-family: 
 .pack.flash { animation: packFlash 1.4s ease-in-out 2; }
 @keyframes packFlash { 50% { box-shadow: 0 0 0 4px #ffd36b, 0 0 30px #ff9f1c; transform: scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { .pr-rays, .pr-shine, .pr-spark, .pr-emoji, .pr-art img, .pr-cta, .pr-art::before, .qb-promo .qi { animation: none !important; } }
+
+/* v25: nothing in the game screen may change height, so the board never jumps when a token moves */
+.topbar { height: 46px; flex: none; }
+.banner { height: 42px; min-height: 0; overflow: hidden; line-height: 1.25; font-size: 14px; padding: 0 14px; display: flex; align-items: center; justify-content: center; }
+.bars { flex: none; height: 70px; align-items: center; }
+.pbar { height: 66px; min-height: 0; }
+.pbar .info { overflow: hidden; }
+.pbar .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- v25: tidy profile chip with a level ring ---------- */
+.hbar .pchip { flex: 0 1 auto; max-width: min(210px, 52vw); gap: 9px; padding: 4px 12px 4px 4px; border-radius: 99px; background: linear-gradient(160deg, #ffffff22, #ffffff0a); box-shadow: 0 8px 22px -14px #000, inset 0 1px 0 #ffffff26; }
+.pc-ring { --p: 0; position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(#4ee39a, #ffd36b calc(var(--p) * 1%), #ffffff1f 0); transition: --p .8s; }
+.pc-ring .pc-av { width: 39px; height: 39px; border-radius: 50%; font-size: 23px; box-shadow: 0 0 0 2px #1a1536, inset 0 1px 0 #ffffff70; }
+.pc-lv { position: absolute; right: -4px; bottom: -3px; min-width: 19px; height: 19px; padding: 0 4px; border-radius: 99px; font-style: normal; font-size: 11px; line-height: 19px; text-align: center; font-weight: 800; color: #4a2a00;
+  background: linear-gradient(#fff3a6, #ffc21c 60%, #e08a00); box-shadow: 0 0 0 2px #1a1536, 0 3px 6px #0006; }
+.pc-info { gap: 1px; }
+.pc-info b { font-size: 15px; line-height: 1.2; max-width: 130px; }
+.pc-sub { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; min-width: 0; }
+.pc-sub > span { overflow: hidden; text-overflow: ellipsis; }
+.pc-acc { font-style: normal; font-size: 10.5px; padding: 1px 7px; border-radius: 99px; flex: none; }
+.pc-acc.guest { color: #ffd98a; background: #ffb0202b; border: 1px solid #ffb02055; }
+.pc-acc.saved { color: #8ff0c0; background: #22c87a24; border: 1px solid #22c87a55; }
+@media (max-width: 370px) { .hbar .pchip { max-width: 46vw; padding-right: 9px; } .pc-ring { width: 42px; height: 42px; } .pc-ring .pc-av { width: 35px; height: 35px; font-size: 21px; } .pc-info b { max-width: 88px; font-size: 14px; } }
+
+/* ---------- v25: account card and sign-in sheet ---------- */
+.acc-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: linear-gradient(135deg, #fff7e0, #ffe9b8); text-align: left; }
+.acc-card.saved { background: linear-gradient(135deg, #e6fbf1, #c9f3df); }
+.acc-card .ai { font-size: 24px; }
+.acc-card .at { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; color: #3b2a10; }
+.acc-card .at b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .acc-card button { padding: 8px 12px; font-size: 13.5px; flex: none; background: #1d1a2b; color: #fff; border-radius: 12px; }
+.auth-sheet { width: min(380px, 100%); gap: 12px; }
+.auth-sheet .lead { margin: 0; font-size: 14px; line-height: 1.5; color: #4b4560; text-align: center; white-space: normal; }
+.auth-hero { width: 64px; height: 64px; margin: 0 auto; border-radius: 20px; display: grid; place-items: center; font-size: 34px; background: linear-gradient(145deg, #ffd36b, #ff8a1c); box-shadow: 0 12px 24px -10px #ff8a1c; animation: popin .5s var(--spring) both; }
+.sheet button.g-btn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; border: 1px solid #dadce0; color: #1f1f1f; font-weight: 700; box-shadow: 0 2px 6px #0000001a; }
+.g-btn svg { width: 20px; height: 20px; flex: none; }
+.sheet button.e-btn { display: flex; align-items: center; justify-content: center; gap: 10px; background: #1d1a2b; color: #fff; font-weight: 700; }
+.auth-or { display: flex; align-items: center; gap: 10px; color: #8a849c; font-size: 12px; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: #d9d4ea; }
+.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #1d1a2b12; }
+.sheet .auth-tabs button { padding: 9px; font-size: 14px; background: none; border-radius: 11px; }
+.sheet .auth-tabs button.on { background: #fff; box-shadow: 0 2px 8px #0002; font-weight: 700; }
+.auth-sheet label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #4b4560; text-align: left; }
+.auth-sheet input { font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid #d9d4ea; background: #fff; color: var(--ink); outline: none; transition: border-color .2s, box-shadow .2s; }
+.auth-sheet input:focus { border-color: #7c5cff; box-shadow: 0 0 0 4px #7c5cff22; }
+.pw-wrap { position: relative; }
+.pw-wrap input { width: 100%; padding-right: 54px; }
+.sheet .pw-wrap button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); padding: 6px 9px; font-size: 12px; background: #1d1a2b10; border-radius: 10px; }
+.auth-err { margin: 0; min-height: 1.2em; font-size: 13px !important; color: #c8243a; text-align: center; }
+.auth-ok { margin: 0; padding: 10px 12px; border-radius: 14px; background: #e6fbf1; color: #0b6b43; font-size: 14px !important; line-height: 1.5; text-align: center; }
+.sheet button.link { background: none; padding: 4px; font-size: 13.5px; color: #6b4dff; text-decoration: underline; }
+.auth-fine { margin: 0; font-size: 11.5px !important; color: #8a849c; text-align: center; line-height: 1.5; }
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+/* stronger than the general sheet button style */
+#ov-auth button.g-btn { background: #fff; border: 1px solid #dadce0; color: #1f1f1f; box-shadow: 0 3px 0 #0000001f, 0 6px 14px -8px #0004; }
+#ov-auth button.e-btn { background: linear-gradient(180deg, #3a335a, #1d1a2b); color: #fff; box-shadow: 0 4px 0 #0c0a16; }
+#ov-auth .auth-tabs button { background: none; box-shadow: none; font-weight: 600; }
+#ov-auth .auth-tabs button.on { background: #fff; box-shadow: 0 2px 8px #0002; font-weight: 800; }
+#ov-auth button.link { background: none; box-shadow: none; padding: 4px; color: #6b4dff; text-decoration: underline; font-weight: 600; }
+#ov-auth .pw-wrap button { padding: 6px 9px; font-size: 12px; box-shadow: none; }
+#acc-card button { background: #1d1a2b; color: #fff; box-shadow: 0 3px 0 #000a; padding: 8px 12px; font-size: 13.5px; }

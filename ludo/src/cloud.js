@@ -6,9 +6,9 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=24';
+import { CONFIG, cloudConfigured } from './config.js?v=25';
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=24', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=25', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -43,6 +43,7 @@ export const cloud = {
     try {
       await loadScript(SCRIPT);
       step = 'client';
+      this.readAuthNote();
       this.sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
         auth: { storageKey: 'ludo-player', persistSession: true, autoRefreshToken: true },
       });
@@ -55,6 +56,8 @@ export const cloud = {
         session = r.data.session;
       }
       this.uid = session.user.id;
+      this.user = session.user;
+      this.watchAuth();
       step = 'profile';
       await this.saveProfile({ name, avatar, platform });
       this.ready = true;
@@ -73,6 +76,64 @@ export const cloud = {
       return null;
     }
   },
+
+  // ---------- accounts: guest (anonymous), Google, or email and password ----------
+  user: null,
+  authNote: null,     // an error that came back in the address after Google, shown once
+  recovery: false,    // opened from a reset-password mail
+  isGuest() {
+    const u = this.user;
+    if (!u) return true;
+    if (u.is_anonymous === true) return true;
+    if (u.is_anonymous === false) return false;
+    return !u.email && !(u.identities || []).some(i => i.provider && i.provider !== 'anonymous');
+  },
+  account() {
+    const u = this.user || {};
+    const ids = (u.identities || []).map(i => i.provider);
+    return { guest: this.isGuest(), email: u.email || '', pendingEmail: u.new_email || '', google: ids.includes('google'), emailLogin: ids.includes('email'), name: (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || '' };
+  },
+  backUrl() { return location.origin + location.pathname; },
+  readAuthNote() {
+    if (/type=recovery/.test(location.hash + location.search)) this.recovery = true;
+    // Supabase puts errors from Google in the address (?error=… or #error=…)
+    const pick = str => { const q = new URLSearchParams(str); return q.get('error') ? { code: q.get('error_code') || q.get('error'), text: q.get('error_description') || '' } : null; };
+    const note = pick(location.search.slice(1)) || pick(location.hash.slice(1));
+    if (note) {
+      this.authNote = note;
+      try { history.replaceState(null, '', this.backUrl() + location.search.replace(/([?&])(error|error_code|error_description)=[^&]*/g, '').replace(/^&/, '?').replace(/^\?$/, '')); } catch {}
+    }
+  },
+  watchAuth() {
+    if (this._watching) return;
+    this._watching = true;
+    this.sb.auth.onAuthStateChange((ev, session) => {
+      if (ev === 'PASSWORD_RECOVERY') { emit('recovery'); return; }
+      if (!session || !session.user) return;
+      if (this.uid && session.user.id !== this.uid) { location.reload(); return; }   // another account: start fresh with it
+      this.user = session.user;
+      if (ev === 'USER_UPDATED' || ev === 'SIGNED_IN' || ev === 'TOKEN_REFRESHED') emit('account', this.account());
+    });
+  },
+  async authCall(p) { const r = await p; if (r && r.error) throw r.error; return r ? r.data : null; },
+  // a guest keeps the same account (and coins) when Google is added to it
+  async linkGoogle() { return this.authCall(this.sb.auth.linkIdentity({ provider: 'google', options: { redirectTo: this.backUrl() } })); },
+  // Google for someone who already has an account; a new Google user gets one made on the spot
+  async signInGoogle() { return this.authCall(this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: this.backUrl() } })); },
+  // a guest becomes a saved account: Supabase mails a link to confirm the address, then the player sets a password
+  async addEmail(email) {
+    const d = await this.authCall(this.sb.auth.updateUser({ email }, { emailRedirectTo: this.backUrl() }));
+    if (d && d.user) this.user = d.user;
+    return d;
+  },
+  async signInEmail(email, password) { return this.authCall(this.sb.auth.signInWithPassword({ email, password })); },
+  async resetPassword(email) { return this.authCall(this.sb.auth.resetPasswordForEmail(email, { redirectTo: this.backUrl() })); },
+  async setPassword(password) {
+    const d = await this.authCall(this.sb.auth.updateUser({ password }));
+    if (d && d.user) this.user = d.user;
+    return d;
+  },
+  async signOut() { await this.sb.auth.signOut().catch(() => {}); location.reload(); },
 
   async rpc(fn, args = {}) {
     if (!this.sb) throw new Error('offline');
