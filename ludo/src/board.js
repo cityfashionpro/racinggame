@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=31';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=32';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -308,7 +308,7 @@ export class Board {
           if (victims.length) {
             // one cobra, one move: up out of the ground beside the pawn, strike, back down
             await this.cobra(victims[0].cg, {
-              onHiss, onRetreat,
+              mover: g, onHiss, onRetreat,
               onBite: () => {
                 onCapture && onCapture();
                 const [bx, by] = victims[0].cg.pos;
@@ -318,7 +318,7 @@ export class Board {
               },
             });
           } else onCapture && onCapture();
-          this.place(g, cur[0], cur[1]);
+          this.tween(g, g.pos, cur, 180, 0.1);   // the capturer settles back on its square
           // the bitten pawns hurry back home along the track while the cobra sinks away
           await Promise.all(victims.map(({ cp, cg, at }) => this.walkHome(cg, cp.color, cp.token, at)));
         } finally { this.capturing = false; this.skip = false; }
@@ -363,13 +363,13 @@ export class Board {
   }
 
   /**
-   * The one capture animation: the ground opens right beside the captured pawn,
-   * a cobra rears up out of it, grows big towards the player with its hood
+   * The one capture animation: the two pawns on the square step apart, a cobra
+   * bursts out of the capturing pawn, grows big towards the player with its hood
    * spread, strikes the pawn and sinks back down. Resolves at the bite; the
    * cobra leaves on its own (this.cobraGone) while the pawn walks home.
    * Tapping the board hurries every part along.
    */
-  async cobra(target, { onHiss, onBite, onRetreat } = {}) {
+  async cobra(target, { mover = null, onHiss, onBite, onRetreat } = {}) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const T = reduce ? 0.3 : 1;
     if (!this.cobraDefs) {
@@ -385,10 +385,23 @@ export class Board {
     if (this.cobraRoot) { this.cobraRoot.remove(); this.cobraRoot = null; }   // never two cobras at once
     const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
     const back = k => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);   // overshoots a little, then settles
+    // the two pawns share a square: step them apart, the capturer to one side, the pawn being cut to the other
+    const screenRight = (() => { const [x, y] = this.fromScreen([8.5, 7.5]); return [x - 7.5, y - 7.5]; })();
+    const here = this.toScreen(target.pos), side = here[0] < 7.5 ? 1 : -1;   // the pawn being cut moves towards the middle
+    const vFrom = target.pos, vTo = [vFrom[0] + side * 0.36 * screenRight[0], vFrom[1] + side * 0.36 * screenRight[1]];
+    const mFrom = mover ? mover.pos : vFrom, mTo = [mFrom[0] - side * 0.36 * screenRight[0], mFrom[1] - side * 0.36 * screenRight[1]];
+    this.tokenLayer.appendChild(target);
+    if (mover) this.tokenLayer.appendChild(mover);
+    await this.frames(160 * T, k => {
+      const e = 1 - Math.pow(1 - k, 3);
+      this.place(target, vFrom[0] + (vTo[0] - vFrom[0]) * e, vFrom[1] + (vTo[1] - vFrom[1]) * e, 0.94);
+      if (mover) this.place(mover, mFrom[0] + (mTo[0] - mFrom[0]) * e, mFrom[1] + (mTo[1] - mFrom[1]) * e, 1.04);
+    });
     const tgt = this.toScreen(target.pos);
     // the hole sits just below the pawn on screen (towards the player), nudged inwards at the board's edges
-    const bx = Math.min(13.6, Math.max(1.4, tgt[0] + (tgt[0] < 7.5 ? 0.7 : -0.7))), by = Math.min(14.2, tgt[1] + 1.05);
-    const top = [bx + (7.5 - bx) * 0.12, Math.max(2.6, by - 4.2)];   // where the head rears to: high above the pawn
+    // it comes out of the top of the capturing pawn
+    const src = this.toScreen(mover ? mover.pos : target.pos), bx = src[0], by = src[1] - 0.42;
+    const top = [bx + (7.5 - bx) * 0.12, Math.max(2.4, by - 3.8)];   // where the head rears to: high above the pawns
     const root = this.cobraRoot = el('g', { 'pointer-events': 'none' }, this.topLayer);
     const hole = el('ellipse', { cx: bx, cy: by, rx: 0, ry: 0, fill: 'url(#cobraHole)' }, root);
     const shadow = el('ellipse', { cx: bx, cy: by + 0.1, rx: 0, ry: 0, fill: '#000', opacity: 0.25 }, root);
@@ -431,9 +444,10 @@ export class Board {
     if (cam) svgSt.transformOrigin = `${((tgt[0] + 0.25) / 15.5) * 100}% ${((tgt[1] + 0.25) / 15.5) * 100}%`;
     const setCam = z => { if (cam) svgSt.transform = z ? `perspective(900px) rotateX(${10 * z}deg) scale(${1 + 0.22 * z})` : ''; };
 
-    // 1. the ground cracks open beside the pawn (0.12 s)
-    this.burst(...this.fromScreen([bx, by]), '#5a3d22', 8);
-    await this.frames(120 * T, k => { const e = ease(k); hole.setAttribute('rx', 0.75 * e); hole.setAttribute('ry', 0.28 * e); });
+    // 1. the capturing pawn's head opens and the cobra bursts out of it (0.12 s)
+    const mc = mover ? (PAL[mover.dataset.color] || {}).main : null;
+    this.burst(...this.fromScreen([bx, by]), mc || '#c3a356', 10);
+    await this.frames(120 * T, k => { const e = ease(k); hole.setAttribute('rx', 0.32 * e); hole.setAttribute('ry', 0.13 * e); });
     onHiss && onHiss();
     // 2. it shoots up and grows big towards the player, hood spreading, swaying (0.45 s)
     await this.frames(450 * T, k => {
@@ -442,7 +456,7 @@ export class Board {
       hy = by + (top[1] - by) * e;
       size = 0.4 + 1.5 * Math.min(1, e); hoodS = 0.1 + 0.9 * Math.min(1, k * 1.5);
       tng = (Math.sin(k * Math.PI * 6) + 1) / 2; ang = Math.sin(k * Math.PI * 2.5) * 9;
-      shadow.setAttribute('rx', 0.9 * e); shadow.setAttribute('ry', 0.3 * e);
+      shadow.setAttribute('rx', 0.5 * Math.min(1, e)); shadow.setAttribute('ry', 0.16 * Math.min(1, e));
       setCam(ease(k));
       draw();
     });
@@ -463,11 +477,11 @@ export class Board {
         const e = k * k;
         hx = s1[0] + (bx - s1[0]) * e; hy = s1[1] + (by - s1[1]) * e;
         size = 1.4 - 1.1 * e; hoodS = 1 - 0.9 * e; ang = toT * (1 - e); open = 0.15 * (1 - k);
-        shadow.setAttribute('rx', 0.9 * (1 - e)); setCam(1 - ease(k));
+        shadow.setAttribute('rx', 0.5 * (1 - e)); setCam(1 - ease(k));
         draw();
       });
       setCam(0); svgSt.transformOrigin = '';
-      await this.frames(90 * T, k => { hole.setAttribute('rx', 0.75 * (1 - k)); hole.setAttribute('ry', 0.28 * (1 - k)); });
+      await this.frames(90 * T, k => { hole.setAttribute('rx', 0.32 * (1 - k)); hole.setAttribute('ry', 0.13 * (1 - k)); });
       root.remove();
       if (this.cobraRoot === root) this.cobraRoot = null;
     })();
