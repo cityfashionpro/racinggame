@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=26';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=26';
-import { Board, PAL } from './board.js?v=26';
-import { sfx, sound, setSound } from './sound.js?v=26';
-import { chooseMove } from './bot.js?v=26';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=26';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=26';
-import { music } from './music.js?v=26';
-import { VoiceHost, VoiceClient } from './voice.js?v=26';
-import { cloud } from './cloud.js?v=26';
-import { ads, billing, push } from './native.js?v=26';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=26';
-import { CONFIG } from './config.js?v=26';
-import { probe, Door } from './match.js?v=26';
+import * as R from './rules.js?v=27';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=27';
+import { Board, PAL } from './board.js?v=27';
+import { sfx, sound, setSound } from './sound.js?v=27';
+import { chooseMove } from './bot.js?v=27';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=27';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=27';
+import { music } from './music.js?v=27';
+import { VoiceHost, VoiceClient } from './voice.js?v=27';
+import { cloud } from './cloud.js?v=27';
+import { ads, billing, push } from './native.js?v=27';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=27';
+import { CONFIG } from './config.js?v=27';
+import { probe, Door } from './match.js?v=27';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -175,7 +175,7 @@ const game = {
       b.querySelector('.dice').addEventListener('click', () => this.tapDice(b));
     });
   },
-  stop() { this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); },
+  stop() { if (this.hissing) { this.hissing.fadeOut(150); this.hissing = null; } this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); },
   bar(color) { return $(`.pbar[data-corner="${this.board.screenCorner(color)}"]`); },
 
   begin(state) {
@@ -268,8 +268,9 @@ const game = {
       await this.board.animateTo(st, {
         stepMs: DEFAULT_TIMING.stepMs,
         onStep: p => sfx.step(p),
-        onHiss: () => sfx.hiss(),
-        onCapture: () => { sfx.bite(); toast('🐍 সাপে কেটে দিল!'); vibrate(80); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; },
+        onHiss: () => { if (this.hissing) this.hissing.fadeOut(200); this.hissing = sfx.cobra(); },
+        onRetreat: () => { if (this.hissing) { this.hissing.fadeOut(1800); this.hissing = null; } },
+        onCapture: () => { if (this.hissing) this.hissing.swell(); sfx.strike(); toast('🐍 সাপে কেটে দিল!'); vibrate([60, 40, 90]); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; },
         onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); },
       });
     }

@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=26';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=27';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -77,11 +77,12 @@ export class Board {
     this.hintLayer = el('g', {}, this.rot);
     this.tokenLayer = el('g', {}, this.rot);
     this.fxLayer = el('g', { 'pointer-events': 'none' }, this.rot);
+    this.topLayer = el('g', { 'pointer-events': 'none' }, svg);   // drawn the way the screen faces, not turned with the board
     this.tokens = {}; // color -> [g]
     this.shown = {};  // color -> displayed positions
     this.colors = [];
     this.onTap = null;
-    svg.addEventListener('pointerdown', e => this.pointer(e));
+    svg.addEventListener('pointerdown', e => { if (this.capturing) { this.skip = true; return; } this.pointer(e); });
   }
 
   drawStatic() {
@@ -210,7 +211,7 @@ export class Board {
     return new Promise(res => {
       const t0 = performance.now();
       const step = now => {
-        const k = Math.min(1, (now - t0) / ms);
+        const k = this.skip ? 1 : Math.min(1, (now - t0) / ms);
         fn(k);
         if (k < 1) requestAnimationFrame(step); else res();
       };
@@ -280,7 +281,7 @@ export class Board {
   }
 
   /** animate the change from the shown positions to `state`; calls onStep each square */
-  async animateTo(state, { stepMs = 160, onStep, onCapture, onHiss, onHome } = {}) {
+  async animateTo(state, { stepMs = 160, onStep, onCapture, onHiss, onRetreat, onHome } = {}) {
     const ev = state.last;
     if (ev && ev.type === 'move' && this.shown[ev.color]) {
       const g = this.tokens[ev.color][ev.token];
@@ -301,40 +302,162 @@ export class Board {
       this.ripple(cur[0], cur[1], PAL[ev.color].main);
       this.shown[ev.color][ev.token] = ev.to;
       if (ev.captures && ev.captures.length) {
-        const victims = ev.captures.map(cp => ({ cp, cg: this.tokens[cp.color] && this.tokens[cp.color][cp.token] })).filter(v => v.cg);
-        const first = victims[0];
-        if (first) {
-          // the snake bites the first captured pawn
-          await this.snakeBite(first.cg, {
-            onHiss, mover: g,
-            onBite: () => {
-              onCapture && onCapture();
-              const [bx, by] = first.cg.pos;
-              this.burst(bx, by, PAL[first.cp.color].main, 22);
-              this.burst(bx, by, '#ffffff', 10, true);
-              this.burst(bx, by, '#7ee06b', 8);
-              for (const v of victims) v.cg.classList.add('bitten');
-            },
-          });
-          await this.frames(140, k => { const [x, y] = first.cg.pos; this.place(first.cg, x, y, 1 - 0.25 * Math.sin(Math.PI * k), 0, 1 + 0.25 * Math.sin(Math.PI * k * 2), 1 - 0.3 * Math.sin(Math.PI * k)); });
-        } else onCapture && onCapture();
-        this.place(g, cur[0], cur[1]); // the winner settles back on its square
-        if (first) this.squash(g, 120);
-        await Promise.all(victims.map(({ cp, cg }) => {
-          this.shown[cp.color][cp.token] = -1;
-          const a = cg.pos, b = spot(cp.color, -1, cp.token);
-          // knocked pawn spins away in an arc back to its yard
-          return this.frames(620, k => {
-            const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-            this.place(cg, a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, 1 + 0.4 * Math.sin(Math.PI * k), 2.2 * Math.sin(Math.PI * k), 1, 1, k * 720);
-          }).then(() => { cg.classList.remove('bitten'); return this.squash(cg, 120); });
-        }));
+        const victims = ev.captures.map(cp => ({ cp, cg: this.tokens[cp.color] && this.tokens[cp.color][cp.token], at: this.shown[cp.color] ? this.shown[cp.color][cp.token] : -1 })).filter(v => v.cg);
+        this.capturing = true; this.skip = false;
+        try {
+          if (victims.length) {
+            // a big cobra rises from the capturer's own yard, the camera swings in, and it strikes
+            await this.cobraStrike(ev.color, victims[0].cg, {
+              onHiss, onRetreat,
+              onBite: () => {
+                onCapture && onCapture();
+                const [bx, by] = victims[0].cg.pos;
+                this.burst(bx, by, PAL[victims[0].cp.color].main, 22);
+                this.burst(bx, by, '#ffffff', 10, true);
+                this.burst(bx, by, '#7ee06b', 10);
+                for (const v of victims) v.cg.classList.add('bitten');
+              },
+            });
+          } else onCapture && onCapture();
+          this.place(g, cur[0], cur[1]);
+          // the bitten pawns walk back home square by square, the way they came
+          await Promise.all(victims.map(({ cp, cg, at }) => this.walkHome(cg, cp.color, cp.token, at, stepMs)));
+        } finally { this.capturing = false; this.skip = false; }
       }
       if (ev.to === HOME) { onHome && onHome(); this.burst(7.5, 7.5, '#f2b62c', 20, true); this.burst(7.5, 7.5, PAL[ev.color].main, 16); }
     }
     // whatever else differs (reconnects, missed messages): snap
     for (const c of state.colors) if (this.shown[c]) this.shown[c] = state.tokens[c].slice();
     this.layout();
+  }
+
+  /** board point to the un-turned screen layer */
+  toScreen([x, y]) {
+    const a = this.rotation * Math.PI / 2, c = Math.cos(a), si = Math.sin(a), dx = x - 7.5, dy = y - 7.5;
+    return [7.5 + dx * c - dy * si, 7.5 + dx * si + dy * c];
+  }
+
+  /** a captured pawn walks back along the track, square by square, then into its yard */
+  async walkHome(cg, color, token, from, stepMs = 160) {
+    const path = [];
+    if (from > 0 && from <= LAST_TRACK) for (let p = from - 1; p >= 0; p--) path.push(spot(color, p, token));
+    path.push(spot(color, -1, token));
+    this.shown[color][token] = -1;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // long trips go quicker, so even a full lap stays short
+    const per = reduce ? 0 : Math.max(30, Math.min(stepMs * 0.7, 1150 / path.length));
+    let cur = cg.pos;
+    for (let n = 0; n < path.length; n++) {
+      const nxt = path[n], last = n === path.length - 1;
+      if (per) await this.tween(cg, cur, nxt, last ? Math.max(per * 2.2, 220) : per, last ? 0.9 : 0.22);
+      cur = nxt;
+      if (this.skip) break;
+    }
+    this.place(cg, path[path.length - 1][0], path[path.length - 1][1]);
+    cg.classList.remove('bitten');
+    await this.squash(cg, 120);
+  }
+
+  /**
+   * A big cobra rises out of the capturer's yard with its hood spread, the camera
+   * swings in like a phone being tilted, and the cobra strikes the captured pawn.
+   * Resolves when it has struck and left; tapping the board hurries it along.
+   */
+  async cobraStrike(color, target, { onHiss, onBite, onRetreat } = {}) {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const T = reduce ? 0.35 : 1;
+    if (!this.cobraDefs) {
+      this.cobraDefs = true;
+      const defs = el('defs', {}, this.svg);
+      const sk = el('linearGradient', { id: 'cobraSkin', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+      [['0', '#1f5a1a'], ['.45', '#4caf3f'], ['.7', '#86d65a'], ['1', '#1f5a1a']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, sk));
+      const hd = el('radialGradient', { id: 'cobraHood', cx: 0.5, cy: 0.45, r: 0.6 }, defs);
+      [['0', '#fbf0a6'], ['.45', '#bfe36c'], ['.8', '#4f9e3a'], ['1', '#1f5a1a']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, hd));
+      const hl = el('radialGradient', { id: 'cobraHole', cx: 0.5, cy: 0.45, r: 0.6 }, defs);
+      [['0', '#000'], ['.7', '#1b120a'], ['1', '#1b120a00']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, hl));
+    }
+    const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const [bx, by] = this.toScreen([YARD[color][0] + 3, YARD[color][1] + 3]);
+    const tgt = this.toScreen(target.pos);
+    const root = el('g', {}, this.topLayer);
+    const hole = el('ellipse', { cx: bx, cy: by, rx: 0, ry: 0, fill: 'url(#cobraHole)' }, root);
+    const body = el('path', { fill: 'none', stroke: 'url(#cobraSkin)', 'stroke-width': 0.8, 'stroke-linecap': 'round' }, root);
+    const belly = el('path', { fill: 'none', stroke: '#f2e9a8', 'stroke-width': 0.26, 'stroke-linecap': 'round', opacity: 0.9 }, root);
+    const bands = el('path', { fill: 'none', stroke: '#173f14', 'stroke-width': 0.82, 'stroke-dasharray': '0.08 0.45', opacity: 0.45 }, root);
+    const head = el('g', {}, root);
+    const hood = el('g', {}, head);
+    el('path', { d: 'M0 -0.2 C -0.95 -0.55, -1.05 0.55, -0.35 1.15 L0 1.25 L0.35 1.15 C 1.05 0.55, 0.95 -0.55, 0 -0.2 Z', fill: 'url(#cobraHood)', stroke: '#143d10', 'stroke-width': 0.07 }, hood);
+    el('path', { d: 'M-0.28 0.35 Q 0 0.15 0.28 0.35 Q 0.18 0.62 0 0.55 Q -0.18 0.62 -0.28 0.35 Z', fill: 'none', stroke: '#1f3d14', 'stroke-width': 0.07 }, hood);   // spectacle mark
+    for (const sx of [-1, 1]) el('path', { d: `M${0.12 * sx} 0.05 C ${0.55 * sx} 0.1, ${0.7 * sx} 0.55, ${0.3 * sx} 1.08`, fill: 'none', stroke: '#2f7a28', 'stroke-width': 0.05, opacity: 0.7 }, hood);   // ribs
+    const face = el('g', { transform: 'translate(0 -0.12) scale(1.55)' }, head);
+    el('path', { d: 'M-0.32 -0.05 C -0.36 -0.5, 0.36 -0.5, 0.32 -0.05 C 0.28 0.22, -0.28 0.22, -0.32 -0.05 Z', fill: '#3f9a34', stroke: '#1f5a1a', 'stroke-width': 0.04 }, face);
+    for (const sx of [-1, 1]) {
+      el('ellipse', { cx: 0.15 * sx, cy: -0.16, rx: 0.08, ry: 0.06, fill: '#ffe14a' }, face);
+      el('ellipse', { cx: 0.15 * sx, cy: -0.16, rx: 0.022, ry: 0.055, fill: '#111' }, face);
+    }
+    const mouth = el('g', {}, face);
+    el('path', { d: 'M-0.2 0.06 Q 0 0.42 0.2 0.06 Z', fill: '#c0283c' }, mouth);
+    el('path', { d: 'M-0.1 0.07 L -0.07 0.24 L -0.04 0.07 Z M0.1 0.07 L 0.07 0.24 L 0.04 0.07 Z', fill: '#fff' }, mouth);
+    const tongue = el('path', { d: 'M0 0.12 L0 0.5 M0 0.5 L-0.07 0.6 M0 0.5 L0.07 0.6', stroke: '#e0304a', 'stroke-width': 0.035, fill: 'none', 'stroke-linecap': 'round' }, face);
+
+    // where the head sits upright at full height, beside its yard (up on the screen)
+    // it rears up towards the middle of the board, so it always stays on the board
+    const dl = Math.hypot(7.5 - bx, 7.5 - by) || 1;
+    const top = [bx + (7.5 - bx) / dl * 2.7, by + (7.5 - by) / dl * 2.7 - 0.6];
+    let hx = bx, hy = by, hoodS = 0.15, size = 0.55, ang = 0, open = 0, tng = 0;
+    const draw = () => {
+      // an S-shaped neck from the hole to the head
+      const mx = (bx + hx) / 2, my = (by + hy) / 2;
+      const d = `M${bx} ${by} C ${bx - 0.9} ${by - 0.9}, ${mx + 0.9} ${my + 0.2}, ${mx} ${my} S ${hx - 0.2} ${hy + 0.9}, ${hx} ${hy}`;
+      body.setAttribute('d', d); belly.setAttribute('d', d); bands.setAttribute('d', d);
+      head.setAttribute('transform', `translate(${hx} ${hy}) rotate(${ang}) scale(${size})`);
+      hood.setAttribute('transform', `scale(${hoodS} 1)`);
+      mouth.setAttribute('transform', `scale(1 ${0.2 + open})`);
+      tongue.setAttribute('opacity', tng);
+    };
+    draw();
+
+    // camera: tilt and swing in on the pawn, like turning a phone; driven by the same frames as the cobra
+    const ox = ((tgt[0] + 0.25) / 15.5) * 100, oy = ((tgt[1] + 0.25) / 15.5) * 100;
+    const svgSt = this.svg.style;
+    const cam = !reduce;
+    if (cam) svgSt.transformOrigin = `${ox}% ${oy}%`;
+    const setCam = (rx, rz, sc) => { if (cam) svgSt.transform = `perspective(900px) rotateX(${rx}deg) rotateZ(${rz}deg) scale(${sc})`; };
+    const lerp = (a, b, k) => a + (b - a) * k;
+
+    // rise out of the yard, hood spreading
+    await this.frames(160 * T, k => { hole.setAttribute('rx', 1.1 * ease(k)); hole.setAttribute('ry', 0.42 * ease(k)); });
+    onHiss && onHiss();
+    await this.frames(520 * T, k => {
+      const e = ease(k);
+      hx = bx + (top[0] - bx) * e + Math.sin(k * Math.PI * 2.5) * 0.35 * (1 - k * 0.5);
+      hy = by + (top[1] - by) * e;
+      size = 0.55 + 0.75 * e; hoodS = 0.15 + 0.85 * Math.min(1, k * 1.4); tng = (Math.sin(k * Math.PI * 7) + 1) / 2;
+      ang = Math.sin(k * Math.PI * 3) * 10;
+      setCam(16 * e, -7 * e, 1 + 0.12 * e);
+      draw();
+    });
+    // rear back, mouth open
+    let toT = Math.atan2(tgt[1] - top[1], tgt[0] - top[0]) * 180 / Math.PI + 90; if (toT > 180) toT -= 360;   // the face (up in its own drawing) turns to the pawn
+    await this.frames(260 * T, k => { const e = ease(k); hy = top[1] - 0.35 * e; size = 1.3 + 0.15 * e; ang = toT * 0.35 * e; open = 0.8 * e; tng = 0; setCam(lerp(16, 26, e), lerp(-7, 5, e), lerp(1.12, 1.75, e)); draw(); });
+    // strike
+    const s0 = [hx, hy];
+    await this.frames(170 * T, k => { const e = k * k; hx = s0[0] + (tgt[0] - s0[0]) * e; hy = s0[1] + (tgt[1] - 0.25 - s0[1]) * e; ang = toT * (0.35 + 0.65 * e); size = 1.45 - 0.25 * e; draw(); });
+    open = 0.15; draw();
+    onBite && onBite();
+    await this.frames(170 * T, k => { size = 1.2 + 0.08 * Math.sin(k * Math.PI); draw(); });
+    // let go and sink back into the yard while the bitten pawn starts walking home
+    onRetreat && onRetreat();
+    this.cobraGone = this.cobraLeave({ hx, hy, top, bx, by, toT, ease, T, root, hole, setCam, svgSt, draw: (x, y, a, o, t, sz, hs) => { hx = x; hy = y; ang = a; open = o; tng = t; if (sz !== undefined) size = sz; if (hs !== undefined) hoodS = hs; draw(); } });
+  }
+
+  async cobraLeave({ hx, hy, top, bx, by, toT, ease, T, root, hole, setCam, svgSt, draw }) {
+    const s1 = [hx, hy];
+    await this.frames(420 * T, k => { const e = ease(k); draw(s1[0] + (top[0] - s1[0]) * e, s1[1] + (top[1] - s1[1]) * e, toT * (1 - e), 0.15 + 0.4 * Math.sin(Math.PI * k), e); setCam(26 * (1 - e), 5 * (1 - e), 1 + 0.75 * (1 - e)); });
+    svgSt.transform = ''; svgSt.transformOrigin = '';
+    await this.frames(340 * T, k => { const e = k * k; draw(top[0] + (bx - top[0]) * e, top[1] + (by - top[1]) * e, 0, 0.1, 1 - k, 1.2 - 0.7 * e, 1 - 0.85 * e); root.setAttribute('opacity', 1 - Math.max(0, k - 0.75) * 4); });
+    await this.frames(120 * T, k => { hole.setAttribute('rx', 1.1 * (1 - k)); hole.setAttribute('ry', 0.42 * (1 - k)); });
+    root.remove();
   }
 
   /**
@@ -446,12 +569,15 @@ export class Board {
     for (const m of this.hints) {
       // every pawn sharing the square can be tapped
       const p = this.shown[m.color][m.token];
-      this.shown[m.color].forEach((q, i) => { if (q === p) this.tokens[m.color][i].classList.add('can-move'); });
-      const tp = this.tokens[m.color][m.token].pos;
-      if (tp) {
-        const rg = el('g', { transform: `translate(${tp[0]} ${tp[1]})` }, this.hintLayer);
-        el('circle', { r: 0.46, class: 'pulse-ring', fill: 'none', stroke: '#ffffff', 'stroke-width': 0.08 }, rg);
-      }
+      this.shown[m.color].forEach((q, i) => {
+        if (q !== p) return;
+        this.tokens[m.color][i].classList.add('can-move');
+        const tp = this.tokens[m.color][i].pos;
+        if (tp) {
+          const rg = el('g', { transform: `translate(${tp[0]} ${tp[1]})` }, this.hintLayer);
+          el('circle', { r: 0.46, class: 'pulse-ring', fill: 'none', stroke: '#ffffff', 'stroke-width': 0.08 }, rg);
+        }
+      });
       if (m.to !== undefined) {
         const [x, y] = spot(m.color, m.to, m.token);
         el('circle', { cx: x, cy: y, r: 0.3, class: 'target-dot', fill: PAL[m.color].main }, this.hintLayer);
@@ -467,13 +593,14 @@ export class Board {
     let best = null, bd = 1.1;
     for (const m of this.hints) {
       // tap the pawn or the square it would land on
+      // the pawn under the finger is the one that moves: pawns on the same square (or all in the yard) are the same move
       const cand = [];
-      this.shown[m.color].forEach((q, i) => { if (q === this.shown[m.color][m.token]) cand.push(this.tokens[m.color][i].pos); });
-      cand.push(spot(m.color, m.to, m.token));
-      for (const c of cand) {
+      this.shown[m.color].forEach((q, i) => { if (q === this.shown[m.color][m.token]) cand.push([this.tokens[m.color][i].pos, i, 0]); });
+      cand.push([spot(m.color, m.to, m.token), m.token, 0.25]);   // its landing square counts too, a little less
+      for (const [c, tok, extra] of cand) {
         if (!c) continue;
-        const d = Math.hypot(c[0] - p.x, c[1] - p.y);
-        if (d < bd) { bd = d; best = m; }
+        const d = Math.hypot(c[0] - p.x, c[1] - p.y) + extra;
+        if (d < bd) { bd = d; best = tok === m.token ? m : { ...m, token: tok }; }
       }
     }
     if (best) { e.preventDefault(); this.onTap(best); }
