@@ -876,3 +876,33 @@ input::placeholder { letter-spacing: normal; text-transform: none; font-family: 
 @keyframes scHood { 0% { transform: scaleX(.3); } 28% { transform: scaleX(1.05); } 34% { transform: scaleX(.98); } 100% { transform: scaleX(1); } }
 body.scare-shake #app { animation: scShake .42s linear; }
 @keyframes scShake { 10% { transform: translate(-6px, 3px); } 25% { transform: translate(7px, -4px); } 40% { transform: translate(-5px, -2px); } 55% { transform: translate(5px, 3px); } 70% { transform: translate(-3px, 1px); } 85% { transform: translate(2px, -1px); } }
+
+/* ---------- v29: coin entry picked on its own sheet before every online game ---------- */
+.entry-sum { display: flex; align-items: center; gap: 10px; width: 100%; margin: 4px 0 2px; padding: 10px 12px; border: 0; border-radius: 16px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: linear-gradient(135deg, #ffd36b2e, #ff9f1c14); box-shadow: inset 0 0 0 1.5px #ffd36b66; }
+.entry-sum .es-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.entry-sum b { font-size: 15px; color: #ffe08a; } .entry-sum small { font-size: 12px; opacity: .8; }
+.entry-sum em { flex: none; font-style: normal; font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 99px; color: #3a2400; background: linear-gradient(180deg, #ffe27a, #ffb21e); }
+.entry-sum.wait { cursor: default; background: #ffffff0d; box-shadow: inset 0 0 0 1px #ffffff22; }
+.entry-sum.wait b { color: inherit; } .entry-sum.wait em { display: none; } .entry-sum.wait .coin { animation: none; opacity: .5; }
+#ov-entry .entry-sheet { width: min(390px, 100%); display: flex; flex-direction: column; gap: 10px; }
+#ov-entry h3 { margin: 0; text-align: center; }
+.entry-bal { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px; border-radius: 16px; background: linear-gradient(180deg, #2a2146, #17132b); }
+.entry-bal b { font-size: 21px; color: #ffe08a; } .entry-bal small { color: #ffffffaa; font-size: 12px; }
+#ov-entry .entry { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; background: none; box-shadow: none; color: inherit; }
+#ov-entry .entry-h { display: flex; justify-content: space-between; align-items: baseline; }
+#ov-entry .entry-h small { color: #6b6580; opacity: 1; }
+#ov-entry .entry .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#ov-entry .entry .chips button { min-width: 0; margin: 0; padding: 12px 4px; border: 0; border-radius: 16px; font: inherit; font-size: 17px; font-weight: 800; color: #4a2c00; background: linear-gradient(180deg, #fff9e6, #ffe8a6); box-shadow: 0 3px 0 #e0a21a, inset 0 0 0 1.5px #ffd36b; }
+#ov-entry .entry .chips button.on { color: #fff; background: linear-gradient(180deg, #3ecf86, #17a35f); box-shadow: 0 3px 0 #0b6b3c, 0 0 0 3px #3ecf8655; transform: translateY(-1px); }
+#ov-entry .entry .chips button.off { opacity: .45; }
+#ov-entry .entry .chips.hidden { display: none; }
+#ov-entry .entry-in { width: 100%; box-sizing: border-box; color: #1d1a2b; background: #fff; border: 1.5px solid #d9d4ea; }
+.entry-prize { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.entry-prize:empty { display: none; }
+.entry-prize div { padding: 8px 4px; border-radius: 14px; text-align: center; background: #1d1a2b0b; box-shadow: inset 0 0 0 1px #1d1a2b14; }
+.entry-prize b { display: block; font-size: 17px; color: #1d1a2b; } .entry-prize small { font-size: 11.5px; color: #6b6580; }
+.entry-prize div.win { background: linear-gradient(180deg, #e9fbf2, #c9f3df); box-shadow: inset 0 0 0 1.5px #3ecf86; } .entry-prize div.win b { color: #0b6b3c; }
+#ov-entry .entry-win { margin: 0; text-align: center; font-size: 13.5px; color: #4b4560; }
+#ov-entry .entry-win.bad { color: #c8243a; }
+#ov-entry .entry-note { margin: 0; font-size: 11.5px; color: #8a849c; text-align: center; }
+#ov-entry #entry-go:disabled { opacity: .5; }

@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=28';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=28';
-import { Board, PAL } from './board.js?v=28';
-import { sfx, sound, setSound } from './sound.js?v=28';
-import { chooseMove } from './bot.js?v=28';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=28';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=28';
-import { music } from './music.js?v=28';
-import { VoiceHost, VoiceClient } from './voice.js?v=28';
-import { cloud } from './cloud.js?v=28';
-import { ads, billing, push } from './native.js?v=28';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=28';
-import { CONFIG } from './config.js?v=28';
-import { probe, Door } from './match.js?v=28';
+import * as R from './rules.js?v=29';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=29';
+import { Board, PAL } from './board.js?v=29';
+import { sfx, sound, setSound } from './sound.js?v=29';
+import { chooseMove } from './bot.js?v=29';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=29';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=29';
+import { music } from './music.js?v=29';
+import { VoiceHost, VoiceClient } from './voice.js?v=29';
+import { cloud } from './cloud.js?v=29';
+import { ads, billing, push } from './native.js?v=29';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=29';
+import { CONFIG } from './config.js?v=29';
+import { probe, Door } from './match.js?v=29';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -933,19 +933,32 @@ function tablePay(entry, mode) {
   return { pot, fee, win: Math.floor((pot - fee) / (mode === '2v2' ? 2 : 1)) };
 }
 let entryCustom = false;
+let entryAction = null;   // what the entry sheet starts: 'quick' (auto match), 'create' (friends' room), 'join' (a room with an entry) or null (only pick)
+const MODE_NAME = { '1v1': '1 vs 1', '2v2': '2 vs 2', '3p': '৩ জন', '4p': '৪ জন' };
 function renderEntry(chips = true) {
-  const box = $('#entry-box');
-  if (!box) return;
+  const sum = $('#entry-sum');
+  if (!sum) return;
   const t = tableCfg();
-  box.classList.toggle('hidden', !t.on);
-  if (!t.on) { onlineEntry = 0; $('#btn-quick').disabled = $('#btn-create').disabled = false; return; }
+  // the online card shows a short line with the chosen entry, or that the coin tables are still connecting
+  const waiting = !t.on && cloud.enabled && !C.on() && cloud.cfg('stakes_enabled', true) !== false && cloud.cfg('stakes_enabled', true) !== 'false';
+  sum.classList.toggle('hidden', !t.on && !waiting);
+  sum.classList.toggle('wait', waiting);
+  if (waiting) { $('#entry-sum-b').textContent = 'কয়েনের টেবিল'; $('#entry-sum-s').textContent = 'সার্ভারের সাথে যুক্ত হচ্ছে, তারপর কয়েন বাছাই করা যাবে'; }
+  if (entryAction === 'join') return renderJoinEntry();
+  if (!t.on) { onlineEntry = 0; entryCustom = false; return; }
   if (onlineEntry && (onlineEntry < t.min || onlineEntry > t.max) && !entryCustom) onlineEntry = 0;
+  const mode = onlineModeNow(), have = PROFILE.coins || 0, e = onlineEntry;
+  $('#entry-sum-b').textContent = e ? `প্রবেশ ফি: ${bn(e)} কয়েন` : 'প্রবেশ ফি: ফ্রি';
+  $('#entry-sum-s').textContent = e && e >= t.min && e <= t.max ? `জিতলে ${bn(tablePay(e, mode).win)} কয়েন · অ্যাডমিন ফি ${bn(t.fee)}%` : `কয়েন দিয়ে খেলতে বদলাও চাপো · অ্যাডমিন ফি ${bn(t.fee)}%`;
+  $('#entry-bal').textContent = bn(have);
+  $('#entry-mode').textContent = `প্রবেশ ফি · ${MODE_NAME[mode] || mode}`;
+  $('#seg-entry').classList.remove('hidden');
   if (chips) {
     const list = ENTRY_CHIPS.filter(v => v === 0 || (v >= t.min && v <= t.max));
-    $('#seg-entry').innerHTML = list.map(v => `<button data-e="${v}" class="${!entryCustom && v === onlineEntry ? 'on' : ''}">${v ? bn(v) : 'ফ্রি'}</button>`).join('')
+    $('#seg-entry').innerHTML = list.map(v => `<button data-e="${v}" class="${!entryCustom && v === onlineEntry ? 'on' : ''}${v > have ? ' off' : ''}">${v ? bn(v) : 'ফ্রি'}</button>`).join('')
       + `<button data-e="x" class="${entryCustom ? 'on' : ''}">অন্য</button>`;
     $$('#seg-entry button').forEach(b => b.onclick = () => {
-      sfx.unlock();
+      sfx.unlock(); sfx.click();
       entryCustom = b.dataset.e === 'x';
       $('#entry-custom').classList.toggle('hidden', !entryCustom);
       if (entryCustom) { $('#entry-custom').value = onlineEntry || ''; $('#entry-custom').focus(); }
@@ -955,15 +968,62 @@ function renderEntry(chips = true) {
   }
   $('#entry-custom').classList.toggle('hidden', !entryCustom);
   $('#entry-fee').textContent = `অ্যাডমিন ফি ${bn(t.fee)}%`;
-  const have = PROFILE.coins || 0, e = onlineEntry, w = $('#entry-win');
+  const w = $('#entry-win'), pz = $('#entry-prize');
   let bad = false;
-  if (!e) w.textContent = 'ফ্রি খেলা: কোনো কয়েন লাগবে না।';
+  pz.innerHTML = '';
+  if (!e) w.textContent = 'ফ্রি খেলা: কোনো কয়েন লাগবে না, কয়েন জেতাও যাবে না।';
   else if (e < t.min || e > t.max) { w.textContent = `প্রবেশ ফি ${bn(t.min)} থেকে ${bn(t.max)} কয়েনের মধ্যে দাও।`; bad = true; }
-  else if (have < e) { w.textContent = `তোমার কয়েন ${bn(have)}, এই টেবিলে লাগবে ${bn(e)}।`; bad = true; }
-  else { const p = tablePay(e, onlineModeNow()); w.textContent = `জিতলে পাবে ${bn(p.win)} কয়েন (সবার মিলে ${bn(p.pot)}, অ্যাডমিন ফি ${bn(p.fee)})।`; }
+  else {
+    pz.innerHTML = prizeHtml(e, mode);
+    if (have < e) { w.textContent = `তোমার কয়েন ${bn(have)}, এই টেবিলে লাগবে ${bn(e)}। কম ফি বাছো বা দোকান দেখো।`; bad = true; }
+    else w.textContent = `খেলা শুরু হলে তোমার ${bn(e)} কয়েন কাটা হবে।`;
+  }
   w.classList.toggle('bad', bad);
-  $('#btn-quick').disabled = $('#btn-create').disabled = bad;
+  const go = $('#entry-go');
+  go.disabled = bad;
+  go.textContent = entryAction ? (e ? `${bn(e)} কয়েনে খেলো` : 'ফ্রিতে খেলো') : 'ঠিক আছে';
+  $('#entry-x').textContent = 'বাতিল';
 }
+function prizeHtml(e, mode) {
+  const p = tablePay(e, mode);
+  return `<div><b>${bn(p.pot)}</b><small>সবার মিলে</small></div><div><b>${bn(p.fee)}</b><small>অ্যাডমিন ফি</small></div><div class="win"><b>${bn(p.win)}</b><small>জিতলে পাবে</small></div>`;
+}
+// someone who joins a room with an entry sees what it costs and agrees before the game starts
+let joinLb = null;
+function renderJoinEntry() {
+  const lb = joinLb || {}, e = lb.entry || 0, mode = lb.mode || '1v1', t = tableCfg();
+  $('#entry-title').textContent = 'এই রুমে কয়েন দিয়ে খেলা';
+  $('#entry-bal').textContent = bn(PROFILE.coins || 0);
+  $('#entry-mode').textContent = `প্রবেশ ফি · ${MODE_NAME[mode] || mode}`;
+  $('#entry-fee').textContent = `অ্যাডমিন ফি ${bn(t.fee)}%`;
+  $('#seg-entry').classList.add('hidden');
+  $('#entry-custom').classList.add('hidden');
+  $('#entry-prize').innerHTML = prizeHtml(e, mode);
+  $('#entry-win').textContent = `রুমের মালিক প্রবেশ ফি ${bn(e)} কয়েন ঠিক করেছে। খেলা শুরু হলে তোমার ${bn(e)} কয়েন কাটা হবে।`;
+  $('#entry-win').classList.remove('bad');
+  $('#entry-go').disabled = false;
+  $('#entry-go').textContent = `${bn(e)} কয়েনে খেলব`;
+  $('#entry-x').textContent = 'খেলব না, বেরিয়ে যাও';
+}
+function openEntry(action) {
+  entryAction = action;
+  if (action !== 'join' && !tableCfg().on) { runEntryAction(); return; }
+  $('#entry-title').textContent = action ? 'কত কয়েনে খেলবে?' : 'প্রবেশ ফি বাছো';
+  renderEntry();
+  overlay('entry', true);
+}
+function closeEntry(go) {
+  const a = entryAction;
+  if (go && a !== 'join' && !entryOk()) return;
+  entryAction = null; joinLb = null;
+  overlay('entry', false);
+  renderEntry();
+  if (a === 'join') { if (!go) { endSession(); store.del('room'); goHome(); } return; }
+  if (!go) return;
+  if (a === 'quick') mmStart(onlineModeNow());
+  else if (a === 'create') { myName(); startHost(onlineModeNow()); }
+}
+function runEntryAction() { closeEntry(true); }
 function entryOk() {
   if (!onlineEntry || !tableCfg().on) { onlineEntry = tableCfg().on ? onlineEntry : 0; return true; }
   const t = tableCfg();
@@ -981,7 +1041,7 @@ function tableGate(lb) {
   let why = '';
   if (!tableCfg().on) why = `এই রুমে ${bn(lb.entry)} কয়েনের টেবিল। এতে খেলতে ইন্টারনেটে সার্ভারের সাথে যুক্ত থাকতে হবে।`;
   else if ((PROFILE.coins || 0) < lb.entry) why = `এই রুমে প্রবেশ ফি ${bn(lb.entry)} কয়েন, তোমার আছে ${bn(PROFILE.coins || 0)}।`;
-  if (!why) { gateSeen = key; return true; }
+  if (!why) { gateSeen = key; if (!MM) { joinLb = { entry: lb.entry, mode: lb.mode }; openEntry('join'); } return true; }
   if (MM) { mmSearch(); return false; }
   endSession(); store.del('room'); message(why, goHome);
   return false;
@@ -1937,8 +1997,12 @@ function wire() {
   $$('#seg-online-mode button').forEach(b => b.onclick = () => { onlineMode = b.dataset.mode; $$('#seg-online-mode button').forEach(x => x.classList.toggle('on', x === b)); });
   $$('#seg-setup-mode button').forEach(b => b.onclick = () => { setupMode = b.dataset.mode; buildSetupSeats(); });
   $$('#seg-lobby-mode button').forEach(b => b.onclick = () => S && S.kind === 'host' && S.host.setMode(b.dataset.mode));
-  $('#btn-create').onclick = () => { if (!entryOk()) return; sfx.unlock(); myName(); startHost(onlineMode); };
-  $('#btn-quick').onclick = () => { if (!entryOk()) return; mmStart(onlineMode); };
+  $('#btn-create').onclick = () => { sfx.unlock(); openEntry('create'); };
+  $('#btn-quick').onclick = () => { sfx.unlock(); openEntry('quick'); };
+  $('#entry-sum').onclick = () => { if (!tableCfg().on) return; sfx.unlock(); sfx.click(); openEntry(null); };
+  $('#entry-go').onclick = () => { sfx.unlock(); closeEntry(true); };
+  $('#entry-x').onclick = () => closeEntry(false);
+  $('#ov-entry').addEventListener('click', e => { if (e.target.id === 'ov-entry') closeEntry(false); });
   onlineModeNow = () => onlineMode;
   $$('#seg-online-mode button').forEach(b => b.addEventListener('click', () => renderEntry()));
   $('#entry-custom').oninput = () => { onlineEntry = Math.max(0, Math.floor(+$('#entry-custom').value || 0)); renderEntry(false); };

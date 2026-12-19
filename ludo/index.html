@@ -7,7 +7,7 @@
 <title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -64,13 +64,7 @@
         <button data-mode="3p">৩ জন</button>
         <button data-mode="4p">৪ জন</button>
       </div>
-      <div class="entry hidden" id="entry-box">
-        <div class="entry-h"><b>প্রবেশ ফি</b><small id="entry-fee"></small></div>
-        <div class="chips" id="seg-entry"></div>
-        <input class="entry-in hidden" id="entry-custom" type="number" inputmode="numeric" min="0" placeholder="কত কয়েন?">
-        <p class="entry-win" id="entry-win"></p>
-        <p class="entry-note">কয়েন শুধু খেলার মজার জন্য: টাকায় তোলা যায় না, অন্যকে পাঠানোও যায় না।</p>
-      </div>
+      <button class="entry-sum hidden" id="entry-sum"><span class="coin"></span><span class="es-tx"><b id="entry-sum-b">প্রবেশ ফি: ফ্রি</b><small id="entry-sum-s"></small></span><em>বদলাও</em></button>
       <button class="primary green quick" id="btn-quick"><span class="bi">⚡</span>অটো ম্যাচ<small>অচেনা খেলোয়াড়ের সাথে, কোড লাগবে না</small></button>
       <button class="primary" id="btn-create"><span class="bi">＋</span>বন্ধুদের জন্য রুম বানাও</button>
     </div>
@@ -243,6 +237,22 @@
       <button id="btn-close-notes">বন্ধ করো</button>
     </div>
   </div>
+  <div class="overlay hidden" id="ov-entry" role="dialog" aria-label="প্রবেশ ফি">
+    <div class="sheet entry-sheet">
+      <h3 id="entry-title">কত কয়েনে খেলবে?</h3>
+      <div class="entry-bal"><span class="coin"></span><b id="entry-bal">০</b><small>তোমার কয়েন</small></div>
+      <div class="entry" id="entry-box">
+        <div class="entry-h"><b id="entry-mode">প্রবেশ ফি</b><small id="entry-fee"></small></div>
+        <div class="chips" id="seg-entry"></div>
+        <input class="entry-in hidden" id="entry-custom" type="number" inputmode="numeric" min="0" placeholder="কত কয়েন?">
+        <div class="entry-prize" id="entry-prize"></div>
+        <p class="entry-win" id="entry-win"></p>
+      </div>
+      <p class="entry-note">কয়েন শুধু খেলার মজার জন্য: টাকায় তোলা যায় না, অন্যকে পাঠানোও যায় না।</p>
+      <button class="primary" id="entry-go">খেলো</button>
+      <button id="entry-x">বাতিল</button>
+    </div>
+  </div>
   <div class="overlay promo-ov hidden" id="ov-promo" role="dialog" aria-label="অফার">
     <div class="promo-wrap">
       <div class="promo-track" id="promo-track"></div>
@@ -258,6 +268,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=28"></script>
+<script type="module" src="src/app.js?v=29"></script>
 </body>
 </html>
