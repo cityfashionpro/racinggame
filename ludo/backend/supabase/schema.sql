@@ -277,7 +277,7 @@ begin
   select * into p from public.profiles where id = auth.uid();
   if p.id is null then
     loop
-      c := upper(substr(translate(encode(gen_random_bytes(8), 'base64'), '+/=0O1IL', ''), 1, 6));
+      c := upper(substr(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/=0O1IL', ''), 1, 6));
       exit when length(c) = 6 and not exists (select 1 from public.profiles where code = c);
       tries := tries + 1; if tries > 20 then raise exception 'code'; end if;
     end loop;
