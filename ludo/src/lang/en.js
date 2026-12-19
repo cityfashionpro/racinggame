@@ -543,6 +543,7 @@ export default {
   "কয়েন টাকায় তোলা যায় না, শুধু খেলার মজার জন্য।":"Coins can't be cashed out, they're just for fun.",
   "টাকা কাটা গেলে অ্যাপটা আবার খুললে কয়েন যোগ হবে।":"If you were charged, reopen the app and the coins will be added.",
   "একটু পরে আবার চেষ্টা করো, অনেকবার চাওয়া হয়েছে।":"Try again a little later, too many attempts.",
+  "কোড পাঠানো গেল না। একটু পরে আবার চেষ্টা করো।":"The code could not be sent. Try again a little later.",
   "অনলাইন সার্ভারের সাথে যুক্ত হলে একাউন্ট খোলা যাবে।":"You can open an account once connected to the online server.",
   "কেউ বেরিয়ে গেলে তার ফেরার জন্য কিছুক্ষণ সময় থাকে।":"When someone leaves, they get a little time to come back.",
   "ফ্রি খেলা: কোনো কয়েন লাগবে না, কয়েন জেতাও যাবে না।":"Free game: no coins needed, and no coins to win.",

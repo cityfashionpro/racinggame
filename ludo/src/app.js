@@ -2119,6 +2119,7 @@ function authErr(e) {
   if (/otp_expired|token has expired|invalid.*(otp|token)|otp.*invalid/i.test(m)) return 'কোড মেলেনি বা পুরোনো হয়ে গেছে। আবার কোড পাঠাও।';
   if (/phone_provider_disabled|phone.*(provider|signups).*(disabled|not enabled)|sms_send_failed|unsupported phone provider/i.test(m)) return 'ফোনে কোড পাঠানো এখনো চালু হয়নি। অ্যাডমিনকে Supabase-এ SMS চালু করতে হবে।';
   if (/invalid phone|phone.*invalid/i.test(m)) return 'ফোন নম্বরটা ঠিক নেই। দেশের কোডসহ আবার লেখো।';
+  if (/SMS not sent|SMS gateway|send_sms|hook/i.test(m)) return 'কোড পাঠানো গেল না। একটু পরে আবার চেষ্টা করো।';
   if (/signups not allowed for otp|user not found/i.test(m)) return 'এই নম্বরে কোনো একাউন্ট পাওয়া গেল না।';
   if (m === 'browser') return 'Google খোলার জন্য ব্রাউজার খোলা গেল না। আবার চেষ্টা করো।';
   if (/fetch|network/i.test(m)) return 'ইন্টারনেট সংযোগ দেখো, তারপর আবার চেষ্টা করো।';
