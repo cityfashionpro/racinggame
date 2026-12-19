@@ -23,6 +23,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- v36: Google sign-in comes back here: com.ludoadda.game://auth -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.ludoadda.game" android:host="auth" />
+            </intent-filter>
+
         </activity>
 
         <!-- Google Play Games Services: the project id comes from Play Console (see strings.xml) -->

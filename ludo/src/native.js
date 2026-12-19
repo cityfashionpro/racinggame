@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=35';
+import { CONFIG } from './config.js?v=36';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -134,4 +134,14 @@ export const appNav = {
     try { app.addListener('backButton', () => fn()); return true; } catch { return false; }
   },
   exit() { const app = plugin('App'); if (app) try { app.exitApp(); } catch {} },
+};
+
+// ---------------------------------------------------------------- v36: Google sign-in in the app
+// Google opens in a browser tab; when it is done it sends the player back to
+// com.ludoadda.game://auth?code=…, which reopens the app with the code.
+export const nativeAuth = {
+  available() { return !!plugin('Browser'); },
+  async open(url) { const b = plugin('Browser'); if (!b) return false; try { await b.open({ url, presentationStyle: 'popover' }); return true; } catch { return false; } },
+  close() { const b = plugin('Browser'); if (b) b.close().catch(() => {}); },
+  onLink(cb) { const a = plugin('App'); if (a) a.addListener('appUrlOpen', e => { if (e && /^com\.ludoadda\.game:\/\/auth/.test(e.url || '')) cb(e.url); }); },
 };

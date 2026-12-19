@@ -1105,3 +1105,6 @@ input::placeholder { letter-spacing: normal; text-transform: none; font-family: 
 .challenge.done { border-color: #1fd6a066; }
 .res-bonus { display: flex; flex-direction: column; gap: 3px; width: 100%; margin-top: 6px; }
 .res-bonus b { font-size: 14px; color: var(--b-gold); animation: pcPop .45s cubic-bezier(.3,1.6,.5,1); }
+
+/* v36: the SMS code box */
+.otp-in { font-size: 26px !important; letter-spacing: 10px; text-align: center; font-weight: 800; }

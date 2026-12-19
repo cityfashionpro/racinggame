@@ -924,7 +924,8 @@ insert into public.app_config (key, value, note) values
   ('streak_bonus', '20', 'জয়ের ধারায় প্রতি জয়ে বাড়তি কয়েন (০ = বন্ধ)'),
   ('challenge_wins', '3', 'দিনের চ্যালেঞ্জ: আজ কয়টা অনলাইন খেলা জিততে হবে'),
   ('challenge_coins', '100', 'দিনের চ্যালেঞ্জ পূরণ করলে কয়েন (০ = বন্ধ)'),
-  ('level_reward', '50', 'প্রতি নতুন লেভেলে কয়েন (০ = বন্ধ)')
+  ('level_reward', '50', 'প্রতি নতুন লেভেলে কয়েন (০ = বন্ধ)'),
+  ('phone_login_enabled', 'false', 'ফোন নম্বর আর SMS কোড দিয়ে লগইন (Supabase-এ SMS চালু করার পর চালু করো)')
 on conflict (key) do nothing;
 
 -- numbers the admin can set stay inside safe limits

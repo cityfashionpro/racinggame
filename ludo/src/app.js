@@ -1,21 +1,21 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=35';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=35';
-import { Board, PAL } from './board.js?v=35';
-import { sfx, sound, setSound } from './sound.js?v=35';
-import { chooseMove } from './bot.js?v=35';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=35';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=35';
-import { music } from './music.js?v=35';
-import { VoiceHost, VoiceClient } from './voice.js?v=35';
-import { cloud } from './cloud.js?v=35';
-import { ads, billing, push, appNav } from './native.js?v=35';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=35';
-import { CONFIG } from './config.js?v=35';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=35';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=35';
-import { probe, Door } from './match.js?v=35';
-import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=35';
+import * as R from './rules.js?v=36';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=36';
+import { Board, PAL } from './board.js?v=36';
+import { sfx, sound, setSound } from './sound.js?v=36';
+import { chooseMove } from './bot.js?v=36';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=36';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=36';
+import { music } from './music.js?v=36';
+import { VoiceHost, VoiceClient } from './voice.js?v=36';
+import { cloud } from './cloud.js?v=36';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=36';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=36';
+import { CONFIG } from './config.js?v=36';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=36';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=36';
+import { probe, Door } from './match.js?v=36';
+import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=36';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -2053,6 +2053,13 @@ function bindPromo() {
 // ---------- account: guest, Google, or email and password ----------
 const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
 const okEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+function normPhone(v) {
+  let p = String(v || '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[\s()-]/g, '');
+  if (/^00/.test(p)) p = '+' + p.slice(2);
+  if (/^01\d{9}$/.test(p)) p = '+88' + p;              // Bangladesh: 01XXXXXXXXX
+  else if (/^8801\d{9}$/.test(p)) p = '+' + p;
+  return /^\+[1-9]\d{7,14}$/.test(p) ? p : '';
+}
 function authErr(e) {
   const m = String((e && (e.message || e.code)) || e || '');
   if (/invalid login|invalid_credentials/i.test(m)) return 'ইমেইল বা পাসওয়ার্ড মেলেনি।';
@@ -2062,6 +2069,11 @@ function authErr(e) {
   if (/provider is not enabled|unsupported provider/i.test(m)) return 'Google লগইন এখনো চালু হয়নি। অ্যাডমিনকে Supabase-এ Google চালু করতে হবে।';
   if (/rate limit|too many|security purposes/i.test(m)) return 'একটু পরে আবার চেষ্টা করো, অনেকবার চাওয়া হয়েছে।';
   if (/password.*(at least|short|weak)/i.test(m)) return 'পাসওয়ার্ড আরো লম্বা আর শক্ত দাও (অন্তত ৮ অক্ষর)।';
+  if (/otp_expired|token has expired|invalid.*(otp|token)|otp.*invalid/i.test(m)) return 'কোড মেলেনি বা পুরোনো হয়ে গেছে। আবার কোড পাঠাও।';
+  if (/phone_provider_disabled|phone.*(provider|signups).*(disabled|not enabled)|sms_send_failed|unsupported phone provider/i.test(m)) return 'ফোনে কোড পাঠানো এখনো চালু হয়নি। অ্যাডমিনকে Supabase-এ SMS চালু করতে হবে।';
+  if (/invalid phone|phone.*invalid/i.test(m)) return 'ফোন নম্বরটা ঠিক নেই। দেশের কোডসহ আবার লেখো।';
+  if (/signups not allowed for otp|user not found/i.test(m)) return 'এই নম্বরে কোনো একাউন্ট পাওয়া গেল না।';
+  if (m === 'browser') return 'Google খোলার জন্য ব্রাউজার খোলা গেল না। আবার চেষ্টা করো।';
   if (/fetch|network/i.test(m)) return 'ইন্টারনেট সংযোগ দেখো, তারপর আবার চেষ্টা করো।';
   return 'হলো না: ' + m.slice(0, 120);
 }
@@ -2077,7 +2089,7 @@ function renderAccountCard() {
     card.innerHTML = `<span class="ai">🛡️</span><span class="at"><b>তুমি অতিথি হিসেবে খেলছো</b>${a.pendingEmail ? `${esc(a.pendingEmail)}-এ পাঠানো লিংকটা চাপো` : 'একাউন্ট খুললে কয়েন আর লেভেল যেকোনো ফোনে থাকবে'}</span><button id="acc-open">একাউন্ট</button>`;
     card.querySelector('#acc-open').onclick = () => { sfx.click(); openAuth('main'); };
   } else {
-    card.innerHTML = `<span class="ai">✅</span><span class="at"><b>${esc(a.email || a.name || 'একাউন্ট')}</b>${a.google ? 'Google দিয়ে লগইন করা' : 'ইমেইল দিয়ে লগইন করা'} · কয়েন সেভ থাকে</span><button id="acc-out">লগআউট</button>`;
+    card.innerHTML = `<span class="ai">✅</span><span class="at"><b>${esc(a.email || a.name || a.phone || 'একাউন্ট')}</b>${a.google ? 'Google দিয়ে লগইন করা' : a.email ? 'ইমেইল দিয়ে লগইন করা' : 'ফোন নম্বর দিয়ে লগইন করা'} · কয়েন সেভ থাকে</span><button id="acc-out">লগআউট</button>`;
     card.querySelector('#acc-out').onclick = () => {
       if (!confirm('লগআউট করবে? এই ফোনে নতুন অতিথি হিসেবে শুরু হবে। আবার লগইন করলে তোমার কয়েন আর লেভেল ফিরে পাবে।')) return;
       cloud.signOut();
@@ -2114,11 +2126,13 @@ const PW = (id, ph, auto) => `<span class="pw-wrap"><input id="${id}" type="pass
 function openAuth(view = 'main', opt = {}) {
   if (!C.on()) { message('অনলাইন সার্ভারের সাথে যুক্ত হলে একাউন্ট খোলা যাবে।'); return; }
   const guest = cloud.isGuest();
-  const google = !isNativeApp();
+  const google = !isNativeApp() || nativeAuth.available();
+  const phone = cloud.cfg('phone_login_enabled', false) === true || cloud.cfg('phone_login_enabled', false) === 'true';
   if (view === 'main') {
     authSheet(`<div class="auth-hero">🔐</div><h3>একাউন্ট খোলো বা লগইন করো</h3>
       <p class="lead">${guest ? 'এক চাপেই হয়ে যায়। এখনকার কয়েন, লেভেল আর বন্ধু থেকে যাবে।' : 'তুমি লগইন করা আছো।'}</p>
       ${google ? `<button class="g-btn" id="au-google">${G_LOGO}Google দিয়ে চালিয়ে যাও</button><div class="auth-or">অথবা</div>` : ''}
+      ${phone ? '<button class="e-btn" id="au-phone">📱 ফোন নম্বর দিয়ে</button>' : ''}
       <button class="e-btn" id="au-email">✉️ ইমেইল দিয়ে</button>
       <p class="auth-err"></p>
       <p class="auth-fine">Google-এ প্রথমবার ঢুকলে নিজে থেকেই একাউন্ট খুলে যায়। আমরা শুধু নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>
@@ -2126,6 +2140,55 @@ function openAuth(view = 'main', opt = {}) {
       const g = box.querySelector('#au-google');
       if (g) g.onclick = () => authRun(box, g, async () => { store.set('linking', 'google'); try { await (guest ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; } });
       box.querySelector('#au-email').onclick = () => openAuth(guest ? 'new' : 'login');
+      const ph = box.querySelector('#au-phone');
+      if (ph) ph.onclick = () => openAuth('phone');
+    });
+  } else if (view === 'phone') {
+    authSheet(`<div class="auth-hero">📱</div><h3>ফোন নম্বর দিয়ে</h3>
+      <p class="lead">নম্বরে একটা ৬ সংখ্যার কোড SMS-এ যাবে। ${guest ? 'এখনকার কয়েন আর লেভেল থেকে যাবে।' : ''}</p>
+      <label>ফোন নম্বর<input id="au-phone-in" type="tel" inputmode="tel" autocomplete="tel" placeholder="01XXXXXXXXX" value="${esc(opt.phone || '')}"></label>
+      <p class="auth-fine">বাংলাদেশের নম্বর হলে 01 দিয়ে লেখো; অন্য দেশের হলে + আর দেশের কোড দিয়ে।</p>
+      <p class="auth-err"></p>
+      <button class="primary" id="au-go">কোড পাঠাও</button>
+      <button data-x>বাতিল</button>`, box => {
+      const go = box.querySelector('#au-go');
+      go.onclick = () => authRun(box, go, async () => {
+        const num = normPhone(box.querySelector('#au-phone-in').value);
+        if (!num) throw new Error('ঠিক ফোন নম্বর দাও');
+        let mode = 'add';
+        try { await cloud.addPhone(num); }
+        catch (e) {
+          // the number already has an account: sign in to it with the code instead
+          if (!/phone_exists|already (been )?registered|already exists|user_already_exists/i.test(String(e && (e.code || e.message)))) throw e;
+          await cloud.phoneCode(num);
+          mode = 'login';
+        }
+        openAuth('code', { phone: num, mode });
+      });
+    });
+  } else if (view === 'code') {
+    const { phone: num, mode } = opt;
+    authSheet(`<div class="auth-hero">💬</div><h3>কোড দাও</h3>
+      <p class="lead">${esc(num)}-এ পাঠানো ৬ সংখ্যার কোড লেখো।${mode === 'login' ? ' এই নম্বরে আগে থেকেই একাউন্ট আছে: কোড দিলে সেই একাউন্টে ঢুকবে।' : ''}</p>
+      <label>কোড<input id="au-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="১২৩৪৫৬" class="otp-in"></label>
+      <p class="auth-err"></p>
+      <button class="primary" id="au-go">ঠিক আছে</button>
+      <button class="link" id="au-again" disabled>আবার কোড পাঠাও</button>
+      <button data-x>বাতিল</button>`, box => {
+      const go = box.querySelector('#au-go'), again = box.querySelector('#au-again'), inp = box.querySelector('#au-code');
+      let left = 60;
+      const tick = () => { if (!box.contains(again)) return; again.disabled = left > 0; again.textContent = left > 0 ? `আবার কোড পাঠাও (${bn(left)})` : 'আবার কোড পাঠাও'; if (left-- > 0) setTimeout(tick, 1000); };
+      tick();
+      inp.oninput = () => { inp.value = inp.value.replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, '').slice(0, 6); if (inp.value.length === 6) go.click(); };
+      again.onclick = () => authRun(box, again, async () => { if (mode === 'login') await cloud.phoneCode(num); else await cloud.addPhone(num); left = 60; tick(); });
+      go.onclick = () => authRun(box, go, async () => {
+        const code = inp.value.trim();
+        if (!/^\d{6}$/.test(code)) throw new Error('৬ সংখ্যার কোড দাও');
+        if (mode === 'login') { await cloud.verifyPhoneLogin(num, code); return; }   // the page reloads into that account
+        await cloud.verifyAddPhone(num, code);
+        sfx.coin(); renderProfile();
+        authSheet(`<div class="auth-hero">✅</div><h3>হয়ে গেছে</h3><p class="auth-ok">${esc(num)} নম্বর তোমার একাউন্টে যুক্ত হলো। অন্য ফোনে এই নম্বর দিয়ে ঢুকলে তোমার কয়েন আর লেভেল পাবে।</p><button class="primary" data-x>ঠিক আছে</button>`);
+      });
     });
   } else if (view === 'new' || view === 'login') {
     const isNew = view === 'new';
@@ -2240,6 +2303,8 @@ async function cloudStart() {
     endSession();
     message('এই রুমটা বন্ধ করে দেওয়া হয়েছে।' + (reason ? '\n' + reason : ''), goHome);
   });
+  // the Android app: Google's sign-in comes back as a link into the app
+  nativeAuth.onLink(url => cloud.finishNativeAuth(url).catch(e => message(authErr(e))));
   await cloud.start({ name: PROFILE.name, avatar: PROFILE.avatar, platform: isNativeApp() ? 'android' : 'web' });
   refreshTurn();
 }

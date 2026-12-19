@@ -6,9 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=35';
+import { CONFIG, cloudConfigured } from './config.js?v=36';
+import { nativeAuth } from './native.js?v=36';
+const NATIVE_BACK = 'com.ludoadda.game://auth';
+function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=35', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=36', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -44,8 +47,9 @@ export const cloud = {
       await loadScript(SCRIPT);
       step = 'client';
       this.readAuthNote();
+      // the Android app gets Google's answer through a link back into the app (PKCE); the web reads it from the address
       this.sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
-        auth: { storageKey: 'ludo-player', persistSession: true, autoRefreshToken: true },
+        auth: { storageKey: 'ludo-player', persistSession: true, autoRefreshToken: true, ...(isNative() ? { flowType: 'pkce', detectSessionInUrl: false } : {}) },
       });
       step = 'session';
       let { data: { session } } = await this.sb.auth.getSession();
@@ -91,9 +95,9 @@ export const cloud = {
   account() {
     const u = this.user || {};
     const ids = (u.identities || []).map(i => i.provider);
-    return { guest: this.isGuest(), email: u.email || '', pendingEmail: u.new_email || '', google: ids.includes('google'), emailLogin: ids.includes('email'), name: (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || '' };
+    return { guest: this.isGuest(), email: u.email || '', pendingEmail: u.new_email || '', google: ids.includes('google'), emailLogin: ids.includes('email'), phone: u.phone ? '+' + String(u.phone).replace(/^\+/, '') : '', name: (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || '' };
   },
-  backUrl() { return location.origin + location.pathname; },
+  backUrl() { return isNative() ? NATIVE_BACK : location.origin + location.pathname; },
   readAuthNote() {
     if (/type=recovery/.test(location.hash + location.search)) this.recovery = true;
     // Supabase puts errors from Google in the address (?error=… or #error=…)
@@ -117,9 +121,34 @@ export const cloud = {
   },
   async authCall(p) { const r = await p; if (r && r.error) throw r.error; return r ? r.data : null; },
   // a guest keeps the same account (and coins) when Google is added to it
-  async linkGoogle() { return this.authCall(this.sb.auth.linkIdentity({ provider: 'google', options: { redirectTo: this.backUrl() } })); },
+  async linkGoogle() { return this.oauth(this.sb.auth.linkIdentity({ provider: 'google', options: { redirectTo: this.backUrl(), skipBrowserRedirect: isNative() } })); },
   // Google for someone who already has an account; a new Google user gets one made on the spot
-  async signInGoogle() { return this.authCall(this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: this.backUrl() } })); },
+  async signInGoogle() { return this.oauth(this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: this.backUrl(), skipBrowserRedirect: isNative() } })); },
+  // in the Android app Google opens in a browser tab, and comes back to the app with a code
+  async oauth(p) {
+    const d = await this.authCall(p);
+    if (isNative() && d && d.url) { if (!(await nativeAuth.open(d.url))) throw new Error('browser'); }
+    return d;
+  },
+  async finishNativeAuth(url) {
+    const u = new URL(url.replace(/^[a-z.]+:\/\//i, 'https://x/'));
+    const q = new URLSearchParams(u.search.slice(1) + '&' + u.hash.slice(1));
+    nativeAuth.close();
+    if (q.get('error')) { this.authNote = { code: q.get('error_code') || q.get('error'), text: q.get('error_description') || '' }; emit('authnote', this.authNote); return; }
+    const code = q.get('code');
+    if (code) await this.authCall(this.sb.auth.exchangeCodeForSession(code));
+  },
+  // ---------- phone number: a code by SMS ----------
+  // a guest (or a signed-in player) adds a number to the same account, so coins stay
+  async addPhone(phone) { return this.authCall(this.sb.auth.updateUser({ phone })); },
+  async verifyAddPhone(phone, token) {
+    const d = await this.authCall(this.sb.auth.verifyOtp({ phone, token, type: 'phone_change' }));
+    if (d && d.user) { this.user = d.user; emit('account', this.account()); }
+    return d;
+  },
+  // a number that already has an account: sign in to that account with the code
+  async phoneCode(phone) { return this.authCall(this.sb.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } })); },
+  async verifyPhoneLogin(phone, token) { return this.authCall(this.sb.auth.verifyOtp({ phone, token, type: 'sms' })); },
   // a guest becomes a saved account: Supabase mails a link to confirm the address, then the player sets a password
   async addEmail(email) {
     const d = await this.authCall(this.sb.auth.updateUser({ email }, { emailRedirectTo: this.backUrl() }));

@@ -639,7 +639,18 @@ export default {
   "দ্রুত লুডু":"Quick Ludo",
   "কিছু খেলার ধরনে (যেমন দ্রুত লুডু) খেলা তাড়াতাড়ি এগোনোর জন্য ছক্কা পড়ার সম্ভাবনা একটু বদলানো থাকে। একটা টেবিলে সেটা সবার জন্য একই, পুরো খেলা জুড়ে।":"Some game modes (like Quick Ludo) change the chance of a six a little so the game moves faster. At a table it is the same for everyone, for the whole game.",
   "আজকের চ্যালেঞ্জ":"Today's challenge",
-  "আজকের চ্যালেঞ্জ পূরণ হয়েছে":"Today's challenge done"
+  "আজকের চ্যালেঞ্জ পূরণ হয়েছে":"Today's challenge done",
+  "ফোন নম্বর দিয়ে":"With phone number",
+  "ফোন নম্বর":"Phone number",
+  "কোড পাঠাও":"Send code",
+  "কোড দাও":"Enter the code",
+  "কোড":"Code",
+  "আবার কোড পাঠাও":"Send the code again",
+  "ঠিক ফোন নম্বর দাও":"Enter a valid phone number",
+  "৬ সংখ্যার কোড দাও":"Enter the 6-digit code",
+  "বাংলাদেশের নম্বর হলে 01 দিয়ে লেখো; অন্য দেশের হলে + আর দেশের কোড দিয়ে।":"For a Bangladesh number start with 01; for other countries use + and the country code.",
+  "নম্বরে একটা ৬ সংখ্যার কোড SMS-এ যাবে।":"A 6-digit code will come by SMS.",
+  "ফোন নম্বর দিয়ে লগইন করা":"Signed in with phone number"
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
