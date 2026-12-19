@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=27';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=27';
-import { Board, PAL } from './board.js?v=27';
-import { sfx, sound, setSound } from './sound.js?v=27';
-import { chooseMove } from './bot.js?v=27';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=27';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=27';
-import { music } from './music.js?v=27';
-import { VoiceHost, VoiceClient } from './voice.js?v=27';
-import { cloud } from './cloud.js?v=27';
-import { ads, billing, push } from './native.js?v=27';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=27';
-import { CONFIG } from './config.js?v=27';
-import { probe, Door } from './match.js?v=27';
+import * as R from './rules.js?v=28';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=28';
+import { Board, PAL } from './board.js?v=28';
+import { sfx, sound, setSound } from './sound.js?v=28';
+import { chooseMove } from './bot.js?v=28';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=28';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=28';
+import { music } from './music.js?v=28';
+import { VoiceHost, VoiceClient } from './voice.js?v=28';
+import { cloud } from './cloud.js?v=28';
+import { ads, billing, push } from './native.js?v=28';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=28';
+import { CONFIG } from './config.js?v=28';
+import { probe, Door } from './match.js?v=28';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -268,7 +268,8 @@ const game = {
       await this.board.animateTo(st, {
         stepMs: DEFAULT_TIMING.stepMs,
         onStep: p => sfx.step(p),
-        onHiss: () => { if (this.hissing) this.hissing.fadeOut(200); this.hissing = sfx.cobra(); },
+        onScare: () => { if (this.hissing) this.hissing.fadeOut(200); this.hissing = sfx.cobra(); return jumpScare(); },
+        onHiss: () => { if (!this.hissing) this.hissing = sfx.cobra(); },
         onRetreat: () => { if (this.hissing) { this.hissing.fadeOut(1800); this.hissing = null; } },
         onCapture: () => { if (this.hissing) this.hissing.swell(); sfx.strike(); toast('🐍 সাপে কেটে দিল!'); vibrate([60, 40, 90]); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; },
         onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); },
@@ -1797,6 +1798,69 @@ function afterAccountReady() {
   if (need && !a.guest && a.email && a.email.toLowerCase() === String(need).toLowerCase()) openAuth('newpass');
   refreshHome(); renderAccountCard();
 }
+// ---------- the cobra jumps out of the screen at the player (original drawing) ----------
+function scareSvg() {
+  const scalesRow = (y, w, n) => Array.from({ length: n }, (_, i) => { const x = 200 - w / 2 + (i + 0.5) * (w / n); return `<path d="M${x - 9} ${y} q9 -9 18 0" />`; }).join('');
+  let hoodScales = '';
+  for (let r = 0; r < 14; r++) { const y = 95 + r * 21, w = 300 - Math.abs(r - 6) * 22; hoodScales += scalesRow(y + (r % 2) * 4, w, Math.round(w / 21)); }
+  let bodyScales = '';
+  for (let r = 0; r < 9; r++) bodyScales += scalesRow(400 + r * 15, 92 + r * 4, 6 + (r % 2));
+  let plates = '';
+  for (let r = 0; r < 10; r++) { const y = 215 + r * 18, w = 52 - Math.abs(r - 4) * 2.5; plates += `<path d="M${200 - w / 2} ${y} Q200 ${y + 7} ${200 + w / 2} ${y}" />`; }
+  return `<svg viewBox="0 0 400 520" aria-hidden="true"><defs>
+    <radialGradient id="scHoodG" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#e3cd86"/><stop offset=".42" stop-color="#ad8b3e"/><stop offset=".78" stop-color="#5f481b"/><stop offset="1" stop-color="#261b08"/></radialGradient>
+    <linearGradient id="scBodyG" x1="0" x2="1"><stop offset="0" stop-color="#2a1e0a"/><stop offset=".3" stop-color="#7d6128"/><stop offset=".5" stop-color="#c3a356"/><stop offset=".7" stop-color="#7d6128"/><stop offset="1" stop-color="#2a1e0a"/></linearGradient>
+    <radialGradient id="scHeadG" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#b99d52"/><stop offset=".55" stop-color="#6b5223"/><stop offset="1" stop-color="#251a08"/></radialGradient>
+    <radialGradient id="scEyeG" cx="40%" cy="40%" r="65%"><stop offset="0" stop-color="#fff6b0"/><stop offset=".45" stop-color="#f5a400"/><stop offset="1" stop-color="#6e3000"/></radialGradient>
+    <radialGradient id="scMouthG" cx="50%" cy="20%" r="80%"><stop offset="0" stop-color="#ff9db0"/><stop offset=".5" stop-color="#b0243d"/><stop offset="1" stop-color="#3d0610"/></radialGradient>
+  </defs>
+  <path d="M148 520 C 136 430, 156 365, 168 318 L 232 318 C 244 365, 264 430, 252 520 Z" fill="url(#scBodyG)"/>
+  <g fill="none" stroke="#1d1406" stroke-width="2" opacity=".45">${bodyScales}</g>
+  <g class="sc-hood">
+    <path d="M200 66 C 86 66, 14 172, 36 282 C 52 356, 128 396, 200 404 C 272 396, 348 356, 364 282 C 386 172, 314 66, 200 66 Z" fill="url(#scHoodG)" stroke="#1d1406" stroke-width="5"/>
+    <g fill="none" stroke="#2a1d08" stroke-width="2" opacity=".42">${hoodScales}</g>
+    <path d="M58 300 Q200 350 342 300" fill="none" stroke="#1d1406" stroke-width="16" opacity=".45"/>
+    <path d="M74 336 Q200 384 326 336" fill="none" stroke="#1d1406" stroke-width="12" opacity=".35"/>
+    <path d="M168 208 C 160 280, 164 350, 200 396 C 236 350, 240 280, 232 208 Z" fill="#ecdda8"/>
+    <g fill="none" stroke="#9c8448" stroke-width="2">${plates}</g>
+  </g>
+  <path d="M200 56 C 146 56, 124 96, 128 142 C 132 184, 164 210, 200 212 C 236 210, 268 184, 272 142 C 276 96, 254 56, 200 56 Z" fill="url(#scHeadG)" stroke="#1d1406" stroke-width="4"/>
+  <g fill="none" stroke="#2a1d08" stroke-width="2.5" opacity=".6">
+    <path d="M200 60 L200 112"/><path d="M162 72 Q180 96 200 100 Q220 96 238 72"/><path d="M150 100 Q172 112 186 132"/><path d="M250 100 Q228 112 214 132"/><path d="M142 150 Q170 160 184 178"/><path d="M258 150 Q230 160 216 178"/>
+  </g>
+  <path d="M140 108 Q166 92 190 110" fill="none" stroke="#1d1406" stroke-width="7" stroke-linecap="round"/>
+  <path d="M260 108 Q234 92 210 110" fill="none" stroke="#1d1406" stroke-width="7" stroke-linecap="round"/>
+  <g class="sc-eye"><ellipse cx="164" cy="124" rx="19" ry="14" fill="url(#scEyeG)" stroke="#1d1406" stroke-width="3"/><ellipse cx="165" cy="124" rx="3.6" ry="12" fill="#090500"/><circle cx="158" cy="118" r="3.5" fill="#fff" opacity=".9"/></g>
+  <g class="sc-eye"><ellipse cx="236" cy="124" rx="19" ry="14" fill="url(#scEyeG)" stroke="#1d1406" stroke-width="3"/><ellipse cx="235" cy="124" rx="3.6" ry="12" fill="#090500"/><circle cx="230" cy="118" r="3.5" fill="#fff" opacity=".9"/></g>
+  <ellipse cx="188" cy="168" rx="4" ry="2.6" fill="#140d03"/><ellipse cx="212" cy="168" rx="4" ry="2.6" fill="#140d03"/>
+  <g class="sc-jaw">
+    <path d="M150 182 Q200 290 250 182 Q200 206 150 182 Z" fill="url(#scMouthG)" stroke="#1d1406" stroke-width="4"/>
+    <path d="M172 188 Q176 220 182 246 Q186 218 184 190 Z" fill="#fffdf2" stroke="#b9b29a" stroke-width="1.5"/>
+    <path d="M228 188 Q224 220 218 246 Q214 218 216 190 Z" fill="#fffdf2" stroke="#b9b29a" stroke-width="1.5"/>
+    <circle cx="182" cy="250" r="2.6" fill="#d9f5ff" opacity=".9"/><circle cx="218" cy="250" r="2.6" fill="#d9f5ff" opacity=".9"/>
+    <g class="sc-tongue"><path d="M200 204 L200 262 M200 262 L188 282 M200 262 L212 282" fill="none" stroke="#d9203e" stroke-width="6" stroke-linecap="round"/></g>
+  </g>
+</svg>`;
+}
+let scareDone = null;
+function jumpScare() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return Promise.resolve();
+  const box = $('#scare'), sn = $('#sc-snake');
+  if (!sn.firstChild) sn.innerHTML = scareSvg();
+  // restart the animations
+  box.classList.add('hidden');
+  box.querySelectorAll('.sc-vig, .sc-flash, .sc-snake').forEach(e => { e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; });
+  box.classList.remove('hidden');
+  return new Promise(res => {
+    let over = false;
+    const end = () => { if (over) return; over = true; box.classList.add('hidden'); document.body.classList.remove('scare-shake'); clearTimeout(t1); clearTimeout(t2); res(); };
+    scareDone = end;
+    // the lunge at the screen: shake and buzz
+    const t1 = setTimeout(() => { document.body.classList.remove('scare-shake'); void document.body.offsetWidth; document.body.classList.add('scare-shake'); vibrate([90, 40, 140]); if (game.hissing) game.hissing.swell(); }, 430);
+    const t2 = setTimeout(end, 1600);
+    box.onclick = () => { game.board.skip = true; end(); };
+  });
+}
 async function cloudStart() {
   if (!cloud.enabled) return;
   cloud.on('profile', p => { cloudProfile(p); renderEntry(false); });
@@ -1966,5 +2030,5 @@ function boot() {
   if (!PROFILE.name) setTimeout(openProfile, 900);
 }
 
-window.__ludo = { get S() { return S; }, game, R, cloud };
+window.__ludo = { get S() { return S; }, game, R, cloud, scare: jumpScare };
 boot();

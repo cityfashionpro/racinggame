@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=27';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=28';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -281,7 +281,7 @@ export class Board {
   }
 
   /** animate the change from the shown positions to `state`; calls onStep each square */
-  async animateTo(state, { stepMs = 160, onStep, onCapture, onHiss, onRetreat, onHome } = {}) {
+  async animateTo(state, { stepMs = 160, onStep, onCapture, onHiss, onRetreat, onScare, onHome } = {}) {
     const ev = state.last;
     if (ev && ev.type === 'move' && this.shown[ev.color]) {
       const g = this.tokens[ev.color][ev.token];
@@ -306,6 +306,8 @@ export class Board {
         this.capturing = true; this.skip = false;
         try {
           if (victims.length) {
+            // first the cobra jumps out of the screen at the player, then turns round to the board
+            if (onScare) await onScare(ev.color);
             // a big cobra rises from the capturer's own yard, the camera swings in, and it strikes
             await this.cobraStrike(ev.color, victims[0].cg, {
               onHiss, onRetreat,
@@ -345,11 +347,11 @@ export class Board {
     this.shown[color][token] = -1;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // long trips go quicker, so even a full lap stays short
-    const per = reduce ? 0 : Math.max(30, Math.min(stepMs * 0.7, 1150 / path.length));
+    const per = reduce ? 0 : Math.max(65, Math.min(170, 2300 / path.length));
     let cur = cg.pos;
     for (let n = 0; n < path.length; n++) {
       const nxt = path[n], last = n === path.length - 1;
-      if (per) await this.tween(cg, cur, nxt, last ? Math.max(per * 2.2, 220) : per, last ? 0.9 : 0.22);
+      if (per) await this.tween(cg, cur, nxt, last ? Math.max(per * 2.4, 340) : per, last ? 0.9 : 0.26);
       cur = nxt;
       if (this.skip) break;
     }
@@ -370,9 +372,9 @@ export class Board {
       this.cobraDefs = true;
       const defs = el('defs', {}, this.svg);
       const sk = el('linearGradient', { id: 'cobraSkin', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
-      [['0', '#1f5a1a'], ['.45', '#4caf3f'], ['.7', '#86d65a'], ['1', '#1f5a1a']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, sk));
+      [['0', '#2a1e0a'], ['.35', '#7d6128'], ['.55', '#c3a356'], ['.75', '#7d6128'], ['1', '#2a1e0a']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, sk));
       const hd = el('radialGradient', { id: 'cobraHood', cx: 0.5, cy: 0.45, r: 0.6 }, defs);
-      [['0', '#fbf0a6'], ['.45', '#bfe36c'], ['.8', '#4f9e3a'], ['1', '#1f5a1a']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, hd));
+      [['0', '#e3cd86'], ['.42', '#ad8b3e'], ['.8', '#5f481b'], ['1', '#261b08']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, hd));
       const hl = el('radialGradient', { id: 'cobraHole', cx: 0.5, cy: 0.45, r: 0.6 }, defs);
       [['0', '#000'], ['.7', '#1b120a'], ['1', '#1b120a00']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, hl));
     }
@@ -382,17 +384,17 @@ export class Board {
     const root = el('g', {}, this.topLayer);
     const hole = el('ellipse', { cx: bx, cy: by, rx: 0, ry: 0, fill: 'url(#cobraHole)' }, root);
     const body = el('path', { fill: 'none', stroke: 'url(#cobraSkin)', 'stroke-width': 0.8, 'stroke-linecap': 'round' }, root);
-    const belly = el('path', { fill: 'none', stroke: '#f2e9a8', 'stroke-width': 0.26, 'stroke-linecap': 'round', opacity: 0.9 }, root);
-    const bands = el('path', { fill: 'none', stroke: '#173f14', 'stroke-width': 0.82, 'stroke-dasharray': '0.08 0.45', opacity: 0.45 }, root);
+    const belly = el('path', { fill: 'none', stroke: '#ecdda8', 'stroke-width': 0.26, 'stroke-linecap': 'round', opacity: 0.9 }, root);
+    const bands = el('path', { fill: 'none', stroke: '#1d1406', 'stroke-width': 0.82, 'stroke-dasharray': '0.08 0.45', opacity: 0.45 }, root);
     const head = el('g', {}, root);
     const hood = el('g', {}, head);
-    el('path', { d: 'M0 -0.2 C -0.95 -0.55, -1.05 0.55, -0.35 1.15 L0 1.25 L0.35 1.15 C 1.05 0.55, 0.95 -0.55, 0 -0.2 Z', fill: 'url(#cobraHood)', stroke: '#143d10', 'stroke-width': 0.07 }, hood);
-    el('path', { d: 'M-0.28 0.35 Q 0 0.15 0.28 0.35 Q 0.18 0.62 0 0.55 Q -0.18 0.62 -0.28 0.35 Z', fill: 'none', stroke: '#1f3d14', 'stroke-width': 0.07 }, hood);   // spectacle mark
-    for (const sx of [-1, 1]) el('path', { d: `M${0.12 * sx} 0.05 C ${0.55 * sx} 0.1, ${0.7 * sx} 0.55, ${0.3 * sx} 1.08`, fill: 'none', stroke: '#2f7a28', 'stroke-width': 0.05, opacity: 0.7 }, hood);   // ribs
+    el('path', { d: 'M0 -0.2 C -0.95 -0.55, -1.05 0.55, -0.35 1.15 L0 1.25 L0.35 1.15 C 1.05 0.55, 0.95 -0.55, 0 -0.2 Z', fill: 'url(#cobraHood)', stroke: '#1d1406', 'stroke-width': 0.07 }, hood);
+    el('path', { d: 'M-0.28 0.35 Q 0 0.15 0.28 0.35 Q 0.18 0.62 0 0.55 Q -0.18 0.62 -0.28 0.35 Z', fill: 'none', stroke: '#1d1406', 'stroke-width': 0.07 }, hood);   // spectacle mark
+    for (const sx of [-1, 1]) el('path', { d: `M${0.12 * sx} 0.05 C ${0.55 * sx} 0.1, ${0.7 * sx} 0.55, ${0.3 * sx} 1.08`, fill: 'none', stroke: '#3a2a0e', 'stroke-width': 0.05, opacity: 0.7 }, hood);   // ribs
     const face = el('g', { transform: 'translate(0 -0.12) scale(1.55)' }, head);
-    el('path', { d: 'M-0.32 -0.05 C -0.36 -0.5, 0.36 -0.5, 0.32 -0.05 C 0.28 0.22, -0.28 0.22, -0.32 -0.05 Z', fill: '#3f9a34', stroke: '#1f5a1a', 'stroke-width': 0.04 }, face);
+    el('path', { d: 'M-0.32 -0.05 C -0.36 -0.5, 0.36 -0.5, 0.32 -0.05 C 0.28 0.22, -0.28 0.22, -0.32 -0.05 Z', fill: '#7a6228', stroke: '#1d1406', 'stroke-width': 0.04 }, face);
     for (const sx of [-1, 1]) {
-      el('ellipse', { cx: 0.15 * sx, cy: -0.16, rx: 0.08, ry: 0.06, fill: '#ffe14a' }, face);
+      el('ellipse', { cx: 0.15 * sx, cy: -0.16, rx: 0.08, ry: 0.06, fill: '#f5a400' }, face);
       el('ellipse', { cx: 0.15 * sx, cy: -0.16, rx: 0.022, ry: 0.055, fill: '#111' }, face);
     }
     const mouth = el('g', {}, face);
