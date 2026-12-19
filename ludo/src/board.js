@@ -1,5 +1,5 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=32';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs } from './rules.js?v=33';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -398,10 +398,14 @@ export class Board {
       if (mover) this.place(mover, mFrom[0] + (mTo[0] - mFrom[0]) * e, mFrom[1] + (mTo[1] - mFrom[1]) * e, 1.04);
     });
     const tgt = this.toScreen(target.pos);
-    // the hole sits just below the pawn on screen (towards the player), nudged inwards at the board's edges
-    // it comes out of the top of the capturing pawn
-    const src = this.toScreen(mover ? mover.pos : target.pos), bx = src[0], by = src[1] - 0.42;
-    const top = [bx + (7.5 - bx) * 0.12, Math.max(2.4, by - 3.8)];   // where the head rears to: high above the pawns
+    // v33: it comes up out of the middle of the capturing player's home yard (the big corner square),
+    // rears up between the yard and the pawn, then stretches across and strikes
+    const yc = mover && mover.dataset.color;
+    const yard = yc ? [0, 1, 2, 3].map(t => spot(yc, -1, t)).reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]) : null;
+    const src = this.toScreen(yard || (mover ? mover.pos : target.pos)), bx = src[0], by = src[1] + (yard ? 0 : -0.42);
+    const top = yard
+      ? [bx + (tgt[0] - bx) * 0.38, Math.max(1.7, Math.min(by, tgt[1]) - 2.6)]
+      : [bx + (7.5 - bx) * 0.12, Math.max(2.4, by - 3.8)];   // where the head rears to: high above the pawns
     const root = this.cobraRoot = el('g', { 'pointer-events': 'none' }, this.topLayer);
     const hole = el('ellipse', { cx: bx, cy: by, rx: 0, ry: 0, fill: 'url(#cobraHole)' }, root);
     const shadow = el('ellipse', { cx: bx, cy: by + 0.1, rx: 0, ry: 0, fill: '#000', opacity: 0.25 }, root);
@@ -444,7 +448,7 @@ export class Board {
     if (cam) svgSt.transformOrigin = `${((tgt[0] + 0.25) / 15.5) * 100}% ${((tgt[1] + 0.25) / 15.5) * 100}%`;
     const setCam = z => { if (cam) svgSt.transform = z ? `perspective(900px) rotateX(${10 * z}deg) scale(${1 + 0.22 * z})` : ''; };
 
-    // 1. the capturing pawn's head opens and the cobra bursts out of it (0.12 s)
+    // 1. the ground in the middle of the yard opens and the cobra bursts out of it (0.12 s)
     const mc = mover ? (PAL[mover.dataset.color] || {}).main : null;
     this.burst(...this.fromScreen([bx, by]), mc || '#c3a356', 10);
     await this.frames(120 * T, k => { const e = ease(k); hole.setAttribute('rx', 0.32 * e); hole.setAttribute('ry', 0.13 * e); });
@@ -465,7 +469,7 @@ export class Board {
     await this.frames(200 * T, k => { const e = ease(k); hy = top[1] - 0.4 * e; size = 1.9 + 0.2 * e; ang = toT * 0.3 * e; open = 0.9 * e; tng = 0; glow = e; draw(); });
     // 4. strike (0.12 s)
     const s0 = [hx, hy];
-    await this.frames(120 * T, k => { const e = k * k; hx = s0[0] + (tgt[0] - s0[0]) * e; hy = s0[1] + (tgt[1] - 0.35 - s0[1]) * e; ang = toT * (0.3 + 0.7 * e); size = 2.1 - 0.7 * e; draw(); });
+    await this.frames((yard ? 170 : 120) * T, k => { const e = k * k; hx = s0[0] + (tgt[0] - s0[0]) * e; hy = s0[1] + (tgt[1] - 0.35 - s0[1]) * e; ang = toT * (0.3 + 0.7 * e); size = 2.1 - 0.7 * e; draw(); });
     open = 0.15; glow = 0; draw();
     onBite && onBite();
     // 5. let go and sink back into the hole while the pawn walks home (0.45 s, not waited for)

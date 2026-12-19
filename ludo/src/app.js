@@ -1,20 +1,21 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=32';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=32';
-import { Board, PAL } from './board.js?v=32';
-import { sfx, sound, setSound } from './sound.js?v=32';
-import { chooseMove } from './bot.js?v=32';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=32';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=32';
-import { music } from './music.js?v=32';
-import { VoiceHost, VoiceClient } from './voice.js?v=32';
-import { cloud } from './cloud.js?v=32';
-import { ads, billing, push, appNav } from './native.js?v=32';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=32';
-import { CONFIG } from './config.js?v=32';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=32';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=32';
-import { probe, Door } from './match.js?v=32';
+import * as R from './rules.js?v=33';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=33';
+import { Board, PAL } from './board.js?v=33';
+import { sfx, sound, setSound } from './sound.js?v=33';
+import { chooseMove } from './bot.js?v=33';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=33';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=33';
+import { music } from './music.js?v=33';
+import { VoiceHost, VoiceClient } from './voice.js?v=33';
+import { cloud } from './cloud.js?v=33';
+import { ads, billing, push, appNav } from './native.js?v=33';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=33';
+import { CONFIG } from './config.js?v=33';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=33';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=33';
+import { probe, Door } from './match.js?v=33';
+import { playThrow, THROW_LIST, throwIcon } from './throws.js?v=33';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -218,6 +219,22 @@ function act(seat, action) {
   } else {
     S.host.act(seatPid(seat), action);
   }
+}
+// v33: throw something funny at another player's picture
+let throwReady = 0;
+function throwFromSeat() {
+  const st = stateOf(), lb = lobbyOf();
+  if (S.kind !== 'local') return mySeats()[0];
+  const t = st && lb && lb.seats[st.turn];
+  return t && t.kind === 'human' ? st.turn : (game.lastMine ?? mySeats()[0]);
+}
+function sendThrow(to, item) {
+  const now = Date.now();
+  if (now < throwReady) return false;
+  throwReady = now + THROW_GAP + 300;
+  if (S.kind === 'client') S.client.throwItem(to, item);
+  else S.host.throwItem(seatPid(throwFromSeat()), to, item);
+  return true;
 }
 function sendEmoji(e) {
   if (S.kind === 'client') S.client.emoji(e);
@@ -632,6 +649,13 @@ const game = {
     } else sfx.emoji();
   },
 
+  throwFx(msg) {
+    const st = stateOf();
+    if (!st) return;
+    const av = i => { const c = st.colors[i]; return c ? this.bar(c)?.querySelector('.av') : null; };
+    playThrow(av(msg.from), av(msg.to), msg.item);
+  },
+
   emoji(msg) {
     const st = stateOf();
     if (!st) return;
@@ -810,7 +834,7 @@ function renderSetupSeats() {
 }
 function startLocal(restore = null) {
   endSession();
-  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, timing: gameTiming(), ai: aiList(), onChange: () => onChange(), onEmoji: m => game.emoji(m), onSay: m => game.say(m) });
+  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, timing: gameTiming(), ai: aiList(), onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m) });
   S = { kind: 'local', host };
   if (!restore) {
     setupSeats.forEach((s, i) => {
@@ -959,8 +983,9 @@ function startHost(mode, restore = null, code = null) {
   host = new HostCore({
     me: me(), mode, code, restore, timing: gameTiming(), ai: aiList(), entry: tableOn() ? onlineEntry : 0,
     send: (pid, m) => net.send(pid, m), broadcast: m => net.broadcast(m),
-    onChange: () => onChange(), onEmoji: m => game.emoji(m), onSay: m => game.say(m),
+    onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m),
   });
+  host.onTalk = m => { talkSeats = m.seats; showTalking(); };
   S = { kind: 'host', host, net, code };
   setUrl(code);
   $('#btn-share2').classList.remove('hidden');
@@ -991,11 +1016,12 @@ function startClient(code) {
     me: me(),
     send: m => net.send(m),
     onChange: () => onChange(),
-    onEmoji: m => game.emoji(m),
+    onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m),
     onSay: m => game.say(m),
     onFull: m => { if (MM) { mmSearch(); return; } endSession(); store.del('room'); message(m.started ? 'এই রুমে খেলা শুরু হয়ে গেছে।' : 'রুমে আর জায়গা নেই।', goHome); },
     onRematch: () => overlay('result', false),
   });
+  client.onTalk = m => { talkSeats = m.seats; showTalking(); };
   S = { kind: 'client', client, net, code };
   store.set('room', { code, t: Date.now() });
   setUrl(code);
@@ -1356,7 +1382,9 @@ function refreshHome() {
   const lv = levelOf(PROFILE);
   $('#pc-lvl').textContent = bn(lv.level);
   $('#pc-ring').style.setProperty('--p', Math.round(lv.frac * 100));
-  $('#pc-sub').textContent = `লেভেল ${bn(lv.level)} · ${bn(lv.into)}/${bn(lv.need)}`;
+  $('#pc-sub').textContent = `লেভেল ${bn(lv.level)}`;
+  $('#pc-xp').style.width = Math.round(lv.frac * 100) + '%';
+  $('#btn-profile').title = `${bn(lv.into)}/${bn(lv.need)} XP`;
   const acc = $('#pc-acc'), online = C.on();
   acc.classList.toggle('hidden', !online);
   if (online) { const g = cloud.isGuest(); acc.className = 'pc-acc ' + (g ? 'guest' : 'saved'); acc.textContent = g ? 'অতিথি' : 'সেভড ✓'; }
@@ -1422,6 +1450,7 @@ async function openPlayerCard(i) {
   else if (mine) s = { played: (cloud.profile && cloud.profile.played) ?? PROFILE.stats.played, won: (cloud.profile && cloud.profile.won) ?? PROFILE.stats.won, xp: PROFILE.xp || 0 };
   else if (!cardSeat.uid || !C.on()) note = S.kind === 'local' ? 'এক ফোনের খেলা: এই খেলোয়াড়ের অনলাইন হিসাব নেই।' : 'এই খেলোয়াড়ের হিসাব দেখা যাচ্ছে না।';
   showCardStats(s, note);
+  renderThrows(i);
   overlay('pcard', true);
   if (!s && !note) {
     $('#pcd-note').textContent = 'লোড হচ্ছে…';
@@ -1435,6 +1464,28 @@ async function openPlayerCard(i) {
     } catch { showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
   }
 }
+function renderThrows(i) {
+  const box = $('#pcd-throws'), st = stateOf();
+  const allowed = !C.on() || (cloud.cfg('throws_enabled', true) !== false && cloud.cfg('throws_enabled', true) !== 'false');
+  const show = allowed && st && st.phase !== 'over' && throwFromSeat() !== i && !(S.kind !== 'local' && mySeats().includes(i));
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  const row = box.querySelector('.pt-row');
+  row.innerHTML = THROW_LIST.map(([k, label]) => `<button data-item="${k}" aria-label="${label}">${throwIcon(k)}<span>${label}</span></button>`).join('');
+  const wait = () => {
+    const left = Math.ceil((throwReady - Date.now()) / 1000);
+    box.classList.toggle('cool', left > 0);
+    row.dataset.wait = left > 0 ? `আবার ছুড়তে ${bn(left)} সেকেন্ড` : '';
+    row.querySelectorAll('button').forEach(b => b.disabled = left > 0);
+    if (left > 0 && !box.classList.contains('hidden')) setTimeout(wait, 400);
+  };
+  wait();
+  row.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (!sendThrow(i, b.dataset.item)) return wait();
+    sfx.click();
+    cardSeat = null; overlay('pcard', false);
+  });
+}
 function showCardStats(s, note) {
   const lv = s ? levelOf({ xp: s.xp || 0 }).level : null;
   $('#pcd-lv').textContent = lv ? bn(lv) : '';
@@ -1442,7 +1493,7 @@ function showCardStats(s, note) {
   const played = s ? +s.played || 0 : 0, won = s ? +s.won || 0 : 0, lost = Math.max(0, played - won), pct = played ? Math.round(won * 100 / played) : 0;
   $('#pcd-stats').innerHTML = s ? [[bn(played), 'মোট খেলা'], [bn(won), 'জয়'], [bn(lost), 'হার'], [bn(lv), 'লেভেল']].map(([v, l]) => `<span><b>${v}</b><small>${l}</small></span>`).join('') : '';
   $('#pcd-stats').classList.toggle('hidden', !s);
-  $('.pc-ring').classList.toggle('hidden', !s);
+  $('.pcd-ring').classList.toggle('hidden', !s);
   $('#pcd-pct').textContent = bn(pct) + '%';
   $('#pcd-arc').style.strokeDasharray = `${(pct / 100 * 97.4).toFixed(1)} 97.4`;
   $('#pcd-note').textContent = note || (s && !played ? 'এখনো কোনো খেলা শেষ করেনি।' : '');
@@ -1483,6 +1534,14 @@ function wireSettings() {
     if (C.on()) cloud.setCountry(null, b.dataset.l);
   });
   $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
+  $('#btn-snd').onclick = () => { sfx.unlock(); renderSound(); overlay('sound', true); };
+  $('#snd-x').onclick = () => overlay('sound', false);
+  $('#ov-sound').onclick = e => { if (e.target.id === 'ov-sound') overlay('sound', false); };
+  $('#snd-sfx').onclick = () => { setSetting('sfxOn', !settings.sfxOn); renderSound(); sfx.click(); };
+  $('#snd-gmusic').onclick = () => { audioCtx(); const on = !(settings.gameMusic && settings.musicOn); setSetting('gameMusic', on); if (on && !settings.musicOn) setSetting('musicOn', true); renderSound(); playMusic(); };
+  $('#snd-ai').onclick = () => { setSetting('aiVoice', !settings.aiVoice); renderSound(); if (settings.aiVoice) speak('আমি তৈরি!', { volume: settings.sfxVol }); };
+  $('#snd-mic').onclick = async () => { await toggleMic(); renderSound(); };
+  $('#snd-spk').onclick = () => { toggleSpk(); renderSound(); };
   $('#btn-settings2').onclick = () => { overlay('menu', false); renderSettings(); overlay('settings', true); };
   $('#btn-close-settings').onclick = () => overlay('settings', false);
   $('#ov-settings').onclick = e => { if (e.target.id === 'ov-settings') overlay('settings', false); };
@@ -1502,13 +1561,32 @@ let V = null; // VoiceHost or VoiceClient while in an online room
 function voiceStart(net, kind, code) {
   voiceStop();
   try {
-    if (!net || !net.peer || !window.RTCPeerConnection) return;
+    if (!net || !net.peer || !window.RTCPeerConnection || !voiceAllowed()) return;
     V = kind === 'host' ? new VoiceHost(net.peer, voiceUI) : new VoiceClient(net.peer, PEER_PREFIX + code, PID, voiceUI);
     V.setVolume(settings.voiceVol);
+    clearInterval(talkTimer); talkTimer = setInterval(talkTick, 180);
   } catch (e) { V = null; }
   voiceUI();
 }
-function voiceStop() { if (V) { try { V.destroy(); } catch {} V = null; } voiceUI(); }
+// v33: the ring on the picture of whoever is talking
+let talkSeats = [], talkTimer = 0;
+function showTalking() {
+  const st = stateOf();
+  const mine = V && V.selfTalking && V.selfTalking() ? mySeats() : [];
+  const on = new Set([...talkSeats, ...mine]);
+  $$('.pbar').forEach(b => b.classList.toggle('talk', b.dataset.seat != null && on.has(+b.dataset.seat) && !!st));
+  $$('#lobby-seats .seat').forEach((el, i) => el.classList.toggle('talk', on.has(i)));
+}
+function talkTick() {
+  if (!V) return;
+  if (S && S.kind === 'host' && V.talking) {
+    const pids = V.talking(), lb = S.host.seats;
+    S.host.setTalking(lb.map((s, i) => (s.pid && (pids.includes(s.pid) || (s.pid === PID && pids.includes('self')))) ? i : -1).filter(i => i >= 0));
+  }
+  showTalking();
+}
+function voiceAllowed() { return !C.on() || (cloud.cfg('voice_enabled', true) !== false && cloud.cfg('voice_enabled', true) !== 'false'); }
+function voiceStop() { clearInterval(talkTimer); talkSeats = []; if (V) { try { V.destroy(); } catch {} V = null; } voiceUI(); showTalking(); }
 async function toggleMic() {
   if (!V) return;
   sfx.unlock(); V.resume();
@@ -1521,6 +1599,16 @@ async function toggleMic() {
     netbar('মাইক চালু করা যায়নি (অনুমতি দেওয়া হয়নি)। খেলা আগের মতোই চলবে।', false, 4000);
   }
   voiceUI();
+}
+// v33: one quick sheet in the game for every sound and the voice chat
+function renderSound() {
+  $('#snd-sfx .tog').classList.toggle('on', settings.sfxOn);
+  $('#snd-gmusic .tog').classList.toggle('on', settings.gameMusic && settings.musicOn);
+  $('#snd-ai .tog').classList.toggle('on', settings.aiVoice);
+  $('#snd-voice').classList.toggle('hidden', !V);
+  $('#snd-novoice').classList.toggle('hidden', !!V);
+  if (V) { $('#snd-mic .tog').classList.toggle('on', V.micOn); $('#snd-spk .tog').classList.toggle('on', V.speaker); }
+  $('#btn-snd').classList.toggle('off', !settings.sfxOn);
 }
 function toggleSpk() { if (!V) return; sfx.unlock(); V.resume(); V.setSpeaker(!V.speaker); voiceUI(); }
 function voiceUI() {
@@ -2207,7 +2295,20 @@ function wire() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.kind === 'client' && S.client.lobby) S.net.send({ t: 'sync' }); });
 }
 
+// the opening screen: shown while the game starts, at least a moment the first time, skipped later in the same visit
+function hideSplash() {
+  const sp = $('#splash');
+  if (!sp || sp.classList.contains('out')) return;
+  let seen = false; try { seen = sessionStorage.getItem('ludo:splash') === '1'; sessionStorage.setItem('ludo:splash', '1'); } catch {}
+  const wait = seen ? 0 : Math.max(0, 1500 - performance.now());
+  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); }, wait);
+}
 function boot() {
+  const sp = $('#splash');
+  // seen already in this visit (a reload, or back from a link): no splash at all
+  let seenSp = false; try { seenSp = sessionStorage.getItem('ludo:splash') === '1'; } catch {}
+  if (sp && seenSp) sp.remove();
+  else if (sp) sp.onclick = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); };
   setLang(savedLang(), { save: false });
   applyFlags();
   heroStage();
@@ -2218,6 +2319,7 @@ function boot() {
   setInterval(() => { try { game.unstick(); } catch {} }, 1000);
   wire();
   refreshResume();
+  hideSplash();
   const code = (new URLSearchParams(location.search).get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   if (code.length === 5) {
     const h = store.get('host');

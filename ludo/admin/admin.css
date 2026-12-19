@@ -1,9 +1,9 @@
 /* লুডু আড্ডা admin: dark glass dashboard, sidebar on computers, drawer and bottom bar on phones */
 @font-face { font-family: 'NotoBn'; src: url('../../fonts/NotoSansBengali-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
 :root {
-  --bg: #070b1c; --panel: #10173299; --panel2: #18214899; --solid: #121a38; --line: #ffffff17; --line2: #ffffff2a;
+  --bg: #0c0826; --panel: #1a114799; --panel2: #24196199; --solid: #1a1147; --line: #ffffff17; --line2: #ffffff2a;
   --ink: #f3f1ff; --muted: #9aa3c7; --dim: #6d77a0;
-  --acc: #ffb020; --acc2: #ff6a3d; --vio: #8b5cf6; --cyan: #22d3ee; --good: #22c87a; --bad: #ff5470; --blue: #4f8cff;
+  --acc: #ffc83d; --acc2: #ff4f6d; --vio: #7b5cff; --cyan: #22d3ee; --good: #22c87a; --bad: #ff5470; --blue: #4f8cff;
   --r: 18px; --side: 252px;
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
@@ -402,3 +402,4 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 #tab-audit .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 #tab-audit .grid2 h3 { margin: 0 0 8px; font-size: 15px; }
 #tab-audit .plus { color: #3ee08f; } #tab-audit .minus { color: #ff6b81; }
+.brand-ic { background: none; box-shadow: 0 8px 20px -8px #ff4f6d99; overflow: hidden; } .brand-ic img { width: 100%; height: 100%; display: block; }

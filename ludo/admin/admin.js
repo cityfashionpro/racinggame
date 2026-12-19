@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=32';
-import { Board, PAL } from '../src/board.js?v=32';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=32';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=33';
+import { Board, PAL } from '../src/board.js?v=33';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=33';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -127,7 +127,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=32'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=33'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -868,7 +868,7 @@ LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPop
 
 // ---------------------------------------------------------------- settings
 const CFG_GROUPS = [
-  { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled'] },
+  { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
   { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },

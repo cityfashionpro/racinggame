@@ -1,5 +1,5 @@
 // Small synthesized sounds (no audio files).
-import { audioCtx, bus, settings, setSetting } from './audio.js?v=32';
+import { audioCtx, bus, settings, setSetting } from './audio.js?v=33';
 export const sound = { get on() { return settings.sfxOn; } };
 
 function ac() {
@@ -81,6 +81,42 @@ function cobraHiss() {
     },
   };
 }
+
+// v33: sounds for things thrown at a player's picture
+function wobble(f0, f1, dur, { type = 'sine', vol = 0.12, at = 0, rate = 9, depth = 30 } = {}) {
+  const a = ac(); if (!a) return;
+  const t = a.currentTime + at;
+  const o = a.createOscillator(), g = a.createGain(), l = a.createOscillator(), la = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur);
+  l.frequency.value = rate; la.gain.value = depth; l.connect(la).connect(o.frequency);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.03); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  o.connect(g).connect(bus.sfx); o.start(t); l.start(t); o.stop(t + dur + 0.02); l.stop(t + dur + 0.02);
+}
+function boom(at = 0) {
+  const a = ac(); if (!a) return;
+  const t = a.currentTime + at;
+  const len = Math.floor(a.sampleRate * 1.1);
+  const buf = a.createBuffer(1, len, a.sampleRate); const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2400, t); lp.frequency.exponentialRampToValueAtTime(180, t + 0.9);
+  const g = a.createGain(); g.gain.value = 0.6;
+  src.connect(lp).connect(g).connect(bus.sfx); src.start(t);
+  tone(90, 0.7, { type: 'sine', vol: 0.45, at, slide: -50 });
+}
+export const throwSfx = {
+  whoosh() { noise(0.32, { freq: 900, vol: 0.12 }); noise(0.22, { freq: 1900, vol: 0.06, at: 0.08 }); },
+  egg() { noise(0.04, { freq: 3200, vol: 0.3 }); tone(500, 0.05, { type: 'triangle', vol: 0.1 }); noise(0.25, { freq: 700, vol: 0.28, at: 0.04 }); wobble(380, 220, 0.5, { type: 'sawtooth', vol: 0.05, at: 0.35, rate: 5, depth: 25 }); },
+  bombFuse() { noise(0.7, { freq: 5200, vol: 0.09 }); },
+  bomb() { boom(); for (let i = 0; i < 7; i++) noise(0.05, { at: 0.55 + i * 0.07 + Math.random() * 0.03, freq: 900 + Math.random() * 1200, vol: 0.12 }); },
+  rebuild() { [520, 660, 880, 1170].forEach((f, i) => tone(f, 0.14, { type: 'triangle', vol: 0.09, at: i * 0.06 })); },
+  tomato() { noise(0.2, { freq: 500, vol: 0.35 }); tone(160, 0.18, { type: 'sine', vol: 0.2, slide: -70 }); noise(0.12, { freq: 1400, vol: 0.12, at: 0.12 }); },
+  slipper() { noise(0.05, { freq: 2200, vol: 0.5 }); tone(240, 0.08, { type: 'square', vol: 0.18, slide: -120 }); [2400, 2900, 2600, 3100].forEach((f, i) => tone(f, 0.09, { type: 'sine', vol: 0.05, at: 0.3 + i * 0.11, slide: -500 })); },
+  cry() { wobble(620, 420, 0.7, { vol: 0.1, rate: 7, depth: 40 }); wobble(560, 360, 0.9, { vol: 0.09, at: 0.75, rate: 6, depth: 45 }); },
+  angry() { wobble(110, 90, 0.8, { type: 'sawtooth', vol: 0.09, rate: 18, depth: 14 }); noise(0.4, { freq: 4800, vol: 0.06, at: 0.3 }); },
+  kiss() { noise(0.03, { freq: 2600, vol: 0.25 }); tone(900, 0.06, { type: 'sine', vol: 0.12, slide: 500 }); [1320, 1760, 2090].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.06, at: 0.15 + i * 0.09 })); },
+  laugh() { [0, 1, 2, 3, 4].forEach(i => wobble(700 - i * 30, 540 - i * 30, 0.12, { type: 'triangle', vol: 0.1, at: i * 0.15, rate: 30, depth: 60 })); },
+};
 
 export const sfx = {
   cobra() { return cobraHiss(); },

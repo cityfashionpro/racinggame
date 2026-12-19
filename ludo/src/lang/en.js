@@ -619,7 +619,22 @@ export default {
   "একাউন্ট মুছে ফেলো":"Delete account",
   "একাউন্ট মোছা হয়নি":"Account not deleted",
   "কেনা কয়েনও ফেরত আসবে না।":"Bought coins will not come back.",
-  "তোমার একাউন্ট, কয়েন, লেভেল, বন্ধু আর খেলার সব হিসাব চিরতরে মুছে যাবে।":"Your account, coins, level, friends and all game records will be deleted for good."
+  "তোমার একাউন্ট, কয়েন, লেভেল, বন্ধু আর খেলার সব হিসাব চিরতরে মুছে যাবে।":"Your account, coins, level, friends and all game records will be deleted for good.",
+  "পচা ডিম":"Rotten egg",
+  "বোমা":"Bomb",
+  "টমেটো":"Tomato",
+  "স্যান্ডেল":"Slipper",
+  "কান্না":"Cry",
+  "রাগ":"Angry",
+  "চুমু":"Kiss",
+  "হাসি":"Laugh",
+  "মজা করে কিছু ছুড়ে দাও, সবাই দেখবে":"Throw something funny, everyone will see it",
+  "শব্দ আর ভয়েস":"Sound and voice",
+  "খেলার শব্দ":"Game sounds",
+  "খেলার সময় গান":"Music during the game",
+  "AI-র কথা":"AI talk",
+  "আমার মাইক":"My mic",
+  "ভয়েস চ্যাট শুধু অনলাইন রুমে চলে।":"Voice chat works in online rooms only."
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
@@ -643,4 +658,5 @@ export const rules = [
   [/জিতলে ([০-৯\d]+) কয়েন/g, 'Win $1 coins'],
   [/খেলা শুরু হলে তোমার ([০-৯\d]+) কয়েন কাটা হবে।/g, 'When the game starts, $1 of your coins will be taken.'],
   [/লেভেল ([০-৯\d]+)/g, 'Level $1'],
+  [/আবার ছুড়তে ([০-৯\d]+) সেকেন্ড/g, 'Throw again in $1 s'],
 ];

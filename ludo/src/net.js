@@ -2,9 +2,9 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=32';
-import { chooseMove } from './bot.js?v=32';
-import { DEFAULT_AI, pickLine } from './ai.js?v=32';
+import * as R from './rules.js?v=33';
+import { chooseMove } from './bot.js?v=33';
+import { DEFAULT_AI, pickLine } from './ai.js?v=33';
 
 export const PROTO = 1;
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
@@ -47,12 +47,16 @@ export function makeSeats(mode, old = []) {
   });
 }
 
+// v33: things players can throw at each other's picture, and the gap between throws
+export const THROWS = ['egg', 'bomb', 'tomato', 'slipper', 'cry', 'angry', 'kiss', 'laugh'];
+export const THROW_GAP = 3500;
+
 export class HostCore {
   /**
    * me: {pid, name}; send(pid, msg) and broadcast(msg) deliver to remote players.
    * local: true for a game on one device (no remote players, no turn timer).
    */
-  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null, entry = 0 }) {
+  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onThrow = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null, entry = 0 }) {
     this.me = me;
     this.code = code;
     this.send = send;
@@ -61,6 +65,8 @@ export class HostCore {
     this.local = local;
     this.onChange = onChange;
     this.onEmoji = onEmoji;
+    this.onThrow = onThrow;
+    this.throwAt = {};
     this.onSay = onSay;
     this.ai = ai && ai.length ? ai : DEFAULT_AI;
     this.saidAt = {};
@@ -350,6 +356,37 @@ export class HostCore {
     this.onEmoji(msg);
   }
 
+  // v33: who is talking in the voice chat, sent only when it changes
+  onTalk() {}
+  setTalking(seats) {
+    const key = seats.slice().sort().join(',');
+    if (key === this.talkKey) return;
+    this.talkKey = key;
+    const msg = { t: 'talk', seats };
+    this.broadcastRaw(msg);
+    this.onTalk(msg);
+  }
+
+  // v33: something funny thrown at another player's picture; everyone sees it
+  throwItem(pid, to, item, fromSeat = null) {
+    const seat = fromSeat ?? this.seats.findIndex(s => s.pid === pid);
+    to = to | 0;
+    if (seat < 0 || seat === to || !this.seats[to] || this.seats[to].kind === 'open' || !THROWS.includes(item)) return;
+    if (!this.state || this.state.phase === 'over') return;
+    const now = Date.now(), key = 's' + seat;
+    if (now - (this.throwAt[key] || 0) < THROW_GAP) return;
+    this.throwAt[key] = now;
+    const msg = { t: 'throw', from: seat, to, item };
+    this.broadcastRaw(msg);
+    this.onThrow(msg);
+    // an AI player now and then throws something back
+    const tgt = this.seats[to];
+    if (tgt.kind === 'bot' && fromSeat == null && Math.random() < 0.4) {
+      const back = ['laugh', 'angry', 'tomato', 'egg', 'kiss', 'slipper'][Math.floor(Math.random() * 6)];
+      setTimeout(() => { if (this.seats[to] && this.seats[to].kind === 'bot') this.throwItem(null, seat, back, to); }, 2600 + Math.random() * 900);
+    }
+  }
+
   // A message from a remote player.
   handle(pid, msg) {
     if (!msg || typeof msg !== 'object') return;
@@ -359,6 +396,7 @@ export class HostCore {
       case 'move': this.act(pid, { type: 'move', color: msg.color, token: msg.token | 0 }); break;
       case 'sit': this.sit(pid, msg.seat | 0); break;
       case 'emoji': this.emoji(pid, msg.e); break;
+      case 'throw': this.throwItem(pid, msg.to, String(msg.item || '')); break;
       case 'mic': this.setMic(pid, !!msg.on); break;
       case 'sync': this.send(pid, this.lobbyMsg()); if (this.state) this.send(pid, this.stateMsg()); break;
       case 'bye': this.leave(pid, true); break;
@@ -370,12 +408,13 @@ export class HostCore {
 
 // The client keeps the host's latest lobby and state.
 export class ClientCore {
-  constructor({ me, send, onChange = () => {}, onEmoji = () => {}, onSay = () => {}, onFull = () => {}, onRematch = () => {} }) {
+  constructor({ me, send, onChange = () => {}, onEmoji = () => {}, onThrow = () => {}, onSay = () => {}, onFull = () => {}, onRematch = () => {} }) {
     this.onSay = onSay;
     this.me = me;
     this.sendRaw = send;
     this.onChange = onChange;
     this.onEmoji = onEmoji;
+    this.onThrow = onThrow;
     this.onFull = onFull;
     this.onRematch = onRematch;
     this.lobby = null;
@@ -404,6 +443,8 @@ export class ClientCore {
         }
         break;
       case 'emoji': this.onEmoji(msg); break;
+      case 'talk': if (Array.isArray(msg.seats)) this.onTalk({ seats: msg.seats.slice(0, 4).map(n => n | 0) }); break;
+      case 'throw': if (THROWS.includes(msg.item)) this.onThrow({ from: msg.from | 0, to: msg.to | 0, item: msg.item }); break;
       case 'say': if (typeof msg.text === 'string') this.onSay({ seat: msg.seat | 0, text: msg.text.slice(0, 140) }); break;
       case 'full': this.onFull(msg); break;
       case 'rematch': this.state = null; this.onRematch(); this.onChange(this); break;
@@ -413,5 +454,7 @@ export class ClientCore {
   move(color, token) { this.sendRaw({ t: 'move', color, token }); }
   sit(seat) { this.sendRaw({ t: 'sit', seat }); }
   emoji(e) { this.sendRaw({ t: 'emoji', e }); }
+  onTalk() {}
+  throwItem(to, item) { this.sendRaw({ t: 'throw', to, item }); }
   mic(on) { this.sendRaw({ t: 'mic', on: !!on }); }
 }

@@ -4,7 +4,7 @@
 // (host microphone + the other players), made with Web Audio.
 // Everyone sends a stream from the start (silent until the mic is turned on),
 // so the microphone permission is asked only when a player taps the mic.
-import { audioCtx } from './audio.js?v=32';
+import { audioCtx } from './audio.js?v=33';
 
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false };
 
@@ -24,7 +24,26 @@ class Base {
     const a = audioCtx();
     this.a = a;
     this.micGain = a.createGain(); this.micGain.gain.value = 0;
+    this.selfAn = this.meter(this.micGain);
+    this.heard = {};
   }
+  // v33: how loud a stream is right now, for the 'talking' ring on a player's picture
+  meter(node) { const an = this.a.createAnalyser(); an.fftSize = 512; node.connect(an); return an; }
+  level(an) {
+    if (!an) return 0;
+    const d = this.buf && this.buf.length === an.fftSize ? this.buf : (this.buf = new Float32Array(an.fftSize));
+    an.getFloatTimeDomainData(d);
+    let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+    return Math.sqrt(sum / d.length);
+  }
+  // keys of everyone heard in the last moment (a short hold so the ring doesn't flicker)
+  talkers(levels) {
+    const now = Date.now(), out = [];
+    for (const [k, v] of Object.entries(levels)) if (v > 0.018) this.heard[k] = now;
+    for (const [k, t] of Object.entries(this.heard)) if (now - t < 650) out.push(k); else delete this.heard[k];
+    return out;
+  }
+  selfTalking() { return this.micOn && this.talkers({ self: this.level(this.selfAn) }).includes('self'); }
   // returns true when the mic is now on
   async setMic(on) {
     if (on && !this.mic) {
@@ -69,6 +88,7 @@ export class VoiceHost extends Base {
       const g = this.a.createGain();
       this.a.createMediaStreamSource(rs).connect(g);
       c.src = g;
+      c.an = this.meter(g);
       for (const [p, o] of this.clients) if (p !== pid) g.connect(o.dest);
       this.onState();
     });
@@ -83,6 +103,12 @@ export class VoiceHost extends Base {
     this.onState();
   }
   connected() { return [...this.clients.values()].filter(c => c.el).length; }
+  // pids of the players talking now; the host's own is 'self'
+  talking() {
+    const lv = { self: this.micOn ? this.level(this.selfAn) : 0 };
+    for (const [p, c] of this.clients) if (c.an) lv[p] = this.level(c.an);
+    return this.talkers(lv);
+  }
   destroy() {
     try { this.peer.off('call', this.onCall); } catch {}
     for (const [p, c] of this.clients) this.drop(p, c);

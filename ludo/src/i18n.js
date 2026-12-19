@@ -3,7 +3,7 @@
 // other than Bangla is on, every Bangla phrase that appears on the screen is
 // swapped for its translation and Bangla digits become 0-9.
 // To add a language: make src/lang/xx.js like en.js and add it to LANGS.
-export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=32' } };
+export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=33' } };
 const KEY = 'ludo:lang';
 let lang = 'bn', dict = null, words = null, rules = [], observer = null;
 
