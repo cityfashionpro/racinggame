@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=34">
+<link rel="stylesheet" href="admin.css?v=35">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -139,6 +139,16 @@
 
       <section id="tab-config" class="page hidden">
         <div class="bar"><p class="hint" style="margin:0">খেলার ধরন, কয়েন, টেবিলের ফি, বিজ্ঞাপন আর সময়: সব এখান থেকে বদলানো যায়। খেলোয়াড়ের অ্যাপ পরের বার খুললে নতুন মান পায়।</p><button class="primary" id="btn-save-config">সেভ করো</button></div>
+        <div class="card glass turn-card" id="turn-card">
+          <div class="cfg-h">🎧 ভয়েস: Cloudflare TURN</div>
+          <p class="hint">কিছু মোবাইল নেটওয়ার্কে ফোনগুলো সরাসরি জোড়া লাগে না; TURN তখন মাঝখান দিয়ে কথা আর চাল পৌঁছে দেয়। Cloudflare থেকে পাওয়া দুটো জিনিস এখানে বসাও। চাবি শুধু সার্ভারে থাকে, অ্যাপে যায় না, আর বসানোর পর পুরোটা আর দেখা যায় না।</p>
+          <label>Turn Token ID<input id="turn-id" autocomplete="off" spellcheck="false" placeholder="Cloudflare-এর Turn Token ID"></label>
+          <small class="hint" id="turn-id-st"></small>
+          <label>API Token<input id="turn-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="Cloudflare-এর API Token"></label>
+          <small class="hint" id="turn-token-st"></small>
+          <div class="acts"><button class="primary" id="turn-save">সেভ করো</button><button id="turn-test">পরীক্ষা করো</button><button class="danger" id="turn-clear">মুছে ফেলো</button></div>
+          <p class="hint" id="turn-msg"></p>
+        </div>
         <div id="config-rows" class="cfg"></div>
       </section>
     </main>
@@ -151,6 +161,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=34"></script>
+<script type="module" src="admin.js?v=35"></script>
 </body>
 </html>

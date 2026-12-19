@@ -57,13 +57,13 @@ Cloudflare-এ প্রতি মাসে প্রথম ১,০০০ GB ফ
 1. https://dash.cloudflare.com -এ নিজের একাউন্টে ঢোকো (না থাকলে বানাও, ফ্রি)।
 2. বাঁ দিকের মেনুতে **Realtime** খোলো, তারপর **TURN Server** অংশে নতুন একটা TURN key বানাও।
 3. বানানোর পর দুটো জিনিস দেখাবে: **Turn Token ID** আর **API Token**। API Token শুধু একবার দেখায়, তখনই কপি করে রাখো।
-4. কম্পিউটারে (ধাপ ৩-এর মতো `cd ludo/backend` আর `supabase link` করার পর):
+4. schema.sql আবার চালাও, আর একবার `turn` ফাংশনটা চালু করো (ধাপ ৩-এর মতো `cd ludo/backend` আর `supabase link` করার পর):
 ```
 supabase functions deploy turn
-supabase secrets set CF_TURN_KEY_ID="এখানে Turn Token ID"
-supabase secrets set CF_TURN_KEY_API_TOKEN="এখানে API Token"
 ```
-5. schema.sql আবার চালাও (এতে TURN ফাংশনের সীমা ঠিক করা আছে)।
+5. অ্যাডমিন প্যানেল > **সেটিংস** > **🎧 ভয়েস: Cloudflare TURN**-এ দুটো জিনিস বসিয়ে **সেভ করো**, তারপর **পরীক্ষা করো** চাপো।
+   চাইলে অ্যাডমিন প্যানেলের বদলে Supabase-এর গোপন ঘরেও রাখা যায় (`supabase secrets set CF_TURN_KEY_ID=... CF_TURN_KEY_API_TOKEN=...`);
+   অ্যাডমিন প্যানেলে বসানো থাকলে সেটাই আগে নেওয়া হয়।
 এরপর অ্যাপ নিজে থেকে TURN নেবে। চাবি শুধু Supabase-এর গোপন ঘরে থাকে, অ্যাপে বা GitHub-এ যায় না।
 কিছু ঠিকমতো না হলে খেলা আগের মতো STUN দিয়েই চলে।
 

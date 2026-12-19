@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=34';
-import { Board, PAL } from '../src/board.js?v=34';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=34';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=35';
+import { Board, PAL } from '../src/board.js?v=35';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=35';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -127,7 +127,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=34'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=35'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -901,7 +901,48 @@ const CFG_GROUPS = [
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', ic: 'config', test: () => true },
 ];
-LOAD.config = loadConfig;
+LOAD.config = () => Promise.all([loadConfig(), loadTurn()]);
+// v35: Cloudflare TURN keys, kept on the server; the panel only sees whether they are set
+function showTurn(st) {
+  const line = (x, el) => { $(el).textContent = x && x.set ? `বসানো আছে: ${x.masked} · ${when(x.updated_at)}` : 'এখনো বসানো হয়নি'; };
+  line(st && st.cf_turn_key_id, '#turn-id-st');
+  line(st && st.cf_turn_key_api_token, '#turn-token-st');
+}
+async function loadTurn() { try { showTurn(await rpc('admin_secret_status')); } catch (e) { $('#turn-msg').textContent = 'চাবির অবস্থা আনা গেল না: ' + (e.message || e); } }
+$('#turn-save').onclick = async () => {
+  const id = $('#turn-id').value.trim(), tok = $('#turn-token').value.trim();
+  if (!id && !tok) { $('#turn-msg').textContent = 'আগে অন্তত একটা ঘর পূরণ করো।'; return; }
+  try {
+    let st = null;
+    if (id) st = await rpc('admin_set_secret', { p_key: 'cf_turn_key_id', p_value: id });
+    if (tok) st = await rpc('admin_set_secret', { p_key: 'cf_turn_key_api_token', p_value: tok });
+    $('#turn-id').value = ''; $('#turn-token').value = '';
+    showTurn(st); $('#turn-msg').textContent = 'সেভ হয়েছে। এখন "পরীক্ষা করো" চাপো।'; toast('TURN চাবি সেভ হয়েছে');
+  } catch (e) { $('#turn-msg').textContent = 'সেভ হলো না: ' + (e.message || e); }
+};
+$('#turn-clear').onclick = async () => {
+  if (!confirm('দুটো TURN চাবিই মুছে ফেলবে? তখন ভয়েস শুধু সরাসরি জোড়ায় চলবে।')) return;
+  try {
+    await rpc('admin_set_secret', { p_key: 'cf_turn_key_id', p_value: '' });
+    showTurn(await rpc('admin_set_secret', { p_key: 'cf_turn_key_api_token', p_value: '' }));
+    $('#turn-msg').textContent = 'মুছে ফেলা হয়েছে।';
+  } catch (e) { $('#turn-msg').textContent = 'হলো না: ' + (e.message || e); }
+};
+$('#turn-test').onclick = async () => {
+  $('#turn-msg').textContent = 'Cloudflare-এ জিজ্ঞেস করছি…';
+  try {
+    const { data, error } = await sb.functions.invoke('turn', { body: {} });
+    const r = data || {};
+    if (r.ok && Array.isArray(r.iceServers)) { $('#turn-msg').textContent = `কাজ করছে: Cloudflare ${r.iceServers.length}টা সার্ভারের ঠিকানা দিয়েছে।`; return; }
+    let why = r.reason || (error && error.message) || '';
+    if (error && error.context && typeof error.context.json === 'function') { try { why = (await error.context.json()).reason || why; } catch {} }
+    $('#turn-msg').textContent = /not set up/.test(why) ? 'চাবি এখনো বসানো হয়নি।'
+      : /cloudflare 40[13]/.test(why) ? 'Cloudflare চাবিটা মানেনি: Turn Token ID আর API Token আবার কপি করে বসাও।'
+      : /Failed to send|not found|404/i.test(why) ? 'সার্ভারে "turn" ফাংশনটা এখনো চালু হয়নি (supabase functions deploy turn)।'
+      : 'কাজ করেনি: ' + why;
+  } catch (e) { $('#turn-msg').textContent = 'কাজ করেনি: ' + (e.message || e); }
+};
+
 async function loadConfig() {
   const list = await q(sb.from('app_config').select('*').order('key', { ascending: true }));
   stamp();

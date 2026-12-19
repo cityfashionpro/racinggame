@@ -1039,6 +1039,48 @@ begin
 end $$;
 
 
+-- ---------------------------------------------------------------- v35: keys the admin enters (server only)
+-- Holds keys like the Cloudflare TURN token. No player and no app can read this table:
+-- row security is on with no policies, and only the server functions read it.
+-- The admin panel can set a value and see whether it is set (masked), never read it back.
+create table if not exists public.secrets (
+  key text primary key check (key in ('cf_turn_key_id', 'cf_turn_key_api_token')),
+  value text not null,
+  updated_at timestamptz not null default now(),
+  updated_by uuid
+);
+alter table public.secrets enable row level security;
+
+create or replace function public.admin_set_secret(p_key text, p_value text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v text := btrim(coalesce(p_value, ''));
+begin
+  perform public.admin_check();
+  if p_key not in ('cf_turn_key_id', 'cf_turn_key_api_token') then raise exception 'unknown key'; end if;
+  if v = '' then
+    delete from public.secrets where key = p_key;
+  else
+    if length(v) > 400 or v !~ '^[A-Za-z0-9._~+/=-]+$' then raise exception 'that does not look like a key'; end if;
+    insert into public.secrets (key, value, updated_at, updated_by) values (p_key, v, now(), auth.uid())
+      on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = auth.uid();
+  end if;
+  -- the log says which key changed, never the key itself
+  perform public.admin_note('secret', null, jsonb_build_object('key', p_key, 'cleared', v = ''));
+  return public.admin_secret_status();
+end $$;
+
+-- whether each key is set, with only its first and last characters showing
+create or replace function public.admin_secret_status() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return (select jsonb_object_agg(k, coalesce((select jsonb_build_object('set', true, 'updated_at', s.updated_at,
+      'masked', case when k = 'cf_turn_key_id' and length(s.value) > 8 then left(s.value, 4) || '…' || right(s.value, 4)
+                     else '••••••••' || right(s.value, 4) end)
+    from public.secrets s where s.key = k), jsonb_build_object('set', false)))
+    from unnest(array['cf_turn_key_id', 'cf_turn_key_api_token']) k);
+end $$;
+
 -- ---------------------------------------------------------------- row level security
 -- ---------------------------------------------------------------- v29: country, player card, coin audit
 create or replace function public.set_country(p_country text, p_lang text default null) returns jsonb
@@ -1201,6 +1243,10 @@ grant execute on function public.add_coins(uuid, bigint, text, text) to service_
 grant execute on function public.get_live() to anon;
 revoke execute on function public.rate_ok(uuid, text, int, interval) from authenticated;
 grant execute on function public.rate_ok(uuid, text, int, interval) to service_role;   -- v34: the turn function's limit
+revoke all on public.secrets from anon, authenticated;              -- v35: never readable from the app
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then grant select on public.secrets to service_role; end if;
+end $$;
 revoke execute on function public.admin_note(text, uuid, jsonb) from authenticated;
 revoke execute on function public.coin_tx_lock() from authenticated;
 revoke execute on function public.coins_guard() from authenticated;
