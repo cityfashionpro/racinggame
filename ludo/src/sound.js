@@ -1,5 +1,5 @@
 // Small synthesized sounds (no audio files).
-import { audioCtx, bus, settings, setSetting } from './audio.js?v=30';
+import { audioCtx, bus, settings, setSetting } from './audio.js?v=31';
 export const sound = { get on() { return settings.sfxOn; } };
 
 function ac() {
