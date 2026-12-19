@@ -7,7 +7,16 @@
 //   CF_TURN_KEY_ID         the TURN key's ID
 //   CF_TURN_KEY_API_TOKEN  the TURN key's API token (shown once when the key is made)
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { cors, json } from '../_shared/google.ts';
+
+// one file on purpose, so it can be pasted into the Supabase dashboard's editor
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+}
 
 const TTL = 6 * 3600;   // credentials last six hours
 

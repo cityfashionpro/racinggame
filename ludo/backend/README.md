@@ -57,10 +57,10 @@ Cloudflare-এ প্রতি মাসে প্রথম ১,০০০ GB ফ
 1. https://dash.cloudflare.com -এ নিজের একাউন্টে ঢোকো (না থাকলে বানাও, ফ্রি)।
 2. বাঁ দিকের মেনুতে **Realtime** খোলো, তারপর **TURN Server** অংশে নতুন একটা TURN key বানাও।
 3. বানানোর পর দুটো জিনিস দেখাবে: **Turn Token ID** আর **API Token**। API Token শুধু একবার দেখায়, তখনই কপি করে রাখো।
-4. schema.sql আবার চালাও, আর একবার `turn` ফাংশনটা চালু করো (ধাপ ৩-এর মতো `cd ludo/backend` আর `supabase link` করার পর):
-```
-supabase functions deploy turn
-```
+4. schema.sql আবার চালাও, আর একবার `turn` ফাংশনটা চালু করো। কমান্ড লাইন ছাড়াই করা যায়:
+   Supabase ড্যাশবোর্ড > **Edge Functions** > **Deploy a new function** > **Via Editor**, নাম দাও `turn`,
+   `supabase/functions/turn/index.ts` ফাইলের পুরো লেখা পেস্ট করে **Deploy** চাপো (ফাইলটা একাই চলে, আর কিছু লাগে না)।
+   কমান্ড লাইনে করতে চাইলে: `supabase functions deploy turn`
 5. অ্যাডমিন প্যানেল > **সেটিংস** > **🎧 ভয়েস: Cloudflare TURN**-এ দুটো জিনিস বসিয়ে **সেভ করো**, তারপর **পরীক্ষা করো** চাপো।
    চাইলে অ্যাডমিন প্যানেলের বদলে Supabase-এর গোপন ঘরেও রাখা যায় (`supabase secrets set CF_TURN_KEY_ID=... CF_TURN_KEY_API_TOKEN=...`);
    অ্যাডমিন প্যানেলে বসানো থাকলে সেটাই আগে নেওয়া হয়।
