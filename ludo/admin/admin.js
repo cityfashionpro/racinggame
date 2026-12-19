@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=22';
-import { Board, PAL } from '../src/board.js?v=22';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=22';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=23';
+import { Board, PAL } from '../src/board.js?v=23';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=23';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -44,7 +44,7 @@ const PAGES = [
   { id: 'rooms', t: 'লাইভ রুম', s: 'এখন চলা অনলাইন খেলা' },
   { id: 'tables', t: 'কয়েনের টেবিল', s: 'প্রবেশ ফির খেলা আর অ্যাডমিন ফি' },
   { id: 'events', t: 'ইভেন্ট', s: 'কয়েন গুণ আর বাড়তি বোনাস', g: 'খেলা চালানো' },
-  { id: 'offers', t: 'অফার', s: 'দোকানের কয়েনের প্যাক' },
+  { id: 'offers', t: 'অফার আর পপআপ', s: 'দোকানের প্যাক আর অ্যাপ খুললে দেখানো পপআপ' },
   { id: 'notify', t: 'নোটিফিকেশন', s: 'সবাইকে বা একজনকে খবর' },
   { id: 'ai', t: 'AI খেলোয়াড়', s: 'নাম, ছবি, কঠিনতা আর কথা' },
   { id: 'config', t: 'সেটিংস', s: 'খেলার ধরন, কয়েন, ফি আর সময়' },
@@ -96,7 +96,7 @@ function modal(html, wire) {
   $('#modal').classList.remove('hidden');
   wire && wire($('#modal-card'));
 }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modal-card').innerHTML = ''; liveRoom = null; }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modal-card').innerHTML = ''; $('#modal-card').classList.remove('wide'); liveRoom = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 function drawer(html, wire) {
   $('#drawer-card').innerHTML = html;
@@ -125,7 +125,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=22'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=23'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -645,6 +645,97 @@ function editOffer(o) {
   });
 }
 
+// ---------------------------------------------------------------- app pop-ups
+const POP_THEMES = { gold: 'সোনালি', purple: 'বেগুনি', green: 'সবুজ', red: 'লাল', blue: 'নীল' };
+const POP_ACTIONS = { shop: 'দোকান খোলে', online: 'অনলাইন খেলা খোলে', ai: 'AI-এর সাথে খেলা খোলে', friends: 'বন্ধুদের তালিকা খোলে', daily: 'ডেইলি বোনাস নেয়', none: 'শুধু বন্ধ হয়' };
+const POP_CTA = { shop: 'দোকানে যাও', online: 'খেলতে চলো', ai: 'AI-এর সাথে খেলো', friends: 'বন্ধুদের দেখো', daily: 'বোনাস নাও', none: 'ঠিক আছে' };
+const POP_SHOW = { daily: 'দিনে একবার', once: 'একবারই', every: 'প্রতিবার অ্যাপ খুললে' };
+const okImg = u => /^https:\/\/[^\s"'<>]{4,500}$/.test(u || '');
+function popLeft(end) {
+  if (!end) return '';
+  const ms = new Date(end).getTime() - Date.now();
+  if (ms <= 0) return 'শেষ হয়ে গেছে';
+  const d = Math.floor(ms / 864e5);
+  return d >= 1 ? `আর ${num(d)} দিন ${num(Math.floor(ms % 864e5 / 36e5))} ঘণ্টা` : `আর ${num(Math.floor(ms / 36e5))} ঘণ্টা ${num(Math.floor(ms % 36e5 / 6e4))} মিনিট`;
+}
+function popCard(p) {
+  const theme = POP_THEMES[p.theme] ? p.theme : 'gold';
+  return `<article class="promo t-${theme}"><div class="pr-rays"></div>
+    ${p.badge ? `<em class="pr-badge">${esc(p.badge)}</em>` : ''}
+    <div class="pr-art">${okImg(p.image_url) ? `<img src="${esc(p.image_url)}" alt="" referrerpolicy="no-referrer">` : `<span class="pr-emoji">${esc(p.emoji || '🎁')}</span>`}</div>
+    <h3>${esc(p.title || 'শিরোনাম')}</h3>${p.body ? `<p>${esc(p.body)}</p>` : ''}
+    ${p.ends_at ? `<span class="pr-timer">⏳ ${popLeft(p.ends_at)}</span>` : ''}
+    <span class="pr-cta">${esc(p.cta || POP_CTA[p.action] || POP_CTA.none)}</span></article>`;
+}
+async function loadPopups() {
+  const list = await q(sb.from('popups').select('*').order('sort', { ascending: true }).order('id', { ascending: true }));
+  const now = Date.now();
+  $('#popup-list').innerHTML = list.length ? list.map((p, i) => {
+    const live = p.active && new Date(p.starts_at).getTime() <= now && (!p.ends_at || new Date(p.ends_at).getTime() > now);
+    const st = !p.active ? '<span class="pill">বন্ধ</span>' : live ? '<span class="pill good">এখন দেখাচ্ছে</span>' : new Date(p.starts_at).getTime() > now ? '<span class="pill lobby">পরে শুরু</span>' : '<span class="pill bad">শেষ</span>';
+    return `<div class="item" data-id="${p.id}" style="--i:${i}"><span class="em sw t-${esc(p.theme)}">${esc(p.emoji || '🎁')}</span><span class="tx">
+      <b>${esc(p.title)} ${p.badge ? `<span class="pill vio">${esc(p.badge)}</span>` : ''} ${st}</b>
+      <small>বোতাম: ${esc(p.cta || POP_CTA[p.action])} → ${esc(POP_ACTIONS[p.action] || '')}${p.product_id ? ' (' + esc(p.product_id) + ')' : ''} · ${esc(POP_SHOW[p.show_mode] || '')} · ক্রম ${num(p.sort)}</small>
+      <small>${when(p.starts_at)} থেকে${p.ends_at ? ' ' + when(p.ends_at) + ' পর্যন্ত' : ', শেষের তারিখ নেই'}</small></span>
+      <span class="acts"><label class="toggle" title="চালু বা বন্ধ"><input type="checkbox" class="on" ${p.active ? 'checked' : ''}><i></i></label><button class="small ed">বদলাও</button><button class="small danger del">মুছে ফেলো</button></span></div>`;
+  }).join('') : '<p class="hint">কোনো পপআপ নেই। "নতুন পপআপ" চেপে বানাও, যেমন "আজ দ্বিগুণ কয়েন"।</p>';
+  $$('#popup-list .item').forEach(it => {
+    const p = list.find(x => String(x.id) === it.dataset.id);
+    it.querySelector('.ed').onclick = () => editPopup(p);
+    it.querySelector('.on').onchange = async e => {
+      try { await q(sb.from('popups').update({ active: e.target.checked }).eq('id', p.id)); } catch { e.target.checked = !e.target.checked; return; }
+      toast(e.target.checked ? 'চালু হয়েছে' : 'বন্ধ হয়েছে'); loadPopups();
+    };
+    it.querySelector('.del').onclick = async () => { if (!confirm(`"${p.title}" পপআপ মুছে ফেলবে? এর বদলে বন্ধ করে রাখাও যায়।`)) return; await q(sb.from('popups').delete().eq('id', p.id)); toast('মুছে ফেলা হয়েছে'); loadPopups(); };
+  });
+}
+$('#btn-new-popup').onclick = () => editPopup(null);
+function editPopup(o) {
+  const d = o || { title: '', body: '', emoji: '🎁', image_url: '', theme: 'gold', badge: '', cta: '', action: 'shop', product_id: '', show_mode: 'daily', starts_at: new Date().toISOString(), ends_at: null, active: true, sort: 0 };
+  const opts = (m, v) => Object.entries(m).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  modal(`<h2>${o ? 'পপআপ বদলাও' : 'নতুন পপআপ'}</h2>
+    <div class="pop-ed"><div class="fields">
+      <div class="row2"><label>শিরোনাম<input id="pp-title" maxlength="60" value="${esc(d.title)}" placeholder="যেমন আজ দ্বিগুণ কয়েন!"></label><label>ছোট লেবেল (কোণে ফিতা)<input id="pp-badge" maxlength="16" value="${esc(d.badge)}" placeholder="যেমন সীমিত"></label></div>
+      <label>লেখা<textarea id="pp-body" maxlength="300" rows="3" placeholder="যেমন ১০০০ কয়েনের প্যাকে আজ ৫০০ বোনাস">${esc(d.body)}</textarea></label>
+      <div class="row2"><label>ইমোজি<input id="pp-emoji" maxlength="8" value="${esc(d.emoji)}"></label><label>ছবির লিংক (https, ইচ্ছা করলে)<input id="pp-img" maxlength="500" value="${esc(d.image_url)}" placeholder="https://…"></label></div>
+      <label>রং<div class="themes" id="pp-themes">${Object.entries(POP_THEMES).map(([k, t]) => `<button type="button" class="sw t-${k}${k === d.theme ? ' on' : ''}" data-t="${k}" title="${t}" aria-label="${t}"></button>`).join('')}</div></label>
+      <div class="row2"><label>বোতাম চাপলে<select id="pp-action">${opts(POP_ACTIONS, d.action)}</select></label><label>বোতামের লেখা (খালি = নিজে থেকে)<input id="pp-cta" maxlength="24" value="${esc(d.cta)}"></label></div>
+      <label id="pp-pid-row">দোকানে কোন প্যাক জ্বলবে (প্রোডাক্ট আইডি, ইচ্ছা করলে)<input id="pp-pid" maxlength="100" value="${esc(d.product_id)}" placeholder="যেমন coins_1000"></label>
+      <div class="row2"><label>কতবার দেখাবে<select id="pp-show">${opts(POP_SHOW, d.show_mode)}</select></label><label>ক্রম (ছোট সংখ্যা আগে)<input id="pp-sort" type="number" value="${d.sort}"></label></div>
+      <div class="row2"><label>শুরু<input id="pp-start" type="datetime-local" value="${toLocalInput(d.starts_at)}"></label><label>শেষ (খালি = শেষ নেই)<input id="pp-end" type="datetime-local" value="${toLocalInput(d.ends_at)}"></label></div>
+      <label class="toggle"><input type="checkbox" id="pp-active" ${d.active ? 'checked' : ''}><i></i>চালু</label>
+    </div><div class="pop-prev"><div id="pp-prev"></div><small>অ্যাপে ঠিক এভাবে দেখাবে</small></div></div>
+    <div class="acts"><button id="pp-x">বাতিল</button><button class="primary" id="pp-save">সেভ করো</button></div>`, c => {
+    $('#modal-card').classList.add('wide');
+    let theme = POP_THEMES[d.theme] ? d.theme : 'gold';
+    const v = id => c.querySelector(id).value.trim();
+    const read = () => ({
+      title: v('#pp-title'), body: v('#pp-body'), emoji: v('#pp-emoji') || '🎁', image_url: v('#pp-img'), theme, badge: v('#pp-badge'), cta: v('#pp-cta'),
+      action: v('#pp-action'), product_id: v('#pp-action') === 'shop' ? v('#pp-pid') : '', show_mode: v('#pp-show'), sort: parseInt(v('#pp-sort'), 10) || 0,
+      starts_at: fromLocalInput(v('#pp-start')) || new Date().toISOString(), ends_at: fromLocalInput(v('#pp-end')), active: c.querySelector('#pp-active').checked,
+    });
+    const draw = () => {
+      const r = read();
+      c.querySelector('#pp-pid-row').classList.toggle('hidden', r.action !== 'shop');
+      c.querySelector('#pp-prev').innerHTML = popCard(r);
+      const im = c.querySelector('#pp-prev img'); if (im) im.onerror = () => { im.replaceWith(Object.assign(document.createElement('span'), { className: 'pr-emoji', textContent: r.emoji })); };
+    };
+    c.querySelectorAll('input, textarea, select').forEach(el => el.addEventListener('input', draw));
+    c.querySelectorAll('#pp-themes button').forEach(b => b.onclick = () => { theme = b.dataset.t; c.querySelectorAll('#pp-themes button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+    draw();
+    c.querySelector('#pp-x').onclick = closeModal;
+    c.querySelector('#pp-save').onclick = async () => {
+      const row = read();
+      if (!row.title) { toast('শিরোনাম লাগবে', true); return; }
+      if (row.image_url && !okImg(row.image_url)) { toast('ছবির লিংক https:// দিয়ে শুরু হতে হবে, ফাঁকা জায়গা ছাড়া', true); return; }
+      if (row.product_id && !/^[a-z0-9][a-z0-9._]{0,99}$/.test(row.product_id)) { toast('প্রোডাক্ট আইডিতে ছোট হাতের ইংরেজি অক্ষর, সংখ্যা, _ আর . চলে', true); return; }
+      if (row.ends_at && new Date(row.ends_at) <= new Date(row.starts_at)) { toast('শেষের সময় শুরুর পরে হতে হবে', true); return; }
+      try { o ? await q(sb.from('popups').update(row).eq('id', o.id)) : await q(sb.from('popups').insert(row)); } catch { return; }
+      toast('সেভ হয়েছে। খেলোয়াড়রা অ্যাপ আবার খুললে দেখবে'); closeModal(); loadPopups();
+    };
+  });
+}
+
 // ---------------------------------------------------------------- notifications
 $('#nt-to').onchange = () => $('#nt-code-row').classList.toggle('hidden', $('#nt-to').value !== 'one');
 $('#notify-form').addEventListener('submit', async e => {
@@ -677,13 +768,13 @@ async function loadSent() {
   $$('#sent-list .item').forEach(it => it.querySelector('button').onclick = async () => { await q(sb.from('notifications').delete().eq('id', it.dataset.id)); loadSent(); });
 }
 
-LOAD.events = loadEvents; LOAD.offers = loadOffers; LOAD.notify = loadSent;
+LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPopups()]); LOAD.notify = loadSent;
 
 // ---------------------------------------------------------------- settings
 const CFG_GROUPS = [
   { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
-  { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer/.test(k) },
+  { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', ic: 'config', test: () => true },
 ];

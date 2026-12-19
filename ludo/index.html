@@ -7,7 +7,7 @@
 <title>লুডু আড্ডা: বন্ধুদের সাথে অনলাইন লুডু</title>
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' rx='2' fill='%23f2b62c'/%3E%3Ccircle cx='3' cy='3' r='1' fill='%23123b3a'/%3E%3Ccircle cx='7' cy='7' r='1' fill='%23123b3a'/%3E%3Ccircle cx='5' cy='5' r='1' fill='%23123b3a'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -30,6 +30,7 @@
       <button class="qb" id="qb-friends"><span class="qi">👥</span>বন্ধু</button>
       <button class="qb" id="qb-shop"><span class="qi">🛒</span>দোকান</button>
       <button class="qb" id="qb-notes"><span class="qi">🔔</span>খবর<i class="badge hidden" id="notes-badge"></i></button>
+      <button class="qb qb-promo hidden" id="qb-promo"><span class="qi">🎉</span>অফার<i class="badge hidden" id="promo-badge"></i></button>
     </div>
     <div class="event-strip hidden" id="event-strip"></div>
     <div class="hero">
@@ -238,6 +239,13 @@
       <button id="btn-close-notes">বন্ধ করো</button>
     </div>
   </div>
+  <div class="overlay promo-ov hidden" id="ov-promo" role="dialog" aria-label="অফার">
+    <div class="promo-wrap">
+      <div class="promo-track" id="promo-track"></div>
+      <div class="promo-nav" id="promo-nav"><button id="promo-prev" aria-label="আগেরটা">‹</button><div class="promo-dots" id="promo-dots"></div><button id="promo-next" aria-label="পরেরটা">›</button></div>
+      <button class="promo-x" id="promo-x" aria-label="বন্ধ করো">✕</button>
+    </div>
+  </div>
   <div class="invite-pop hidden" id="invite-pop" role="alert"></div>
   <div class="overlay hidden" id="ov-msg">
     <div class="sheet"><p id="msg-text"></p><button class="primary" id="msg-ok">ঠিক আছে</button></div>
@@ -245,6 +253,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=22"></script>
+<script type="module" src="src/app.js?v=23"></script>
 </body>
 </html>

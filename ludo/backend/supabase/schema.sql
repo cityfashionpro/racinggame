@@ -77,6 +77,26 @@ create table if not exists public.offers (
   created_at timestamptz not null default now()
 );
 
+-- pop-up cards shown in the app when it opens (several can run at once)
+create table if not exists public.popups (
+  id bigserial primary key,
+  title text not null check (char_length(title) between 1 and 60),
+  body text not null default '' check (char_length(body) <= 300),
+  emoji text not null default '🎁' check (char_length(emoji) <= 8),
+  image_url text not null default '' check (image_url = '' or image_url ~ '^https://[^\s"''<>]{4,500}$'),
+  theme text not null default 'gold' check (theme in ('gold', 'purple', 'green', 'red', 'blue')),
+  badge text not null default '' check (char_length(badge) <= 16),
+  cta text not null default '' check (char_length(cta) <= 24),
+  action text not null default 'shop' check (action in ('none', 'shop', 'online', 'ai', 'friends', 'daily')),
+  product_id text not null default '' check (char_length(product_id) <= 100),
+  show_mode text not null default 'daily' check (show_mode in ('once', 'daily', 'every')),
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz,
+  active boolean not null default true,
+  sort int not null default 0,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.purchases (
   order_id text primary key,
   user_id uuid not null references public.profiles on delete cascade,
@@ -184,7 +204,9 @@ insert into public.app_config (key, value, note) values
   ('stakes_enabled', 'true', 'কয়েনের টেবিল চালু: অনলাইনে খেলোয়াড় নিজে প্রবেশ ফি বেছে খেলে'),
   ('stake_min', '10', 'টেবিলের সবচেয়ে কম প্রবেশ ফি (কয়েন)'),
   ('stake_max', '5000', 'টেবিলের সবচেয়ে বেশি প্রবেশ ফি (কয়েন)'),
-  ('stake_fee_pct', '10', 'অ্যাডমিন ফি: প্রতিটা টেবিলের মোট কয়েনের কত % কেটে রাখা হবে (০ থেকে ৫০)')
+  ('stake_fee_pct', '10', 'অ্যাডমিন ফি: প্রতিটা টেবিলের মোট কয়েনের কত % কেটে রাখা হবে (০ থেকে ৫০)'),
+  ('popups_enabled', 'true', 'অ্যাপ খুললে অফার পপআপ দেখানো চালু'),
+  ('popup_max', '5', 'একবারে সবচেয়ে বেশি কয়টা পপআপ দেখাবে (১ থেকে ১০)')
 on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------- helpers
@@ -488,7 +510,10 @@ language sql stable security definer set search_path = public as $$
     'config', (select jsonb_object_agg(key, value) from public.app_config),
     'events', coalesce((select jsonb_agg(to_jsonb(e) order by e.starts_at) from public.events e where e.active and now() between e.starts_at and e.ends_at), '[]'),
     'offers', coalesce((select jsonb_agg(jsonb_build_object('product_id', o.product_id, 'title', o.title, 'coins', o.coins, 'bonus', o.bonus, 'badge', o.badge, 'ends_at', o.ends_at) order by o.sort, o.id)
-                        from public.offers o where o.active and now() >= o.starts_at and (o.ends_at is null or now() < o.ends_at)), '[]'));
+                        from public.offers o where o.active and now() >= o.starts_at and (o.ends_at is null or now() < o.ends_at)), '[]'),
+    'popups', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'body', p.body, 'emoji', p.emoji, 'image_url', p.image_url, 'theme', p.theme,
+                          'badge', p.badge, 'cta', p.cta, 'action', p.action, 'product_id', p.product_id, 'show_mode', p.show_mode, 'ends_at', p.ends_at) order by p.sort, p.id)
+                        from public.popups p where p.active and now() >= p.starts_at and (p.ends_at is null or now() < p.ends_at)), '[]'));
 $$;
 
 -- ---------------------------------------------------------------- friends
@@ -797,6 +822,7 @@ alter table public.rooms enable row level security;
 alter table public.admins enable row level security;
 alter table public.stakes enable row level security;
 alter table public.plays enable row level security;
+alter table public.popups enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 create policy "own profile" on public.profiles for select using (id = auth.uid() or public.is_admin());
@@ -818,6 +844,10 @@ drop policy if exists "read offers" on public.offers;
 create policy "read offers" on public.offers for select using (active or public.is_admin());
 drop policy if exists "admin offers" on public.offers;
 create policy "admin offers" on public.offers for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "read popups" on public.popups;
+create policy "read popups" on public.popups for select using (active or public.is_admin());
+drop policy if exists "admin popups" on public.popups;
+create policy "admin popups" on public.popups for all using (public.is_admin()) with check (public.is_admin());
 drop policy if exists "own purchases" on public.purchases;
 create policy "own purchases" on public.purchases for select using (user_id = auth.uid() or public.is_admin());
 drop policy if exists "own friendships" on public.friendships;
@@ -834,7 +864,7 @@ create policy "admins read" on public.admins for select using (user_id = auth.ui
 -- only the functions above may change coins, friends, rooms and notifications
 revoke all on all tables in schema public from anon, authenticated;
 grant select on all tables in schema public to authenticated;
-grant insert, update, delete on public.app_config, public.events, public.offers to authenticated;   -- RLS lets only admins through
+grant insert, update, delete on public.app_config, public.events, public.offers, public.popups to authenticated;   -- RLS lets only admins through
 grant delete on public.notifications to authenticated;                                                -- RLS: admins only
 grant usage, select on all sequences in schema public to authenticated;
 
@@ -855,3 +885,6 @@ do $$ begin
     begin alter publication supabase_realtime add table public.rooms; exception when duplicate_object then null; end;
   end if;
 end $$;
+
+-- tell the API about new tables and functions straight away
+notify pgrst, 'reload schema';

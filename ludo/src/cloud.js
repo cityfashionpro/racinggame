@@ -6,9 +6,9 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=22';
+import { CONFIG, cloudConfigured } from './config.js?v=23';
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=22', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=23', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {

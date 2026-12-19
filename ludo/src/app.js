@@ -1,18 +1,18 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=22';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=22';
-import { Board, PAL } from './board.js?v=22';
-import { sfx, sound, setSound } from './sound.js?v=22';
-import { chooseMove } from './bot.js?v=22';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=22';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=22';
-import { music } from './music.js?v=22';
-import { VoiceHost, VoiceClient } from './voice.js?v=22';
-import { cloud } from './cloud.js?v=22';
-import { ads, billing, push } from './native.js?v=22';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=22';
-import { CONFIG } from './config.js?v=22';
-import { probe, Door } from './match.js?v=22';
+import * as R from './rules.js?v=23';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING } from './net.js?v=23';
+import { Board, PAL } from './board.js?v=23';
+import { sfx, sound, setSound } from './sound.js?v=23';
+import { chooseMove } from './bot.js?v=23';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=23';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=23';
+import { music } from './music.js?v=23';
+import { VoiceHost, VoiceClient } from './voice.js?v=23';
+import { cloud } from './cloud.js?v=23';
+import { ads, billing, push } from './native.js?v=23';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=23';
+import { CONFIG } from './config.js?v=23';
+import { probe, Door } from './match.js?v=23';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -67,12 +67,15 @@ function show(id) {
   $('#emoji-pop').classList.add('hidden');
   curScreen = id;
   playMusic();
-  if (id === 'home') refreshHome();
+  if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); }
   voiceUI();
   if (ads.started) ads.banner(id === 'home');
   if (cloud.enabled) cloudUI();
 }
-function overlay(id, on) { $('#ov-' + id).classList.toggle('hidden', !on); }
+function overlay(id, on) {
+  $('#ov-' + id).classList.toggle('hidden', !on);
+  if (!on && id !== 'promo' && cloud.enabled && curScreen === 'home') maybePromo();   // waiting pop-ups come once the sheet closes
+}
 function message(text, then) {
   $('#msg-text').textContent = text;
   overlay('msg', true);
@@ -1516,6 +1519,123 @@ async function buyCoins(pid, btn) {
   } catch (e) { message('কেনা গেল না। আবার চেষ্টা করো।'); }
   finally { shopBusy = false; btn.disabled = false; }
 }
+// ---------- offer pop-ups from the admin panel (several at once, swipe between them) ----------
+const PROMO_CTA = { shop: 'দোকানে যাও', online: 'খেলতে চলো', ai: 'AI-এর সাথে খেলো', friends: 'বন্ধুদের দেখো', daily: 'বোনাস নাও', none: 'ঠিক আছে' };
+const promoShown = new Set();
+let promoTimer = 0, promoTick = 0, promoAuto = 0, promoIdx = 0, promoItems = [];
+function dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function promoList() {
+  if (!C.on() || cloud.cfg('popups_enabled', true) === false) return [];
+  const now = Date.now();
+  return (cloud.live.popups || []).filter(p => p && p.title && (!p.ends_at || new Date(p.ends_at).getTime() > now));
+}
+function promoMax() { return Math.max(1, Math.min(10, parseInt(cloud.cfg('popup_max', 5), 10) || 5)); }
+function promoDue() {
+  const seen = store.get('promoSeen', {}) || {}, today = dayKey();
+  return promoList().filter(p => !promoShown.has(p.id) && (p.show_mode === 'every' || (p.show_mode === 'once' ? !seen[p.id] : seen[p.id] !== today))).slice(0, promoMax());
+}
+function promoBadge() {
+  const b = $('#qb-promo'); if (!b) return;
+  const n = promoList().length;
+  b.classList.toggle('hidden', !n);
+  const e = $('#promo-badge'); e.textContent = bn(n); e.classList.toggle('hidden', n < 2);
+}
+function maybePromo() {
+  promoBadge();
+  if (promoTimer) return;
+  promoTimer = setTimeout(() => {
+    promoTimer = 0;
+    if (curScreen !== 'home' || $$('.overlay:not(.hidden)').length) return;
+    const list = promoDue();
+    if (list.length) openPromo(list);
+  }, 1400);
+}
+function promoLeft(end) {
+  const ms = new Date(end).getTime() - Date.now();
+  if (ms <= 0) return 'শেষ হয়ে গেছে';
+  const d = Math.floor(ms / 864e5);
+  if (d >= 1) return `আর ${bn(d)} দিন ${bn(Math.floor(ms % 864e5 / 36e5))} ঘণ্টা`;
+  const t = Math.floor(ms / 1000), z = n => bn(String(n).padStart(2, '0'));
+  return `শেষ হবে ${z(Math.floor(t / 3600))}:${z(Math.floor(t % 3600 / 60))}:${z(t % 60)}`;
+}
+function promoCard(p, i) {
+  const theme = ['gold', 'purple', 'green', 'red', 'blue'].includes(p.theme) ? p.theme : 'gold';
+  const img = /^https:\/\/[^\s"'<>]+$/.test(p.image_url || '') ? p.image_url : '';
+  const sparks = Array.from({ length: 7 }, (_, k) => `<span class="pr-spark" style="--x:${8 + (k * 37) % 84}%;--y:${6 + (k * 53) % 70}%;--d:${(k * .37).toFixed(2)}s;--s:${10 + (k * 5) % 12}px">✦</span>`).join('');
+  return `<div class="promo-slide" data-i="${i}"><article class="promo t-${theme}">
+    <div class="pr-rays"></div><div class="pr-shine"></div>${sparks}
+    ${p.badge ? `<em class="pr-badge">${esc(p.badge)}</em>` : ''}
+    <div class="pr-art">${img ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer" draggable="false">` : `<span class="pr-emoji">${esc(p.emoji || '🎁')}</span>`}</div>
+    <h3>${esc(p.title)}</h3>
+    ${p.body ? `<p>${esc(p.body)}</p>` : ''}
+    ${p.ends_at ? `<span class="pr-timer" data-end="${esc(p.ends_at)}">⏳ ${promoLeft(p.ends_at)}</span>` : ''}
+    <button class="pr-cta" data-i="${i}">${esc(p.cta || PROMO_CTA[p.action] || PROMO_CTA.none)}</button>
+  </article></div>`;
+}
+function openPromo(list) {
+  if (!list.length) return;
+  promoItems = list;
+  const seen = store.get('promoSeen', {}) || {}, today = dayKey();
+  list.forEach(p => { promoShown.add(p.id); seen[p.id] = today; });
+  store.set('promoSeen', seen);
+  const track = $('#promo-track');
+  track.innerHTML = list.map(promoCard).join('');
+  track.querySelectorAll('img').forEach(im => { im.onerror = () => { const sp = document.createElement('span'); sp.className = 'pr-emoji'; sp.textContent = '🎁'; im.replaceWith(sp); }; });
+  $('#promo-dots').innerHTML = list.map((_, i) => `<i data-i="${i}"></i>`).join('');
+  $('#promo-nav').classList.toggle('hidden', list.length < 2);
+  track.scrollLeft = 0;
+  promoGo(0, true);
+  overlay('promo', true);
+  const wrap = $('#ov-promo .promo-wrap'); wrap.style.animation = 'none'; void wrap.offsetWidth; wrap.style.animation = '';
+  clearInterval(promoTick);
+  promoTick = setInterval(() => $$('#promo-track .pr-timer').forEach(t => { t.textContent = '⏳ ' + promoLeft(t.dataset.end); }), 1000);
+  clearInterval(promoAuto);
+  if (list.length > 1) promoAuto = setInterval(() => promoGo((promoIdx + 1) % promoItems.length), 6500);
+}
+function promoGo(i, instant) {
+  promoIdx = Math.max(0, Math.min(promoItems.length - 1, i));
+  const track = $('#promo-track');
+  track.scrollTo({ left: promoIdx * track.clientWidth, behavior: instant ? 'auto' : 'smooth' });
+  promoMark();
+}
+function promoMark() {
+  $$('#promo-track .promo-slide').forEach((s, k) => s.classList.toggle('on', k === promoIdx));
+  $$('#promo-dots i').forEach((d, k) => d.classList.toggle('on', k === promoIdx));
+  $('#promo-prev').disabled = promoIdx === 0;
+  $('#promo-next').disabled = promoIdx >= promoItems.length - 1;
+}
+function closePromo() { overlay('promo', false); clearInterval(promoTick); clearInterval(promoAuto); }
+function promoStop() { clearInterval(promoAuto); }
+function promoAct(p) {
+  closePromo();
+  sfx.click();
+  const go = sel => { const b = $(sel); if (b && !b.classList.contains('hidden') && b.offsetParent !== null) b.click(); };
+  if (p.action === 'shop') {
+    openShop().then(() => {
+      if (!p.product_id) return;
+      const el = $$('#shop-list .pack').find(x => x.dataset.pid === p.product_id);
+      if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    });
+  } else if (p.action === 'online') go('[data-go="online"]');
+  else if (p.action === 'ai') go('[data-go="bot"]');
+  else if (p.action === 'friends') openFriends();
+  else if (p.action === 'daily') claimDaily();
+}
+function bindPromo() {
+  const track = $('#promo-track');
+  let t = 0;
+  track.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => { const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); if (i !== promoIdx) { promoIdx = i; promoMark(); } }, 60); }, { passive: true });
+  track.addEventListener('pointerdown', promoStop, { passive: true });
+  track.addEventListener('touchstart', promoStop, { passive: true });
+  track.addEventListener('click', e => { const b = e.target.closest('.pr-cta'); if (b) promoAct(promoItems[+b.dataset.i]); });
+  $('#promo-dots').onclick = e => { const d = e.target.closest('i'); if (d) { promoStop(); promoGo(+d.dataset.i); } };
+  $('#promo-prev').onclick = () => { promoStop(); promoGo(promoIdx - 1); };
+  $('#promo-next').onclick = () => { promoStop(); promoGo(promoIdx + 1); };
+  $('#promo-x').onclick = () => { sfx.click(); closePromo(); };
+  $('#ov-promo').addEventListener('click', e => { if (e.target.id === 'ov-promo') closePromo(); });
+  $('#qb-promo').onclick = () => { sfx.unlock(); const l = promoList().slice(0, 10); if (l.length) openPromo(l); };
+  window.addEventListener('resize', () => { if (!$('#ov-promo').classList.contains('hidden')) promoGo(promoIdx, true); });
+}
 async function cloudStart() {
   if (!cloud.enabled) return;
   cloud.on('profile', p => { cloudProfile(p); renderEntry(false); });
@@ -1525,7 +1645,7 @@ async function cloudStart() {
     if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
     if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
   });
-  cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); if (isNativeApp()) startAds(); });
+  cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); maybePromo(); if (isNativeApp()) startAds(); });
   cloud.on('notes', () => notesBadge());
   cloud.on('note', n => onNote(n));
   cloud.on('banned', () => { cloudUI(); message('তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।' + (botModeOn() || localOn() ? ' তুমি ' + [botModeOn() && 'AI-এর সাথে', localOn() && 'এক ফোনে'].filter(Boolean).join(' আর ') + ' খেলতে পারবে।' : '')); });
@@ -1632,6 +1752,7 @@ function wire() {
   $('#qb-friends').onclick = () => openFriends();
   $('#qb-shop').onclick = () => openShop();
   $('#qb-notes').onclick = () => openNotes();
+  bindPromo();
   $('#btn-invite').onclick = () => S && S.code && openFriends(S.code);
   $('#btn-add-friend').onclick = () => addFriend();
   $('#in-friend').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
