@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=41';
-import { Board, PAL } from '../src/board.js?v=41';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=41';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=42';
+import { Board, PAL } from '../src/board.js?v=42';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=42';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -127,7 +127,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=41'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=42'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -895,6 +895,7 @@ LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPop
 const CFG_GROUPS = [
   { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
   { t: 'লগইন', ic: 'players', keys: ['phone_login_enabled', 'old_email_login_enabled'] },
+  { t: 'সাজঘর আর বন্ধুকে উপহার', ic: 'buys', keys: ['cosmetics_enabled', 'gifts_enabled', 'gift_daily_max'] },
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
@@ -902,7 +903,7 @@ const CFG_GROUPS = [
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', ic: 'config', test: () => true },
 ];
-LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms(), loadLogins()]);
+LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms(), loadLogins(), loadCosmetics()]);
 // v35: Cloudflare TURN keys, kept on the server; the panel only sees whether they are set
 function showTurn(st) {
   const line = (x, el) => { $(el).textContent = x && x.set ? `বসানো আছে: ${x.masked} · ${when(x.updated_at)}` : 'এখনো বসানো হয়নি'; };
@@ -954,6 +955,27 @@ async function loadLogins() {
         + (r.email_only ? `<p class="hint">${num(r.email_only)} জনের শুধু আগের ইমেইল একাউন্ট আছে। এরা এই ফোনে লগইন থাকলে খেলতে পারে; লগআউট হলে ঢুকতে "আগের ইমেইল একাউন্টে ঢোকার লিংক" চালু রাখো, আর ঢোকার পর Google বা ফোন যোগ করতে বলো।</p>` : '<p class="hint">কারো শুধু ইমেইল একাউন্ট নেই, তাই ইমেইলের লিংক বন্ধ রাখা যায়।</p>')
       : `<span><b>${num(r.total)}</b>মোট একাউন্ট</span>`;
   } catch (e) { el.textContent = 'হিসাব আনা গেল না: ' + (e.message || e); }
+}
+
+// v42: the dress-up room: each item's price, on or off, and how many were bought or given
+const CZ_KIND = { dice: '🎲 ছক্কা', token: '♟️ ঘুটি', frame: '🖼️ ফ্রেম', throws: '🎉 প্যাক' };
+async function loadCosmetics() {
+  const box = $('#cz-admin');
+  try {
+    const r = await rpc('admin_cosmetics');
+    $('#cz-admin-sum').innerHTML = `<span><b>${num(r.today_gifts)}</b>আজকের উপহার</span><span><b>${num(r.coins_spent)}</b>মোট খরচ হওয়া কয়েন</span>`;
+    box.innerHTML = r.items.map(x => `<div class="cz-row" data-id="${esc(x.id)}"><span class="cz-k">${CZ_KIND[x.kind] || x.kind}</span><b>${esc(x.name)}</b>
+      <small>কেনা ${num(x.bought)} · উপহার ${num(x.gifted)}</small>
+      <input type="number" min="10" max="100000" value="${x.price}" aria-label="দাম">
+      <label class="cz-on"><input type="checkbox" ${x.active ? 'checked' : ''}> চালু</label><button>সেভ</button></div>`).join('');
+    box.querySelectorAll('.cz-row').forEach(row => row.querySelector('button').onclick = async () => {
+      const price = +row.querySelector('input[type=number]').value, active = row.querySelector('input[type=checkbox]').checked;
+      try {
+        const res = await rpc('admin_set_cosmetic', { p_id: row.dataset.id, p_price: price, p_active: active });
+        toast(res.ok ? 'সেভ হয়েছে' : res.reason === 'bad_price' ? 'দাম ১০ থেকে ১,০০,০০০ কয়েনের মধ্যে রাখো' : 'হলো না', !res.ok);
+      } catch (e) { toast(e.message || String(e), true); }
+    });
+  } catch (e) { box.textContent = 'তালিকা আনা গেল না: ' + (e.message || e); }
 }
 
 // v38: your own SMS gateway for phone login codes (set up for BulkSMS Dhaka by default)

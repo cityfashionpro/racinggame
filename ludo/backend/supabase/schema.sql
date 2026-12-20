@@ -1302,6 +1302,192 @@ begin
         order by l.created_at desc limit greatest(1, least(p_limit, 200))) x));
 end $$;
 
+-- ---------------------------------------------------------------- v42: the dress-up room (সাজঘর) and gifts to friends
+-- Dice skins, token badges, profile frames and a special throw pack. A player buys them with coins
+-- for themselves, or buys one as a gift for a friend. The item lands in the friend's room.
+-- Coins never move from one player to another, and an item can never be sold, swapped back or
+-- turned into coins: it only changes how things look. The game itself is the same for everyone.
+create table if not exists public.cosmetics (
+  id text primary key check (id ~ '^[a-z0-9_]{2,24}$'),
+  kind text not null check (kind in ('dice', 'token', 'frame', 'throws')),
+  name text not null,
+  price int not null check (price between 10 and 100000),
+  active boolean not null default true,
+  sort int not null default 0
+);
+insert into public.cosmetics (id, kind, name, price, sort) values
+  ('dice_ruby', 'dice', 'রুবি লাল ছক্কা', 200, 1),
+  ('dice_ocean', 'dice', 'সাগর নীল ছক্কা', 200, 2),
+  ('dice_mint', 'dice', 'পুদিনা সবুজ ছক্কা', 200, 3),
+  ('dice_candy', 'dice', 'ক্যান্ডি ছক্কা', 300, 4),
+  ('dice_gold', 'dice', 'সোনালি ছক্কা', 400, 5),
+  ('dice_galaxy', 'dice', 'আকাশগঙ্গা ছক্কা', 500, 6),
+  ('tok_star', 'token', 'তারার ঘুটি', 250, 11),
+  ('tok_heart', 'token', 'হৃদয়ের ঘুটি', 250, 12),
+  ('tok_flower', 'token', 'ফুলের ঘুটি', 250, 13),
+  ('tok_moon', 'token', 'চাঁদের ঘুটি', 300, 14),
+  ('tok_bolt', 'token', 'বিদ্যুতের ঘুটি', 350, 15),
+  ('tok_crown', 'token', 'মুকুটের ঘুটি', 500, 16),
+  ('fr_gold', 'frame', 'সোনার ফ্রেম', 200, 21),
+  ('fr_ice', 'frame', 'বরফের ফ্রেম', 250, 22),
+  ('fr_fire', 'frame', 'আগুনের ফ্রেম', 300, 23),
+  ('fr_flower', 'frame', 'ফুলের মালা', 300, 24),
+  ('fr_rainbow', 'frame', 'রংধনু ফ্রেম', 400, 25),
+  ('fr_royal', 'frame', 'রাজকীয় ফ্রেম', 600, 26),
+  ('pack_fest', 'throws', 'উৎসবের প্যাক', 600, 31)
+on conflict (id) do nothing;
+
+create table if not exists public.inventory (
+  user_id uuid not null references public.profiles on delete cascade,
+  item text not null references public.cosmetics on delete cascade,
+  from_user uuid references public.profiles on delete set null,   -- who gave it, if it was a gift
+  price int not null default 0,
+  created_at timestamptz not null default now(),
+  primary key (user_id, item)
+);
+create index if not exists inventory_from on public.inventory (from_user, created_at desc);
+alter table public.cosmetics enable row level security;
+alter table public.inventory enable row level security;
+
+-- what each player has put on: {"dice": "dice_gold", "token": "tok_star", "frame": "fr_fire"}
+alter table public.profiles add column if not exists equip jsonb not null default '{}';
+
+insert into public.app_config (key, value, note) values
+  ('cosmetics_enabled', 'true', 'সাজঘর চালু (ছক্কা, ঘুটি, ফ্রেম, প্যাক)'),
+  ('gifts_enabled', 'true', 'বন্ধুকে জিনিস উপহার চালু'),
+  ('gift_daily_max', '10', 'একজন দিনে কয়টা উপহার পাঠাতে পারে')
+on conflict (key) do nothing;
+
+create or replace function public.profile_json(p public.profiles) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'avatar', p.avatar, 'coins', p.coins, 'xp', p.xp,
+    'played', p.played, 'won', p.won, 'daily_last', p.daily_last, 'daily_streak', p.daily_streak, 'banned', p.banned,
+    'daily_ready', p.daily_last is distinct from public.today_bd(), 'country', p.country, 'lang', p.lang,
+    'win_streak', p.win_streak, 'cday_wins', case when p.cday = public.today_bd() then p.cday_wins else 0 end,
+    'equip', coalesce(p.equip, '{}'),
+    'inv', (select coalesce(jsonb_agg(i.item order by i.created_at), '[]') from public.inventory i where i.user_id = p.id));
+$$;
+
+-- the shop list, with what I have and, for a gift, what the friend already has
+create or replace function public.cosmetics_list(p_friend uuid default null) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); fr boolean := false;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if p_friend is not null then
+    fr := exists (select 1 from public.friendships where status = 'accepted' and least(requester, addressee) = least(me, p_friend) and greatest(requester, addressee) = greatest(me, p_friend));
+  end if;
+  return jsonb_build_object('ok', true,
+    'on', public.cfgb('cosmetics_enabled', true), 'gifts', public.cfgb('gifts_enabled', true),
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'kind', c.kind, 'name', c.name, 'price', c.price) order by c.sort, c.id), '[]') from public.cosmetics c where c.active),
+    'mine', (select coalesce(jsonb_agg(item), '[]') from public.inventory where user_id = me),
+    'friend', case when fr then (select coalesce(jsonb_agg(item), '[]') from public.inventory where user_id = p_friend) end);
+end $$;
+
+-- buy for myself, or (p_friend) as a gift: one step, so the coins and the item can't come apart
+create or replace function public.buy_cosmetic(p_item text, p_friend uuid default null, p_note text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; c public.cosmetics; f public.profiles; owner uuid; bal bigint; sent int;
+        note text := nullif(left(regexp_replace(coalesce(p_note, ''), '[\r\n\t]+', ' ', 'g'), 40), '');
+begin
+  p := public.me_checked();
+  if not public.cfgb('cosmetics_enabled', true) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+  select * into c from public.cosmetics where id = p_item and active;
+  if c.id is null then return jsonb_build_object('ok', false, 'reason', 'no_item'); end if;
+  owner := coalesce(p_friend, p.id);
+  if p_friend is not null then
+    if p_friend = p.id then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
+    if not public.cfgb('gifts_enabled', true) then return jsonb_build_object('ok', false, 'reason', 'gifts_off'); end if;
+    if not exists (select 1 from public.friendships where status = 'accepted' and least(requester, addressee) = least(p.id, p_friend) and greatest(requester, addressee) = greatest(p.id, p_friend)) then
+      return jsonb_build_object('ok', false, 'reason', 'not_friend');
+    end if;
+    select * into f from public.profiles where id = p_friend;
+    if f.id is null or f.banned then return jsonb_build_object('ok', false, 'reason', 'not_friend'); end if;
+    select count(*) into sent from public.inventory where from_user = p.id and created_at > now() - interval '1 day';
+    if sent >= public.cfgn('gift_daily_max', 10) then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+  end if;
+  if exists (select 1 from public.inventory where user_id = owner and item = c.id) then
+    return jsonb_build_object('ok', false, 'reason', 'owned');
+  end if;
+  if p.coins < c.price then return jsonb_build_object('ok', false, 'reason', 'coins', 'need', c.price - p.coins); end if;
+  bal := public.add_coins(p.id, -c.price, case when p_friend is null then 'item' else 'gift_item' end, c.id);
+  insert into public.inventory (user_id, item, from_user, price) values (owner, c.id, case when p_friend is not null then p.id end, c.price);
+  if p_friend is not null then
+    insert into public.notifications (user_id, from_user, kind, title, body, data)
+      values (p_friend, p.id, 'reward', p.name || ' তোমাকে উপহার দিয়েছে', '🎁 ' || c.name || coalesce(' · "' || note || '"', ''),
+        jsonb_build_object('gift', c.id, 'kind', c.kind, 'item_name', c.name, 'avatar', p.avatar, 'from', p.id, 'name', p.name, 'note', note));
+  end if;
+  return jsonb_build_object('ok', true, 'coins', bal, 'item', c.id);
+end $$;
+
+-- put on (or take off, p_item null) one thing of a kind; only what the player has
+create or replace function public.equip_cosmetic(p_kind text, p_item text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; k text := case when p_kind in ('dice', 'token', 'frame') then p_kind end;
+begin
+  p := public.me_checked();
+  if k is null then return jsonb_build_object('ok', false, 'reason', 'bad_kind'); end if;
+  if p_item is not null and not exists (select 1 from public.inventory i join public.cosmetics c on c.id = i.item where i.user_id = p.id and i.item = p_item and c.kind = k) then
+    return jsonb_build_object('ok', false, 'reason', 'not_owned');
+  end if;
+  update public.profiles set equip = case when p_item is null then coalesce(equip, '{}') - k else coalesce(equip, '{}') || jsonb_build_object(k, p_item) end
+    where id = p.id returning * into p;
+  return jsonb_build_object('ok', true, 'equip', p.equip);
+end $$;
+
+-- a friend's frame shows in the friends list and on their card
+create or replace function public.list_friends() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'avatar', o.avatar, 'code', o.code, 'status', f.status,
+           'incoming', f.status = 'pending' and f.addressee = auth.uid(),
+           'online', o.last_seen > now() - interval '2 minutes', 'last_seen', o.last_seen, 'frame', o.equip ->> 'frame')
+         order by (f.status = 'pending' and f.addressee = auth.uid()) desc, o.last_seen desc), '[]')
+  from public.friendships f
+  join public.profiles o on o.id = case when f.requester = auth.uid() then f.addressee else f.requester end
+  where auth.uid() in (f.requester, f.addressee);
+$$;
+
+create or replace function public.player_card(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare o public.profiles; f public.friendships;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select * into o from public.profiles where id = p_user;
+  if o.id is null then return jsonb_build_object('ok', false); end if;
+  select * into f from public.friendships where least(requester, addressee) = least(auth.uid(), o.id) and greatest(requester, addressee) = greatest(auth.uid(), o.id);
+  return jsonb_build_object('ok', true, 'id', o.id, 'name', o.name, 'avatar', o.avatar, 'country', o.country, 'xp', o.xp,
+    'played', o.played, 'won', o.won, 'code', case when o.id = auth.uid() or f.status = 'accepted' then o.code end,
+    'friend', case when o.id = auth.uid() then 'me' when f.id is null then 'none' when f.status = 'accepted' then 'yes'
+                   when f.requester = auth.uid() then 'sent' else 'incoming' end,
+    'since', o.created_at, 'frame', o.equip ->> 'frame',
+    'items', (select count(*) from public.inventory where user_id = o.id));
+end $$;
+
+-- admin: every item with its price, how many were bought and how many were gifts
+create or replace function public.admin_cosmetics() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'kind', c.kind, 'name', c.name, 'price', c.price, 'active', c.active,
+        'bought', (select count(*) from public.inventory i where i.item = c.id and i.from_user is null),
+        'gifted', (select count(*) from public.inventory i where i.item = c.id and i.from_user is not null)) order by c.sort, c.id), '[]') from public.cosmetics c),
+    'today_gifts', (select count(*) from public.inventory where from_user is not null and created_at >= date_trunc('day', now())),
+    'coins_spent', (select coalesce(-sum(delta), 0) from public.coin_tx where reason in ('item', 'gift_item')));
+end $$;
+
+create or replace function public.admin_set_cosmetic(p_id text, p_price int, p_active boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c public.cosmetics;
+begin
+  perform public.admin_check();
+  if p_price is null or p_price < 10 or p_price > 100000 then return jsonb_build_object('ok', false, 'reason', 'bad_price'); end if;
+  update public.cosmetics set price = p_price, active = coalesce(p_active, active) where id = p_id returning * into c;
+  if c.id is null then return jsonb_build_object('ok', false, 'reason', 'no_item'); end if;
+  perform public.admin_note('cosmetic', null, jsonb_build_object('id', c.id, 'price', c.price, 'active', c.active));
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- a player deletes their own account and everything kept about it (Play Store asks every app to offer this)
 create or replace function public.delete_my_account() returns jsonb
 language plpgsql security definer set search_path = public, auth as $$

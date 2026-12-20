@@ -1,5 +1,6 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=41';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=42';
+import { emblem } from './closet.js?v=42';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -156,10 +157,20 @@ export class Board {
     el('ellipse', { cx: 0.04, cy: 0.3, rx: 0.36, ry: 0.13, fill: '#00000040' }, inner);
     el('path', { d: 'M-0.34 0.26 Q-0.36 -0.02 -0.17 -0.12 A0.24 0.24 0 1 1 0.17 -0.12 Q0.36 -0.02 0.34 0.26 Q0 0.4 -0.34 0.26 Z', fill: `url(#tok-${color})`, stroke: PAL[color].dark, 'stroke-width': 0.05 }, inner);
     el('circle', { cx: 0, cy: -0.27, r: 0.1, fill: '#ffffffaa' }, inner);
+    g.badge = el('g', { class: 'badge' }, inner);   // v42: the badge the player wears
+    g.badge.innerHTML = emblem(this.skins && this.skins[color]);
     g.inner = inner;
     g.dataset.color = color;
     g.dataset.i = i;
     return g;
+  }
+
+  /** v42: the badge a colour's tokens wear (looks only) */
+  setSkin(color, id) {
+    this.skins = this.skins || {};
+    if ((this.skins[color] || '') === (id || '')) return;
+    this.skins[color] = id || '';
+    for (const g of (this.tokens && this.tokens[color]) || []) if (g.badge) g.badge.innerHTML = emblem(id);
   }
 
   /** set up tokens for a game (no animation) */

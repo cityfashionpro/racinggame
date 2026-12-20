@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=41';
-import { nativeAuth } from './native.js?v=41';
+import { CONFIG, cloudConfigured } from './config.js?v=42';
+import { nativeAuth } from './native.js?v=42';
 const NATIVE_BACK = 'com.ludoadda.game://auth';
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=41', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=42', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -250,6 +250,16 @@ export const cloud = {
   invite(uid, room) { return this.rpc('invite_friend', { p_friend: uid, p_room: room }); },
   challenge(uid, room, variant, entry) { return this.rpc('challenge_friend', { p_friend: uid, p_room: room, p_variant: variant, p_entry: entry | 0 }); },   // v39
   challengeNo(from, room) { return this.rpc('challenge_reply', { p_from: from, p_room: room }); },
+  // v42: the dress-up room. Coins only buy looks; nothing ever turns back into coins.
+  cosmetics(friend) { return this.rpc('cosmetics_list', { p_friend: friend || null }); },
+  buyItem(item, friend, note) { return this.rpc('buy_cosmetic', { p_item: item, p_friend: friend || null, p_note: note || null }); },
+  equip(kind, item) { return this.rpc('equip_cosmetic', { p_kind: kind, p_item: item || null }); },
+  setLooks(inv, equip) {
+    if (!this.profile) return;
+    if (inv) this.profile.inv = inv;
+    if (equip) this.profile.equip = equip;
+    emit('profile', this.profile);
+  },
 
   // ---- notifications ----
   seenId() { return +(localStorage.getItem(SEEN_KEY) || 0); },

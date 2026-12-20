@@ -1,21 +1,22 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=41';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=41';
-import { Board, PAL } from './board.js?v=41';
-import { sfx, sound, setSound } from './sound.js?v=41';
-import { chooseMove } from './bot.js?v=41';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=41';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=41';
-import { music } from './music.js?v=41';
-import { VoiceHost, VoiceClient } from './voice.js?v=41';
-import { cloud } from './cloud.js?v=41';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=41';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=41';
-import { CONFIG } from './config.js?v=41';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=41';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=41';
-import { probe, Door } from './match.js?v=41';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=41';
+import * as R from './rules.js?v=42';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=42';
+import { Board, PAL } from './board.js?v=42';
+import { sfx, sound, setSound } from './sound.js?v=42';
+import { chooseMove } from './bot.js?v=42';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=42';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=42';
+import { music } from './music.js?v=42';
+import { VoiceHost, VoiceClient } from './voice.js?v=42';
+import { cloud } from './cloud.js?v=42';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=42';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=42';
+import { CONFIG } from './config.js?v=42';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=42';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=42';
+import { probe, Door } from './match.js?v=42';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=42';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=42';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -56,7 +57,7 @@ function myName() {
   if (v) { store.set('name', v); if (PROFILE.name !== v) { PROFILE.name = v; saveProfile(PROFILE); renderProfile(); } return v; }
   return PROFILE.name || store.get('name') || 'খেলোয়াড়';
 }
-function me() { return { pid: PID, uid: cloud.ready ? cloud.uid : '', name: myName(), avatar: PROFILE.avatar, cc: PROFILE.country || '' }; }
+function me() { return { pid: PID, uid: cloud.ready ? cloud.uid : '', name: myName(), avatar: PROFILE.avatar, cc: PROFILE.country || '', sk: mySk() || undefined }; }
 
 // ---------- screens ----------
 let curScreen = 'home';
@@ -92,6 +93,7 @@ function overlay(id, on) {
 const SHEET_OPEN = {
   shop: () => openShop(), friends: () => openFriends(), profile: () => openProfile(), notes: () => openNotes(),
   settings: () => { renderSettings(); overlay('settings', true); },
+  closet: () => C.on() ? openCloset() : cloud.enabled && !cloud.banned ? cloud.on('ready', function once() { cloud.off && cloud.off('ready', once); if (!openCloset.done) { openCloset.done = 1; openCloset(); } }) : openCloset(),
 };
 let routeReady = false, applying = false, navPushed = 0, navSkip = 0, gameUrl = '';
 const inPlay = () => curScreen === 'game' || curScreen === 'lobby';
@@ -410,6 +412,11 @@ const game = {
       if (active) this.board.setActive(c);
       const d = b.querySelector('.dice');
       if (!d.dataset.v) this.face(d, this.dice?.[c] || 6);
+      // v42: what this player wears (dice, token badge, frame); in a one-phone game only the first player is you
+      const sk = seat && seat.kind === 'human' ? (S.kind === 'local' ? (i === mine[0] ? mySk() : null) : mine.includes(i) ? mySk() || cleanSkins(seat.sk) : cleanSkins(seat.sk)) : null;
+      setDice(d, sk && sk.d);
+      this.board.setSkin(c, sk && sk.t);
+      setFrame(b.querySelector('.av'), sk && sk.f);
     });
   },
 
@@ -1479,6 +1486,7 @@ function refreshHome() {
   renderChallenge();
   const tm = $('#tab-me .ti'); if (tm) tm.textContent = PROFILE.avatar || '🙂';
   $('#pc-av').textContent = PROFILE.avatar;
+  setFrame($('#pc-av'), C.on() && myEquip().frame);
   $('#pc-name').textContent = PROFILE.name || 'নাম দাও';
   const lv = levelOf(PROFILE);
   $('#pc-lvl').textContent = bn(lv.level);
@@ -1516,6 +1524,7 @@ function openProfile() {
     g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   });
   renderProfile();
+  $('#btn-closet-prof').classList.toggle('hidden', !czOn());
   overlay('profile', true);
 }
 // ---------- country ----------
@@ -1542,6 +1551,8 @@ async function openPlayerCard(i) {
   const name = seat.name || (st.players[i] && st.players[i].name) || 'খেলোয়াড়';
   const cc = mine ? PROFILE.country : seat.cc;
   $('#pcd-av').textContent = seat.kind === 'bot' ? (seat.avatar || '🤖') : seat.avatar || [...name][0];
+  setFrame($('#pcd-av'), seat.kind === 'human' ? (mine ? myEquip().frame : seat.sk && seat.sk.f) : '');
+  $('#pcd-gift').classList.add('hidden');
   $('#ov-pcard .pcard-sheet').style.setProperty('--pc', PAL[st.colors[i]].main);
   $('#pcd-friend').textContent = 'বন্ধু হিসেবে যোগ করো';
   $('#pcd-name').innerHTML = esc(name) + (seat.kind === 'bot' ? ' ' + AI_BADGE : '') + (mine ? ' <small>(তুমি)</small>' : '');
@@ -1576,7 +1587,10 @@ function renderThrows(i) {
   if (!show) return;
   const tabs = box.querySelector('.pt-tabs'), row = box.querySelector('.pt-row');
   tabs.innerHTML = THROW_GROUPS.map(([t], k) => `<button class="pt-tab${k === throwTab ? ' on' : ''}" role="tab" aria-selected="${k === throwTab}" data-t="${k}"><i>${THROW_GROUPS[k][2] || ''}</i>${t}</button>`).join('');
-  row.innerHTML = THROW_GROUPS[throwTab][1].map(([k, label], n) => `<button data-item="${k}" aria-label="${label}" style="--k:${n}">${throwIcon(k)}<span>${label}</span></button>`).join('');
+  if (throwTab >= THROW_GROUPS.length) throwTab = 0;
+  const pack = THROW_GROUPS[throwTab][3], locked = !!pack && !(C.on() && owns(pack));   // v42: a pack's throws are for its owners
+  row.innerHTML = THROW_GROUPS[throwTab][1].map(([k, label], n) => `<button data-item="${k}" aria-label="${label}" style="--k:${n}"${locked ? ' class="locked"' : ''}>${throwIcon(k)}<span>${label}</span></button>`).join('');
+  row.classList.toggle('locked', locked);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => { throwTab = +b.dataset.t; sfx.click(); renderThrows(i); });
   const wait = () => {
     const left = Math.ceil((throwReady - Date.now()) / 1000);
@@ -1585,6 +1599,13 @@ function renderThrows(i) {
     row.querySelectorAll('button').forEach(b => b.disabled = left > 0);
     if (left > 0 && !box.classList.contains('hidden')) setTimeout(wait, 400);
   };
+  if (locked) {
+    row.dataset.wait = czOn() ? '🔒 সাজঘর থেকে উৎসবের প্যাক কিনলে ছুড়তে পারবে' : '🔒 অনলাইন একাউন্টে ঢুকে সাজঘর থেকে প্যাকটা নাও';
+    box.classList.remove('cool');
+    row.querySelectorAll('button').forEach(b => b.onclick = () => { if (!czOn()) return; sfx.click(); cardSeat = null; overlay('pcard', false); openCloset({ tab: 'throws' }); });
+    return;
+  }
+  row.classList.remove('locked');
   wait();
   row.querySelectorAll('button').forEach(b => b.onclick = () => {
     if (!sendThrow(i, b.dataset.item)) return wait();
@@ -1614,7 +1635,9 @@ async function openFriendCard(f) {
   const sheet = $('#ov-pcard .pcard-sheet');
   sheet.style.setProperty('--pc', '#8b5cf6');
   $('#pcd-av').textContent = f.avatar || '🙂';
+  setFrame($('#pcd-av'), f.frame);
   $('#pcd-name').textContent = f.name || 'বন্ধু';
+  $('#pcd-gift').classList.toggle('hidden', !(f.status === 'accepted' && czOn() && cloud.cfg('gifts_enabled', true) !== false));
   const seen = f.online ? '🟢 অনলাইনে আছে' : f.last_seen ? timeAgo(f.last_seen) + ' দেখা গেছে' : '';
   $('#pcd-cc').textContent = seen;
   $('#pcd-throws').classList.add('hidden');
@@ -1632,6 +1655,7 @@ async function openFriendCard(f) {
     const cc = r.country ? `${ccFlag(r.country)} ${countryName(r.country, LANG())}` : '';
     $('#pcd-cc').textContent = [cc, seen].filter(Boolean).join(' · ');
     showCardStats({ played: r.played, won: r.won, xp: r.xp }, r.code ? `বন্ধুর কোড ${r.code}` : '');
+    if (r.frame) setFrame($('#pcd-av'), r.frame);
   } catch { if (cardSeat && cardSeat.uid === f.id) showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
 }
 function closeCard() {
@@ -1794,6 +1818,8 @@ function cloudProfile(p) {
   else if (!p.country && PROFILE.country && !cloudProfile.sent) { cloudProfile.sent = true; cloud.setCountry(PROFILE.country); }
   const before = PROFILE.coins;
   PROFILE.coins = p.coins; PROFILE.xp = Math.max(PROFILE.xp || 0, p.xp || 0);
+  if (Array.isArray(p.inv)) PROFILE.inv = p.inv;
+  if (p.equip && typeof p.equip === 'object') PROFILE.equip = p.equip;
   saveProfile(PROFILE);
   refreshHome();
   if (before !== p.coins) C.coinAnim($('#pc-coins'));
@@ -1873,6 +1899,7 @@ function onNote(n) {
     return;
   }
   if (n.kind === 'invite' && n.data && n.data.room) { if (!(S && S.code === n.data.room)) showInvite(n); return; }
+  if (n.data && n.data.gift) { cloud.heartbeat(); if (!inPlay()) { showGift(n); return; } }   // v42: a friend sent a gift
   netbar(`🔔 ${n.title}${n.body ? ': ' + n.body : ''}`, true, 4500);
 }
 async function claimDaily() {
@@ -1888,6 +1915,161 @@ async function claimDaily() {
 function cloudErr(e) {
   if (cloud.banned) return 'তোমার অনলাইন একাউন্ট বন্ধ করা হয়েছে।';
   return 'সার্ভারে পৌঁছানো গেল না। ইন্টারনেট চেক করে আবার চেষ্টা করো।';
+}
+
+// ---------- v42: the dress-up room (সাজঘর) and gifts to friends ----------
+// Coins buy looks only: a dice skin, a token badge, a profile frame or a throw pack. A player
+// buys one for themselves or as a gift for a friend; the server takes the coins and gives the
+// item in one step. Coins never go from one player to another, and items never turn back into coins.
+let CZ = { tab: 'dice', list: null, friend: null, pick: null, note: 0, back: null, busy: false };
+const GIFT_NOTES = ['শুভ কামনা!', 'তুমি সেরা!', 'চলো খেলি!', 'জন্মদিনের শুভেচ্ছা!', 'ধন্যবাদ বন্ধু!'];
+const czOn = () => C.on() && cloud.cfg('cosmetics_enabled', true) !== false && cloud.cfg('cosmetics_enabled', true) !== 'false';
+function myEquip() { return PROFILE.equip && typeof PROFILE.equip === 'object' ? PROFILE.equip : {}; }
+function owns(id) { return Array.isArray(PROFILE.inv) && PROFILE.inv.includes(id); }
+function mySk() { if (!C.on()) return null; const e = myEquip(); return cleanSkins({ d: e.dice, t: e.token, f: e.frame }); }
+const KIND_OF = id => id.startsWith('dice_') ? 'dice' : id.startsWith('tok_') ? 'token' : id.startsWith('fr_') ? 'frame' : 'throws';
+
+async function openCloset(opt = {}) {
+  if (!czOn()) { message(C.on() ? 'সাজঘর এখন বন্ধ আছে।' : 'সাজঘর ব্যবহার করতে অনলাইন একাউন্টে ঢোকো।'); return; }
+  const f = opt.friend || null;
+  CZ = { tab: opt.tab || 'dice', list: null, friend: f, pick: null, note: 0, back: opt.back || null, busy: false };
+  $('#cz-title').textContent = f ? `${f.name || 'বন্ধু'}-কে উপহার` : 'সাজঘর';
+  $('#cz-sub').textContent = f ? 'তোমার কয়েনে কেনা জিনিস সোজা বন্ধুর কাছে যাবে' : 'ছক্কা, ঘুটি আর ফ্রেম দিয়ে নিজেকে সাজাও';
+  const to = $('#cz-to');
+  to.classList.toggle('hidden', !f);
+  if (f) { to.textContent = f.avatar || '🙂'; setFrame(to, f.frame); }
+  $('#cz-bal').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
+  $('#ov-closet .closet-sheet').classList.toggle('gift-mode', !!f);
+  overlay('closet', true);
+  renderCloset();
+  try {
+    const r = await cloud.cosmetics(f && f.id);
+    if (!$('#ov-closet').classList.contains('hidden') && CZ.friend === f) {
+      CZ.list = r;
+      if (Array.isArray(r.mine)) cloud.setLooks(r.mine, null);
+    }
+  } catch (e) { CZ.list = { err: cloudErr(e) }; }
+  renderCloset();
+}
+function renderCloset() {
+  const L = CZ.list, f = CZ.friend;
+  $('#cz-tabs').innerHTML = KIND_TABS.map(([k, ic, t]) => `<button role="tab" class="${k === CZ.tab ? 'on' : ''}" data-k="${k}" aria-selected="${k === CZ.tab}"><i>${ic}</i>${t}</button>`).join('');
+  $$('#cz-tabs button').forEach(b => b.onclick = () => { sfx.click(); CZ.tab = b.dataset.k; CZ.pick = null; renderCloset(); });
+  const grid = $('#cz-grid');
+  $('#cz-send').classList.add('hidden');
+  if (!L) { grid.innerHTML = '<p class="cz-empty">লোড হচ্ছে…</p>'; return; }
+  if (L.err) { grid.innerHTML = `<p class="cz-empty">${esc(L.err)}</p>`; return; }
+  if (f && (L.friend == null || L.gifts === false)) { grid.innerHTML = `<p class="cz-empty">${L.gifts === false ? 'উপহার পাঠানো এখন বন্ধ আছে।' : 'শুধু বন্ধুকে উপহার দেওয়া যায়।'}</p>`; return; }
+  const items = (L.items || []).filter(x => x.kind === CZ.tab);
+  const eq = myEquip(), theirs = f ? L.friend || [] : [];
+  grid.innerHTML = items.map(x => {
+    const mine = owns(x.id), has = f ? theirs.includes(x.id) : mine, on = !f && eq[x.kind] === x.id;
+    const tag = f ? (has ? '<em class="have">বন্ধুর আছে</em>' : `<em class="price"><span class="coin"></span>${bn(x.price)}</em>`)
+      : on ? '<em class="worn">✓ লাগানো</em>' : has ? `<em class="own">${x.kind === 'throws' ? '✓ তোমার' : 'লাগাও'}</em>` : `<em class="price"><span class="coin"></span>${bn(x.price)}</em>`;
+    return `<button class="cz-it${has ? ' has' : ''}${on ? ' on' : ''}${CZ.pick === x.id ? ' sel' : ''}" data-id="${esc(x.id)}" ${f && has ? 'disabled' : ''}>
+      <span class="cz-pv">${preview(x.id, PROFILE.avatar)}</span><b>${esc(x.name)}</b>${tag}</button>`;
+  }).join('') || '<p class="cz-empty">এখানে এখন কিছু নেই।</p>';
+  $$('#cz-grid .cz-it').forEach(b => b.onclick = () => czTap(b.dataset.id));
+  if (CZ.pick) czShowSend();
+}
+async function czTap(id) {
+  sfx.click();
+  const x = (CZ.list.items || []).find(i => i.id === id);
+  if (!x) return;
+  if (!CZ.friend && owns(id)) {   // my own thing: put it on, or take it off
+    if (x.kind === 'throws') { toast('খেলায় খেলোয়াড়ের ছবিতে চাপ দিয়ে ছুড়তে পারবে'); return; }
+    const off = myEquip()[x.kind] === id;
+    try {
+      const r = await cloud.equip(x.kind, off ? null : id);
+      if (r && r.ok) { cloud.setLooks(null, r.equip); toast(off ? 'খুলে রাখা হলো' : '✓ লাগানো হলো'); }
+    } catch (e) { message(cloudErr(e)); }
+    renderCloset();
+    return;
+  }
+  CZ.pick = CZ.pick === id ? null : id;
+  renderCloset();
+}
+function czShowSend() {
+  const x = (CZ.list.items || []).find(i => i.id === CZ.pick);
+  if (!x) return;
+  const f = CZ.friend, box = $('#cz-send');
+  box.classList.remove('hidden');
+  $('#cz-pv').innerHTML = preview(x.id, f ? f.avatar || '🙂' : PROFILE.avatar);
+  $('#cz-pname').textContent = x.name;
+  const short = (PROFILE.coins || 0) < x.price;
+  $('#cz-pprice').innerHTML = `<span class="coin"></span>${bn(x.price)} কয়েন${short ? ` · <i class="short">আরও ${bn(x.price - (PROFILE.coins || 0))} লাগবে</i>` : ''}`;
+  const notes = $('#cz-notes');
+  notes.classList.toggle('hidden', !f);
+  notes.innerHTML = f ? GIFT_NOTES.map((t, k) => `<button class="${k === CZ.note ? 'on' : ''}" data-n="${k}">${t}</button>`).join('') : '';
+  notes.querySelectorAll('button').forEach(b => b.onclick = () => { sfx.click(); CZ.note = +b.dataset.n; czShowSend(); });
+  const go = $('#cz-go');
+  go.textContent = short ? '🪙 কয়েন কেনো' : f ? `🎁 ${f.name || 'বন্ধু'}-কে পাঠাও` : 'কিনে লাগাও';
+  go.disabled = CZ.busy;
+  go.onclick = () => short ? (overlay('closet', false), openShop()) : czBuy(x);
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+async function czBuy(x) {
+  if (CZ.busy) return;
+  const f = CZ.friend, go = $('#cz-go');
+  CZ.busy = true; go.disabled = true;
+  try {
+    const r = await cloud.buyItem(x.id, f && f.id, f ? GIFT_NOTES[CZ.note] : null);
+    if (r && r.ok) {
+      cloud.setCoins(r.coins);
+      $('#cz-bal').textContent = bn((r.coins || 0).toLocaleString('en-US'));
+      sfx.coin(); confetti();
+      if (f) {
+        CZ.list.friend = [...(CZ.list.friend || []), x.id];
+        netbar(`🎁 ${f.name || 'বন্ধু'}-কে ${x.name} পাঠানো হয়েছে`, true, 3500);
+      } else {
+        cloud.setLooks([...(PROFILE.inv || []), x.id], null);
+        if (x.kind !== 'throws') { const e = await cloud.equip(x.kind, x.id).catch(() => null); if (e && e.ok) cloud.setLooks(null, e.equip); }
+        toast(x.kind === 'throws' ? '✓ প্যাক তোমার! খেলায় ছুড়ে দেখো' : '✓ কেনা হলো, লাগানো হয়েছে');
+      }
+      CZ.pick = null;
+    } else {
+      const why = { owned: f ? 'এটা বন্ধুর আগে থেকেই আছে' : 'এটা আগে থেকেই তোমার আছে', coins: `কয়েন কম আছে, আরও ${bn((r && r.need) || 0)} লাগবে`,
+        not_friend: 'শুধু বন্ধুকে উপহার দেওয়া যায়', self: 'নিজেকে উপহার দেওয়া যায় না', limit: 'আজ অনেক উপহার পাঠিয়েছ, কাল আবার পাঠাতে পারবে',
+        off: 'সাজঘর এখন বন্ধ আছে', gifts_off: 'উপহার পাঠানো এখন বন্ধ আছে', no_item: 'এই জিনিসটা এখন পাওয়া যাচ্ছে না' };
+      message(why[r && r.reason] || 'হলো না, আবার চেষ্টা করো।');
+    }
+  } catch (e) { message(cloudErr(e)); }
+  CZ.busy = false;
+  renderCloset();
+}
+function closeCloset() {
+  const back = CZ.back;
+  overlay('closet', false);
+  CZ.friend = null;
+  if (back) back();
+}
+
+// a friend's gift arrives: the box opens and shows what's inside
+let giftShown = null;
+function showGift(n) {
+  const d = n.data || {}, id = String(d.gift || '');
+  if (!/^[a-z0-9_]{2,24}$/.test(id) || giftShown === n.id) return;
+  giftShown = n.id;
+  const kind = KIND_OF(id);
+  $('#gf-item').innerHTML = preview(id, PROFILE.avatar);
+  $('#gf-title').textContent = `${d.name || 'বন্ধু'} তোমাকে উপহার দিয়েছে!`;
+  $('#gf-name').textContent = d.item_name || '';
+  const note = $('#gf-note');
+  note.textContent = d.note ? `“${d.note}”` : '';
+  note.classList.toggle('hidden', !d.note);
+  const wear = $('#gf-wear');
+  wear.textContent = kind === 'throws' ? 'দারুণ!' : 'এখনই লাগাও';
+  wear.onclick = async () => {
+    overlay('gift', false);
+    if (kind === 'throws') return;
+    try { const r = await cloud.equip(kind, id); if (r && r.ok) { cloud.setLooks(null, r.equip); toast('✓ লাগানো হলো'); } } catch (e) { message(cloudErr(e)); }
+  };
+  $('#gf-later').onclick = () => overlay('gift', false);
+  const box = $('#gf-box');
+  box.classList.remove('open'); void box.offsetWidth;
+  overlay('gift', true);
+  sfx.coin();
+  setTimeout(() => { box.classList.add('open'); confetti(); }, 650);
 }
 
 // ---------- v39: challenge a friend who is online ----------
@@ -1997,7 +2179,7 @@ async function renderFriends() {
   }
   if (!fs.length) { list.innerHTML = `<li class="empty">${friendsMode ? 'এখনো কোনো বন্ধু নেই। মূল মেনুর "বন্ধু" থেকে কোড দিয়ে যোগ করো।' : 'বন্ধুর কোড লিখে যোগ করো, বা তোমার কোডটা বন্ধুকে পাঠাও।'}</li>`; return; }
   list.innerHTML = fs.map(f => `<li data-id="${esc(f.id)}">
-      <span class="fr-av">${esc(f.avatar)}<i class="${f.online ? 'on' : ''}"></i></span>
+      <span class="fr-av"${f.frame && /^fr_[a-z]+$/.test(f.frame) ? ` data-fr="${f.frame}"` : ''}>${esc(f.avatar)}<i class="${f.online ? 'on' : ''}"></i></span>
       <span class="fr-tx"><b>${esc(f.name)}</b><small>${f.status === 'pending' ? (f.incoming ? 'তোমাকে বন্ধু হতে বলেছে' : 'অনুরোধ পাঠানো হয়েছে') : (f.online ? 'অনলাইনে আছে' : timeAgo(f.last_seen) + ' দেখা গেছে')}</small></span>
       ${f.incoming ? '<button class="fr-yes">নাও</button><button class="fr-no">না</button>'
         : friendsMode ? '<button class="fr-inv">ডাকো</button>'
@@ -2049,6 +2231,7 @@ const PILE = n => '<span class="pile">' + Array.from({ length: n }, (_, i) => `<
 let shopBusy = false;
 async function openShop() {
   overlay('shop', true);
+  $('#btn-closet-shop').classList.toggle('hidden', !czOn());
   $('#shop-bal').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
   const app = isNativeApp();
   const online = C.on();
@@ -2631,6 +2814,11 @@ function wire() {
   $('#btn-add-friend').onclick = () => addFriend();
   $('#pcd-friend').onclick = () => cardFriend();
   $('#pcd-x').onclick = () => closeCard();
+  // v42: the dress-up room and gifts
+  $('#pcd-gift').onclick = () => { const f = cardSeat && cardSeat.friend; if (!f) return; sfx.click(); cardSeat = null; overlay('pcard', false); openCloset({ friend: f, back: () => openFriendCard(f) }); };
+  $('#cz-x').onclick = () => closeCloset();
+  $('#btn-closet-shop').onclick = () => { sfx.click(); overlay('shop', false); openCloset({ back: () => openShop() }); };
+  $('#btn-closet-prof').onclick = () => { sfx.click(); closeProfile(); openCloset({ back: () => openProfile() }); };
   $('#ov-pcard').addEventListener('click', e => { if (e.target.id === 'ov-pcard') { cardSeat = null; overlay('pcard', false); } });
   $('#in-friend').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
   $('#in-friend').addEventListener('keydown', e => { if (e.key === 'Enter') addFriend(); });

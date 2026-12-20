@@ -1,7 +1,8 @@
 // v33: funny things players throw at each other's picture during a game.
 // An item flies from the sender's picture to the target's, then the target's
 // picture plays a short cartoon for a few seconds. Everyone in the room sees it.
-import { throwSfx } from './sound.js?v=41';
+import { throwSfx } from './sound.js?v=42';
+import { PACK_THROWS } from './closet.js?v=42';
 
 const svg = (inner, vb = '0 0 40 40') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 
@@ -27,6 +28,11 @@ const ART = {
   clown: svg('<circle cx="20" cy="20" r="11" fill="#ff3b3b"/><circle cx="16" cy="16" r="3.4" fill="#fff" opacity=".6"/><circle cx="20" cy="20" r="11" fill="none" stroke="#b80f1f" stroke-width="1.5"/>'),
   tickle: svg('<path d="M30 4C20 8 10 18 6 34c8-6 20-14 24-30z" fill="#ffd9f0" stroke="#e88cc4" stroke-width="1.4"/><path d="M6 34C14 22 22 12 30 4" stroke="#c45a9a" stroke-width="1.4" fill="none"/><path d="M12 24l5 1M15 19l5 1M19 14l5 1" stroke="#e88cc4" stroke-width="1.2" stroke-linecap="round"/>'),
   chili: svg('<path d="M27 9c-3 0-4 2-5 5-2 8-7 15-15 19-2 1-1 3 1 3 12-1 20-9 22-21 0-3-1-6-3-6z" fill="#e8262f"/><path d="M25 13c-1 7-5 13-11 17" stroke="#ff8a7a" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M27 9c0-3 2-5 5-5" stroke="#2f9a46" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M23 10c2-2 6-2 7 0" fill="#3fbf5a"/>'),
+  // v42: the festival pack
+  firework: svg('<g stroke-width="2.4" stroke-linecap="round"><path d="M20 20L20 5M20 20L31 9M20 20L35 20M20 20L31 31M20 20L20 35M20 20L9 31M20 20L5 20M20 20L9 9" stroke="#ffd23d"/><path d="M20 12L20 8M26 14L29 11M28 20L32 20M26 26L29 29M20 28L20 32M14 26L11 29M12 20L8 20M14 14L11 11" stroke="#ff4d8d"/></g><circle cx="20" cy="20" r="3.2" fill="#fff"/><circle cx="20" cy="5" r="2" fill="#4f8cff"/><circle cx="35" cy="20" r="2" fill="#22c8b0"/><circle cx="20" cy="35" r="2" fill="#8b5cf6"/><circle cx="5" cy="20" r="2" fill="#ff7a3d"/>'),
+  trophy: svg('<path d="M12 6h16v8c0 6-4 10-8 10s-8-4-8-10z" fill="#ffc83d"/><path d="M12 9H7c0 6 3 8 6 8M28 9h5c0 6-3 8-6 8" stroke="#e0a000" stroke-width="2.4" fill="none"/><rect x="18" y="23" width="4" height="6" fill="#e0a000"/><rect x="12" y="29" width="16" height="5" rx="1.5" fill="#8a5a2b"/><path d="M15 9c0 5 1 8 3 10" stroke="#fff6c2" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M20 10l1.4 2.8 3 .4-2.2 2 .6 3-2.8-1.5-2.8 1.5.6-3-2.2-2 3-.4z" fill="#fff"/>'),
+  rainbow: svg('<path d="M4 30a16 16 0 0 1 32 0" stroke="#ff4d5e" stroke-width="3.4" fill="none"/><path d="M7.4 30a12.6 12.6 0 0 1 25.2 0" stroke="#ffb03d" stroke-width="3.4" fill="none"/><path d="M10.8 30a9.2 9.2 0 0 1 18.4 0" stroke="#3fd16b" stroke-width="3.4" fill="none"/><path d="M14.2 30a5.8 5.8 0 0 1 11.6 0" stroke="#4f8cff" stroke-width="3.4" fill="none"/><ellipse cx="6" cy="31" rx="5" ry="3" fill="#fff"/><ellipse cx="34" cy="31" rx="5" ry="3" fill="#fff"/>'),
+  giftbox: svg('<rect x="7" y="17" width="26" height="18" rx="2" fill="#ff4d8d"/><rect x="5" y="12" width="30" height="7" rx="2" fill="#ff7aa8"/><rect x="18" y="12" width="4" height="23" fill="#ffd23d"/><path d="M20 12c-4-6-11-6-10-1 1 3 6 2 10 1zM20 12c4-6 11-6 10-1-1 3-6 2-10 1z" fill="#ffd23d"/><path d="M9 21h6" stroke="#fff8" stroke-width="2" stroke-linecap="round"/>'),
 };
 const FACE = { cry: '😭', angry: '😡', kiss: '💋', laugh: '😂', clap: '👏', sleepy: '😴', chicken: '🐔', frog: '🐸', duck: '🦆', disco: '🪩', ghost: '👻', cat: '🐱' };
 // v39: groups on the card: playful pranks, nice or silly feelings, and (v40) things to laugh at
@@ -37,6 +43,7 @@ export const THROW_GROUPS = [
     ['laugh', 'হাসি'], ['sleepy', 'ঘুম'], ['chili', 'ঝাল'], ['cry', 'কান্না'], ['angry', 'রাগ']], '💖'],
   ['হাসির', [['chicken', 'মুরগি'], ['frog', 'ব্যাঙ'], ['duck', 'হাঁস'], ['cat', 'বিড়াল'], ['ghost', 'ভূত'],
     ['glasses', 'সানগ্লাস'], ['mustache', 'গোঁফ'], ['clown', 'জোকার'], ['tickle', 'কাতুকুতু'], ['disco', 'ডিস্কো']], '😂'],
+  ['উৎসব', PACK_THROWS.pack_fest, '🎉', 'pack_fest'],   // v42: only for players who have the festival pack
 ];
 THROW_GROUPS[0][2] = '🥚';
 export const THROW_LIST = THROW_GROUPS.flatMap(g => g[1]);
@@ -45,7 +52,8 @@ export function throwIcon(item) { return ART[item] || `<span class="tf-face">${F
 // how long the cartoon on the target's picture lasts (ms)
 const LAST = { egg: 3000, bomb: 3600, tomato: 2600, slipper: 2800, cry: 3000, angry: 2600, kiss: 2600, laugh: 2600,
   cake: 2900, balloon: 2600, snow: 3000, banana: 2600, pillow: 2600, mosquito: 3000, rose: 2800, party: 2800, clap: 2600, crown: 3000, sleepy: 3200, chili: 2800,
-  chicken: 3000, frog: 2800, duck: 3000, cat: 2600, ghost: 2600, glasses: 3000, mustache: 2800, clown: 2400, tickle: 2800, disco: 3200 };
+  chicken: 3000, frog: 2800, duck: 3000, cat: 2600, ghost: 2600, glasses: 3000, mustache: 2800, clown: 2400, tickle: 2800, disco: 3200,
+  firework: 3200, trophy: 3200, rainbow: 3200, giftbox: 3000 };
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const center = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r]; };
@@ -200,6 +208,27 @@ function impact(toEl, item) {
       throwSfx.disco();
       L.innerHTML = `<div class="tf-ball">🪩</div><div class="tf-lights"></div><div class="tf-boing">${bn ? 'নাচো!' : 'DANCE!'}</div>`;
       for (let k = 0; k < 3; k++) setTimeout(() => bits(L, 6, 'tf-confetti', { spread: 50, up: 40, fall: 50, dur: 900 }), k * 700);
+      break;
+    // ---------------- v42: the festival pack
+    case 'firework':
+      throwSfx.firework();
+      L.innerHTML = `<div class="tf-glow"></div>` + [0, 1, 2, 3].map(k => `<i class="tf-burst" style="--k:${k};--x:${Math.round(rnd(-40, 40))}px;--y:${Math.round(rnd(-50, 10))}px"></i>`).join('') + `<div class="tf-boing">${bn ? 'বাহ!' : 'WOW!'}</div>`;
+      for (let k = 0; k < 3; k++) setTimeout(() => bits(L, 7, 'tf-spark', { spread: 56, up: 60, fall: 30, dur: 900, html: '✦' }), 200 + k * 600);
+      break;
+    case 'trophy':
+      throwSfx.trophy();
+      L.innerHTML = `<div class="tf-glow gold"></div><div class="tf-trophy">${ART.trophy}</div><div class="tf-boing">${bn ? 'সেরা!' : 'CHAMP!'}</div>`;
+      setTimeout(() => bits(L, 12, 'tf-confetti', { spread: 70, up: 70, fall: 60, dur: 1500 }), 700);
+      break;
+    case 'rainbow':
+      throwSfx.rainbow();
+      L.innerHTML = `<div class="tf-rainbow">${svg('<path d="M6 46a44 44 0 0 1 88 0" stroke="#ff4d5e"/><path d="M14 46a36 36 0 0 1 72 0" stroke="#ffb03d"/><path d="M22 46a28 28 0 0 1 56 0" stroke="#ffe14d"/><path d="M30 46a20 20 0 0 1 40 0" stroke="#3fd16b"/><path d="M38 46a12 12 0 0 1 24 0" stroke="#4f8cff"/>', '0 0 100 50')}</div><div class="tf-boing">${bn ? 'অসাধারণ!' : 'AMAZING!'}</div>`;
+      setTimeout(() => bits(L, 8, 'tf-spark', { spread: 60, up: 30, fall: 20, dur: 1100, html: '✦' }), 900);
+      break;
+    case 'giftbox':
+      throwSfx.giftbox();
+      L.innerHTML = `<div class="tf-gift">${ART.giftbox}</div><div class="tf-boing">${bn ? 'উপহার!' : 'A GIFT!'}</div>`;
+      setTimeout(() => { bits(L, 14, 'tf-confetti', { spread: 70, up: 80, fall: 60, dur: 1500 }); bits(L, 5, 'tf-heart', { spread: 40, up: 70, fall: -20, dur: 1600, html: '💖' }); }, 650);
       break;
     // ---------------- v39
     case 'cake':

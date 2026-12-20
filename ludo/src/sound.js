@@ -1,5 +1,5 @@
 // Small synthesized sounds (no audio files).
-import { audioCtx, bus, settings, setSetting } from './audio.js?v=41';
+import { audioCtx, bus, settings, setSetting } from './audio.js?v=42';
 export const sound = { get on() { return settings.sfxOn; } };
 
 function ac() {
@@ -140,6 +140,11 @@ export const throwSfx = {
   clown() { [0, 0.32].forEach(at => { tone(420, 0.18, { type: 'square', vol: 0.09, at }); tone(316, 0.18, { type: 'square', vol: 0.07, at }); }); },
   tickle() { [0, 1, 2, 3, 4, 5].forEach(i => wobble(900 + (i % 2) * 120, 820, 0.1, { type: 'triangle', vol: 0.08, at: i * 0.13, rate: 35, depth: 70 })); },
   disco() { for (let i = 0; i < 8; i++) { tone(60, 0.12, { type: 'sine', vol: 0.22, at: i * 0.25, slide: -20 }); noise(0.04, { freq: 7000, vol: 0.06, at: i * 0.25 + 0.125 }); } [523, 659, 784, 659].forEach((f, i) => tone(f, 0.2, { type: 'square', vol: 0.04, at: i * 0.5 })); },
+  // v42: the festival pack
+  firework() { for (let k = 0; k < 3; k++) { wobble(400, 1400, 0.35, { type: 'sine', vol: 0.05, at: k * 0.6, rate: 30, depth: 40 }); noise(0.25, { freq: 900, vol: 0.3, at: k * 0.6 + 0.35 }); for (let i = 0; i < 5; i++) noise(0.03, { freq: 6000, vol: 0.06, at: k * 0.6 + 0.45 + i * 0.05 }); } },
+  trophy() { [392, 523, 659, 784].forEach((f, i) => tone(f, i === 3 ? 0.6 : 0.16, { type: 'triangle', vol: 0.09, at: i * 0.15 })); [659, 784, 1047].forEach(f => tone(f, 0.7, { type: 'sine', vol: 0.04, at: 0.6 })); },
+  rainbow() { [523, 587, 659, 784, 880, 1047, 1175].forEach((f, i) => tone(f, 0.3, { type: 'sine', vol: 0.06, at: i * 0.09 })); },
+  giftbox() { noise(0.06, { freq: 2500, vol: 0.2 }); tone(220, 0.1, { type: 'square', vol: 0.05, at: 0.05 }); noise(0.12, { freq: 4000, vol: 0.12, at: 0.6 }); [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.06, at: 0.65 + i * 0.08 })); },
   chili() { noise(0.9, { freq: 5600, vol: 0.07 }); tone(1200, 0.5, { type: 'sine', vol: 0.08, at: 0.2, slide: 900 }); wobble(300, 340, 0.5, { type: 'sawtooth', vol: 0.05, at: 0.6, rate: 12, depth: 30 }); },
 };
 
