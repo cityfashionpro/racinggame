@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=42';
-import { Board, PAL } from '../src/board.js?v=42';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=42';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=43';
+import { Board, PAL } from '../src/board.js?v=43';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=43';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -35,6 +35,7 @@ const IC = {
   user_plus: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.3-5.5 6.5-5.5 1.6 0 3 .5 4.1 1.3M18 14v6M15 17h6"/>',
   ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
   pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  reports: '<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v4M12 14.5v.5"/>',
   audit: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4M9 18h7"/>',
 };
 const icon = (k, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${IC[k] || ''}</svg>`;
@@ -44,6 +45,7 @@ const PAGES = [
   { id: 'buys', t: 'কেনাকাটা', s: 'কে কখন কোন প্যাক কিনেছে' },
   { id: 'rooms', t: 'লাইভ রুম', s: 'এখন চলা অনলাইন খেলা' },
   { id: 'tables', t: 'কয়েনের টেবিল', s: 'প্রবেশ ফির খেলা আর অ্যাডমিন ফি' },
+  { id: 'reports', t: 'চ্যাট রিপোর্ট', s: 'খেলায় কে কাকে নিয়ে রিপোর্ট করেছে, আর কার চ্যাট বন্ধ' },
   { id: 'audit', t: 'কয়েনের খাতা', s: 'হিসাব মিলছে কিনা, বড় লেনদেন আর অ্যাডমিনের প্রতিটা কাজ' },
   { id: 'events', t: 'ইভেন্ট', s: 'কয়েন গুণ আর বাড়তি বোনাস', g: 'খেলা চালানো' },
   { id: 'offers', t: 'দোকান আর পপআপ', s: 'কয়েনের প্যাক, ফ্রি কয়েন আর অ্যাপ খুললে দেখানো পপআপ' },
@@ -127,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=42'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=43'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -591,7 +593,7 @@ async function loadTables() {
 }
 
 // ---------------------------------------------------------------- coin audit
-const ACT = { coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
+const ACT = { chat_off: 'চ্যাট বন্ধ/চালু', chat_auto_off: 'রিপোর্টে চ্যাট নিজে বন্ধ', cosmetic: 'সাজঘরের দাম', coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
 const REASON = { streak: 'জয়ের ধারা', challenge: 'দিনের চ্যালেঞ্জ', level: 'লেভেল পুরস্কার', start: 'শুরুর কয়েন', daily: 'ডেইলি', game: 'খেলা', ad: 'বিজ্ঞাপন', purchase: 'কেনা', admin: 'অ্যাডমিন', table: 'টেবিলে প্রবেশ', table_win: 'টেবিলে জয়', table_refund: 'টেবিল ফেরত' };
 async function loadAudit() {
   const r = await rpc('admin_audit', { p_limit: 100 });
@@ -619,6 +621,31 @@ async function loadAudit() {
   }).join('') : '<p class="hint">এখনো কোনো অ্যাডমিন কাজ লেখা হয়নি।</p>';
 }
 LOAD.audit = loadAudit;
+
+// ---------------------------------------------------------------- v43: chat reports
+const RREASON = { abuse: 'গালি দিচ্ছে', annoy: 'বিরক্ত করছে', other: 'অন্য কিছু' };
+let reportView = 'open';
+async function loadReports() {
+  const r = await rpc('admin_chat_reports', { p_status: reportView, p_limit: 120 });
+  const b = $('#badge-reports'); if (b) { b.textContent = r.open ? num(r.open) : ''; b.classList.toggle('hidden', !r.open); }
+  $$('#rep-seg button').forEach(x => x.classList.toggle('on', x.dataset.v === reportView));
+  $('#rep-list').innerHTML = (r.list || []).length ? r.list.map(x => `<div class="item rep" data-id="${x.id}" data-user="${esc(x.reported)}">
+      <span class="em">${esc(x.reported_avatar || '🙂')}</span>
+      <span class="tx"><b>${esc(x.reported_name)} <small class="code">${esc(x.reported_code || '')}</small>${x.chat_off ? ' <i class="tag bad">চ্যাট বন্ধ</i>' : ''}${x.banned ? ' <i class="tag bad">নিষেধ</i>' : ''}</b>
+        <small>${esc(RREASON[x.reason] || x.reason)} · রিপোর্ট করেছে ${esc(x.reporter_name || 'মুছে ফেলা একাউন্ট')} · ${when(x.created_at)}${x.room ? ' · রুম ' + esc(x.room) : ''}</small>
+        <small>মোট ${num(x.times)}টা রিপোর্ট, ${num(x.people)} জন খেলোয়াড়ের থেকে</small>
+        ${(x.lines || []).length ? `<span class="lines">${x.lines.map(l => `<q>${esc(l)}</q>`).join('')}</span>` : '<small class="hint">কোনো লাইন পাঠানো হয়নি</small>'}
+      </span>
+      <span class="acts">${x.status === 'open' ? '<button class="done">দেখা হয়েছে</button>' : '<i class="tag">দেখা হয়েছে</i>'}<button class="${x.chat_off ? '' : 'danger'} coff">${x.chat_off ? 'চ্যাট চালু করো' : 'চ্যাট বন্ধ করো'}</button></span>
+    </div>`).join('') : `<p class="hint">${reportView === 'open' ? 'নতুন কোনো রিপোর্ট নেই ✓' : 'কোনো রিপোর্ট নেই।'}</p>`;
+  $$('#rep-list .rep').forEach(row => {
+    const done = row.querySelector('.done'), off = row.querySelector('.coff');
+    if (done) done.onclick = async () => { await rpc('admin_report_done', { p_id: +row.dataset.id }); toast('দেখা হয়েছে'); loadReports(); };
+    off.onclick = async () => { const turnOff = off.classList.contains('danger'); await rpc('admin_chat_off', { p_user: row.dataset.user, p_off: turnOff }); toast(turnOff ? 'এই খেলোয়াড়ের চ্যাট বন্ধ' : 'চ্যাট আবার চালু'); loadReports(); };
+  });
+}
+$$('#rep-seg button').forEach(x => x.onclick = () => { reportView = x.dataset.v; loadReports(); });
+LOAD.reports = loadReports;
 
 // ---------------------------------------------------------------- events
 async function loadEvents() {
@@ -895,6 +922,7 @@ LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPop
 const CFG_GROUPS = [
   { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
   { t: 'লগইন', ic: 'players', keys: ['phone_login_enabled', 'old_email_login_enabled'] },
+  { t: 'অনলাইন খেলার চ্যাট', ic: 'reports', keys: ['chat_enabled', 'chat_free_text', 'chat_auto_off'] },
   { t: 'সাজঘর আর বন্ধুকে উপহার', ic: 'buys', keys: ['cosmetics_enabled', 'gifts_enabled', 'gift_daily_max'] },
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },

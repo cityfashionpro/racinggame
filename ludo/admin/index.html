@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=42">
+<link rel="stylesheet" href="admin.css?v=43">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -89,6 +89,12 @@
         <div class="kpis small" id="table-kpis"></div>
         <p class="hint">প্রতিটা কয়েনের টেবিলে খেলোয়াড়রা প্রবেশ ফি দেয়, জয়ী পুরো পাত্র পায় অ্যাডমিন ফি বাদ দিয়ে। ফি % আর ফির সীমা সেটিংসে বদলাও।</p>
         <div class="list" id="table-list"></div>
+      </section>
+
+      <section id="tab-reports" class="page hidden">
+        <p class="hint">খেলোয়াড়রা অনলাইন খেলায় কাউকে রিপোর্ট করলে এখানে আসে, সাথে ওই খেলোয়াড়ের শেষ কয়েকটা লাইন (যে রিপোর্ট করেছে তার ফোনে যেমন দেখা গেছে)। চ্যাট সার্ভারে জমা থাকে না। এক দিনে কয়েকজন আলাদা খেলোয়াড় রিপোর্ট করলে চ্যাট নিজে থেকে বন্ধ হয় (সংখ্যাটা সেটিংসে)।</p>
+        <div class="seg" id="rep-seg"><button data-v="open" class="on">নতুন</button><button data-v="done">দেখা হয়েছে</button><button data-v="all">সব</button></div>
+        <div class="list" id="rep-list"></div>
       </section>
 
       <section id="tab-audit" class="page hidden">
@@ -201,6 +207,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=42"></script>
+<script type="module" src="admin.js?v=43"></script>
 </body>
 </html>

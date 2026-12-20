@@ -1,22 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=42';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=42';
-import { Board, PAL } from './board.js?v=42';
-import { sfx, sound, setSound } from './sound.js?v=42';
-import { chooseMove } from './bot.js?v=42';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=42';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=42';
-import { music } from './music.js?v=42';
-import { VoiceHost, VoiceClient } from './voice.js?v=42';
-import { cloud } from './cloud.js?v=42';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=42';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=42';
-import { CONFIG } from './config.js?v=42';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=42';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=42';
-import { probe, Door } from './match.js?v=42';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=42';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=42';
+import * as R from './rules.js?v=43';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=43';
+import { Board, PAL } from './board.js?v=43';
+import { sfx, sound, setSound } from './sound.js?v=43';
+import { chooseMove } from './bot.js?v=43';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=43';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=43';
+import { music } from './music.js?v=43';
+import { VoiceHost, VoiceClient } from './voice.js?v=43';
+import { cloud } from './cloud.js?v=43';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=43';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=43';
+import { CONFIG } from './config.js?v=43';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=43';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=43';
+import { probe, Door } from './match.js?v=43';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=43';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=43';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=43';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -671,15 +672,17 @@ const game = {
     if (!st) return;
     const c = st.colors[msg.seat];
     if (!c) return;
+    const lbm = lobbyOf();
+    if (lbm && lbm.seats[msg.seat] && S && S.kind !== 'local' && !mySeats().includes(msg.seat) && isMuted(lbm.seats[msg.seat])) return;   // v43: a blocked player
     const b = this.bar(c);
     b.querySelector('.bubble')?.remove();
     b.classList.remove('wiggle'); void b.offsetWidth; b.classList.add('wiggle');
     const el = document.createElement('div');
-    el.className = 'bubble';
+    el.className = 'bubble' + ([...msg.e].length > 14 ? ' say' : '');
     el.textContent = msg.e;
     b.appendChild(el);
     sfx.emoji();
-    setTimeout(() => el.remove(), 2600);
+    setTimeout(() => el.remove(), [...msg.e].length > 14 ? 4200 : 2600);
   },
 };
 
@@ -725,6 +728,7 @@ function onChange() {
   if (!S) return;
   if (MM) mmChange();
   chalTick();
+  chatReset(); chatBadge();
   const lb = lobbyOf();
   const st = stateOf();
   if (S.kind === 'local') store.set('local', S.host.snapshot());
@@ -1029,6 +1033,7 @@ function startHost(mode, restore = null, code = null) {
     me: me(), mode, code, restore, timing: gameTiming(), ai: aiList(), entry: tableOn() ? onlineEntry : 0, variant: MM || !quickOn() ? 'classic' : roomVariant, sixFor,
     send: (pid, m) => net.send(pid, m), broadcast: m => net.broadcast(m),
     onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m),
+    onChat: m => onChat(m), chat: { on: chatCfgOn(), free: chatFree() },
   });
   host.onTalk = m => { talkSeats = m.seats; showTalking(); };
   S = { kind: 'host', host, net, code };
@@ -1063,7 +1068,7 @@ function startClient(code) {
     send: m => net.send(m),
     onChange: () => onChange(),
     onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m),
-    onSay: m => game.say(m),
+    onSay: m => game.say(m), onChat: m => onChat(m),
     onFull: m => { if (MM) { mmSearch(); return; } endSession(); store.del('room'); message(m.started ? 'এই রুমে খেলা শুরু হয়ে গেছে।' : 'রুমে আর জায়গা নেই।', goHome); },
     onRematch: () => overlay('result', false),
   });
@@ -2072,6 +2077,154 @@ function showGift(n) {
   setTimeout(() => { box.classList.add('open'); confetti(); }, 650);
 }
 
+// ---------- v43: chat in online games: everyone at the table, or one player alone ----------
+// Messages go through the host, which cleans them (no swear words, numbers or links) and passes a
+// private one only to the two players. Anyone can silence a player, and report them if signed in.
+let CHAT = { code: null, msgs: [], tab: -1, unread: {}, last: 0, warned: false, flag: null };
+// Google Play asks every app with player chat to have its rules accepted first; this can't be skipped
+const chatTermsOk = () => !!store.get('chat_terms') || !!(cloud.profile && cloud.profile.chat_terms);
+const chatCfgOn = () => !(C.on() || cloud.enabled) || (cloud.cfg('chat_enabled', true) !== false && cloud.cfg('chat_enabled', true) !== 'false');
+const chatFree = () => cloud.cfg('chat_free_text', true) !== false && cloud.cfg('chat_free_text', true) !== 'false';
+const chatBlocked = () => !!(cloud.profile && cloud.profile.chat_off);
+function chatHere() { return !!S && (S.kind === 'host' || S.kind === 'client') && chatCfgOn(); }
+function chatKey(seat) { return seat ? seat.uid || seat.pid || '' : ''; }
+function mutedSet() { return new Set(store.get('muted') || []); }
+function isMuted(seat) { const k = chatKey(seat); return !!k && mutedSet().has(k); }
+function setMuted(seat, on) {
+  const k = chatKey(seat); if (!k) return;
+  const m = mutedSet(); if (on) m.add(k); else m.delete(k);
+  store.set('muted', [...m].slice(-200));
+}
+function chatReset() { if (!S || CHAT.code !== S.code) CHAT = { code: S && S.code, msgs: [], tab: -1, unread: {}, last: 0, warned: false, flag: null }; }
+function chatBadge() {
+  const n = Object.values(CHAT.unread).reduce((a, b) => a + b, 0), b = $('#btn-chat');
+  if (!b) return;
+  b.classList.toggle('hidden', !chatHere());
+  b.dataset.n = n ? (n > 9 ? '৯+' : bn(n)) : '';
+}
+function chatSeatName(i) { const lb = lobbyOf(), s = lb && lb.seats[i]; return (s && s.name) || 'খেলোয়াড়'; }
+function chatMine() { const ms = mySeats(); return ms.length ? ms[0] : -1; }
+// a message arrives (from the host, or from me through the host)
+function onChat(m) {
+  chatReset();
+  const lb = lobbyOf(), seat = lb && lb.seats[m.from];
+  if (!seat) return;
+  const me = chatMine(), mine = m.from === me;
+  if (!mine && isMuted(seat)) return;
+  const tab = m.to < 0 ? -1 : mine ? m.to : m.from;
+  CHAT.msgs.push({ ...m, tab, mine, at: Date.now() });
+  if (CHAT.msgs.length > 120) CHAT.msgs.shift();
+  const open = !$('#ov-chat').classList.contains('hidden');
+  if (open && CHAT.tab === tab) renderChat(); else if (!mine) { CHAT.unread[tab] = (CHAT.unread[tab] || 0) + 1; if (open) renderChatTabs(); }
+  if (!mine) {
+    sfx.emoji();
+    game.emoji({ seat: m.from, e: (m.to >= 0 ? '🔒 ' : '') + m.text });   // the speech bubble by their picture
+  }
+  chatBadge();
+}
+function openChat(tab = CHAT.tab) {
+  if (!chatHere()) return;
+  chatReset();
+  CHAT.tab = tab;
+  overlay('chat', true);
+  renderChat();
+}
+function chatPeople() {
+  const lb = lobbyOf(), me = chatMine();
+  return lb ? lb.seats.map((s, i) => ({ s, i })).filter(x => x.i !== me && x.s.kind === 'human') : [];
+}
+function renderChatTabs() {
+  const ppl = chatPeople();
+  if (CHAT.tab >= 0 && !ppl.some(p => p.i === CHAT.tab)) CHAT.tab = -1;
+  const st = stateOf();
+  $('#ch-tabs').innerHTML = `<button data-t="-1" class="${CHAT.tab === -1 ? 'on' : ''}">👥 সবাই${CHAT.unread[-1] ? `<i>${bn(CHAT.unread[-1])}</i>` : ''}</button>`
+    + ppl.map(({ s, i }) => `<button data-t="${i}" class="${CHAT.tab === i ? 'on' : ''}${isMuted(s) ? ' muted' : ''}" style="--pc:${st ? PAL[st.colors[i]].main : '#8b5cf6'}"><span class="ch-av">${esc(s.avatar || '🙂')}</span>${esc([...(s.name || '')].slice(0, 8).join(''))}${CHAT.unread[i] ? `<i>${bn(CHAT.unread[i])}</i>` : ''}</button>`).join('');
+  $$('#ch-tabs button').forEach(b => b.onclick = () => { sfx.click(); CHAT.tab = +b.dataset.t; renderChat(); });
+}
+function renderChat() {
+  const terms = !chatTermsOk();
+  $('#ch-terms').classList.toggle('hidden', !terms);
+  for (const id of ['#ch-tabs', '#ch-list', '#ch-quick', '#ch-form', '#ch-who', '#ch-reasons', '#ch-off']) $(id).classList.toggle('gone', terms);
+  if (terms) return;
+  delete CHAT.unread[CHAT.tab];
+  renderChatTabs(); chatBadge();
+  const lb = lobbyOf(), st = stateOf(), t = CHAT.tab, seat = t >= 0 && lb ? lb.seats[t] : null;
+  const who = $('#ch-who');
+  who.classList.toggle('hidden', t < 0);
+  if (seat) {
+    const muted = isMuted(seat);
+    $('#ch-who-tx').textContent = muted ? `${seat.name || 'খেলোয়াড়'}-কে ব্লক করা আছে` : `শুধু তুমি আর ${seat.name || 'খেলোয়াড়'} দেখবে`;
+    $('#ch-mute').textContent = muted ? '✓ ব্লক তোলো' : '🚫 ব্লক করো';
+  }
+  if (!CHAT.flag) $('#ch-reasons').classList.add('hidden');
+  const list = CHAT.msgs.filter(m => m.tab === t);
+  $('#ch-list').innerHTML = list.length ? list.map(m => {
+    const c = st && st.colors[m.from] ? PAL[st.colors[m.from]].main : '#8b5cf6', s = lb && lb.seats[m.from];
+    return `<div class="ch-msg${m.mine ? ' me' : ''}" style="--pc:${c}">${m.mine ? '' : `<button class="ch-from" data-s="${m.from}"><span class="ch-av">${esc((s && s.avatar) || '🙂')}</span>${esc(chatSeatName(m.from))}</button>`}<p>${esc(m.text)}</p>${m.mine ? '' : `<button class="ch-flag" data-id="${m.id}" aria-label="এই বার্তা রিপোর্ট করো">🚩</button>`}</div>`;
+  }).join('') : `<p class="ch-empty">${t < 0 ? 'টেবিলের সবাইকে কিছু বলো 👋' : 'এখানে যা লিখবে, শুধু তোমরা দুজন দেখবে।'}</p>`;
+  $$('#ch-list .ch-flag').forEach(b => b.onclick = () => {   // report one message (Google Play: content and users can both be reported)
+    const m = CHAT.msgs.find(x => String(x.id) === b.dataset.id && !x.mine);
+    if (!m) return;
+    sfx.click();
+    CHAT.flag = { seat: m.from, text: (m.to >= 0 ? '[একান্তে] ' : '') + m.text };
+    $('#ch-r-h').textContent = `${chatSeatName(m.from)}-এর এই বার্তা কেন রিপোর্ট করছ?`;
+    $('#ch-reasons').classList.remove('hidden');
+  });
+  $$('#ch-list .ch-from').forEach(b => b.onclick = () => { if (t === -1) { CHAT.tab = +b.dataset.s; sfx.click(); renderChat(); } });
+  const box = $('#ch-list'); box.scrollTop = box.scrollHeight;
+  const blocked = chatBlocked(), free = chatFree() && !blocked;
+  $('#ch-form').classList.toggle('hidden', !free);
+  $('#ch-quick').classList.toggle('hidden', blocked);
+  $('#ch-off').classList.toggle('hidden', !blocked);
+  if (seat && isMuted(seat)) { $('#ch-form').classList.add('hidden'); $('#ch-quick').classList.add('hidden'); }
+}
+function sendChat(text) {
+  if (!S || !chatHere() || chatBlocked()) return false;
+  const raw = String(text || '').trim();
+  if (!raw) return false;
+  const now = Date.now();
+  if (now - CHAT.last < CHAT_GAP) { toast('একটু থেমে লেখো'); return false; }
+  const clean = cleanChat(raw);
+  if (!clean) return false;
+  if (wasCleaned(raw, clean) && !CHAT.warned) { CHAT.warned = true; netbar('কিছু শব্দ, নম্বর বা লিংক ঢেকে দেওয়া হয়েছে', false, 3000); }
+  CHAT.last = now;
+  const to = CHAT.tab;
+  if (S.kind === 'client') S.client.chat(to, clean);
+  else if (!S.host.chat(PID, to, clean)) toast('একটু থেমে লেখো');
+  return true;
+}
+async function reportChat(reason) {
+  const flag = CHAT.flag, who = flag ? flag.seat : CHAT.tab;
+  CHAT.flag = null;
+  const lb = lobbyOf(), seat = lb && lb.seats[who];
+  if (!seat) return;
+  if (!seat.uid || !C.on()) { setMuted(seat, true); message(C.on() ? 'এই খেলোয়াড় অতিথি, তাই রিপোর্ট সার্ভারে যায় না। তাকে তোমার জন্য ব্লক করা হলো।' : 'রিপোর্ট করতে অনলাইন একাউন্টে ঢোকো। খেলোয়াড়কে তোমার জন্য ব্লক করা হলো।'); renderChat(); return; }
+  const said = CHAT.msgs.filter(m => m.from === who).slice(-6).map(m => (m.to >= 0 ? '[একান্তে] ' : '') + m.text);
+  const lines = flag ? [flag.text, ...said.filter(l => l !== flag.text)].slice(0, 6) : said;
+  try {
+    const r = await cloud.reportChat(seat.uid, S && S.code, reason, lines);
+    setMuted(seat, true);
+    if (r && r.ok) message(`রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ। ${seat.name || 'খেলোয়াড়'}-কে তোমার জন্য ব্লক করা হলো। এডমিন দেখে ব্যবস্থা নেবে।`);
+    else message(r && r.reason === 'limit' ? 'অনেক রিপোর্ট পাঠিয়েছ, একটু পরে আবার চেষ্টা করো। খেলোয়াড়কে ব্লক করা হয়েছে।' : 'রিপোর্ট পাঠানো গেল না। খেলোয়াড়কে ব্লক করা হয়েছে।');
+  } catch (e) { setMuted(seat, true); message(cloudErr(e)); }
+  renderChat();
+}
+function chatWire() {
+  $('#btn-chat').onclick = () => { sfx.click(); openChat(); };
+  $('#ch-x').onclick = () => overlay('chat', false);
+  $('#ch-quick').innerHTML = QUICK.map(q => `<button>${q}</button>`).join('');
+  $$('#ch-quick button').forEach(b => b.onclick = () => { if (sendChat(b.textContent)) sfx.click(); });
+  $('#ch-form').onsubmit = e => { e.preventDefault(); const i = $('#ch-text'); if (sendChat(i.value)) { i.value = ''; sfx.click(); } };
+  $('#ch-mute').onclick = () => { const lb = lobbyOf(), s = lb && lb.seats[CHAT.tab]; if (!s) return; setMuted(s, !isMuted(s)); sfx.click(); renderChat(); };
+  $('#ch-report').onclick = () => { sfx.click(); CHAT.flag = null; $('#ch-r-h').textContent = 'কেন রিপোর্ট করছ?'; $('#ch-reasons').classList.toggle('hidden'); };
+  $('#ch-accept').onclick = () => {
+    sfx.click(); store.set('chat_terms', 1);
+    if (C.on()) cloud.rpc('accept_chat_terms').then(p => p && cloud.setProfile(p)).catch(() => {});
+    renderChat();
+  };
+  $$('#ch-reasons button').forEach(b => b.onclick = () => reportChat(b.dataset.r));
+}
+
 // ---------- v39: challenge a friend who is online ----------
 // The challenger picks the game (classic or quick ludo, free or a coin table), a 1 vs 1 room
 // opens, the friend gets the challenge, and the game starts by itself when they join.
@@ -2817,6 +2970,7 @@ function wire() {
   // v42: the dress-up room and gifts
   $('#pcd-gift').onclick = () => { const f = cardSeat && cardSeat.friend; if (!f) return; sfx.click(); cardSeat = null; overlay('pcard', false); openCloset({ friend: f, back: () => openFriendCard(f) }); };
   $('#cz-x').onclick = () => closeCloset();
+  chatWire();   // v43
   $('#btn-closet-shop').onclick = () => { sfx.click(); overlay('shop', false); openCloset({ back: () => openShop() }); };
   $('#btn-closet-prof').onclick = () => { sfx.click(); closeProfile(); openCloset({ back: () => openProfile() }); };
   $('#ov-pcard').addEventListener('click', e => { if (e.target.id === 'ov-pcard') { cardSeat = null; overlay('pcard', false); } });

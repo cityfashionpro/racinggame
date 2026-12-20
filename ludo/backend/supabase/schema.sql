@@ -1351,6 +1351,8 @@ alter table public.inventory enable row level security;
 
 -- what each player has put on: {"dice": "dice_gold", "token": "tok_star", "frame": "fr_fire"}
 alter table public.profiles add column if not exists equip jsonb not null default '{}';
+alter table public.profiles add column if not exists chat_off boolean not null default false;   -- v43: chat turned off for this player
+alter table public.profiles add column if not exists chat_terms_at timestamptz;                -- v43: when they accepted the chat rules
 
 insert into public.app_config (key, value, note) values
   ('cosmetics_enabled', 'true', 'সাজঘর চালু (ছক্কা, ঘুটি, ফ্রেম, প্যাক)'),
@@ -1364,7 +1366,7 @@ language sql stable as $$
     'played', p.played, 'won', p.won, 'daily_last', p.daily_last, 'daily_streak', p.daily_streak, 'banned', p.banned,
     'daily_ready', p.daily_last is distinct from public.today_bd(), 'country', p.country, 'lang', p.lang,
     'win_streak', p.win_streak, 'cday_wins', case when p.cday = public.today_bd() then p.cday_wins else 0 end,
-    'equip', coalesce(p.equip, '{}'),
+    'equip', coalesce(p.equip, '{}'), 'chat_off', p.chat_off, 'chat_terms', p.chat_terms_at is not null,
     'inv', (select coalesce(jsonb_agg(i.item order by i.created_at), '[]') from public.inventory i where i.user_id = p.id));
 $$;
 
@@ -1488,6 +1490,100 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+
+-- ---------------------------------------------------------------- v43: chat in online games
+-- The chat itself goes from phone to phone through the host of the table and is not kept on the
+-- server. The host and every phone mask swear words, phone numbers and links. A player can silence
+-- anyone, and report them here with the last lines they said. Five different players reporting
+-- someone within a day turns that player's chat off until an admin looks.
+create table if not exists public.chat_reports (
+  id bigserial primary key,
+  reporter uuid references public.profiles on delete set null,
+  reported uuid not null references public.profiles on delete cascade,
+  room text,
+  reason text not null check (reason in ('abuse', 'annoy', 'other')),
+  lines jsonb not null default '[]',
+  status text not null default 'open' check (status in ('open', 'done')),
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_reports_reported on public.chat_reports (reported, created_at desc);
+create index if not exists chat_reports_open on public.chat_reports (status, created_at desc);
+alter table public.chat_reports enable row level security;
+
+insert into public.app_config (key, value, note) values
+  ('chat_enabled', 'true', 'অনলাইন খেলায় চ্যাট চালু'),
+  ('chat_free_text', 'true', 'চ্যাটে নিজে লেখা যায় (বন্ধ করলে শুধু তৈরি কথাগুলো)'),
+  ('chat_auto_off', '5', 'দিনে কতজন আলাদা খেলোয়াড় রিপোর্ট করলে চ্যাট নিজে থেকে বন্ধ হবে (০ = কখনো না)')
+on conflict (key) do nothing;
+
+create or replace function public.report_chat(p_user uuid, p_room text, p_reason text, p_lines jsonb default '[]') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; o public.profiles; why text := case when p_reason in ('abuse', 'annoy', 'other') then p_reason else 'other' end;
+        ls jsonb; n int; lim int;
+begin
+  p := public.me_checked();
+  if p_user is null or p_user = p.id then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
+  select * into o from public.profiles where id = p_user;
+  if o.id is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  if not public.rate_ok(p.id, 'chat_report', 10, interval '1 hour') then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+  select coalesce(jsonb_agg(left(x, 200)), '[]') into ls
+    from (select jsonb_array_elements_text(case when jsonb_typeof(p_lines) = 'array' then p_lines else '[]' end) x limit 8) z;
+  insert into public.chat_reports (reporter, reported, room, reason, lines) values (p.id, o.id, upper(left(coalesce(p_room, ''), 8)), why, ls);
+  lim := public.cfgn('chat_auto_off', 5)::int;
+  select count(distinct reporter) into n from public.chat_reports where reported = o.id and created_at > now() - interval '1 day';
+  if lim > 0 and n >= lim and not o.chat_off then
+    update public.profiles set chat_off = true where id = o.id;
+    insert into public.admin_log (admin_id, action, target, detail) values (null, 'chat_auto_off', o.id, jsonb_build_object('reports', n));
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- the player accepts the chat rules (Google Play: rules are accepted before anyone writes)
+create or replace function public.accept_chat_terms() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  p := public.me_checked();
+  update public.profiles set chat_terms_at = coalesce(chat_terms_at, now()) where id = p.id returning * into p;
+  return public.profile_json(p);
+end $$;
+
+-- admin: reports, newest first, with how often each player was reported
+create or replace function public.admin_chat_reports(p_status text default 'open', p_limit int default 80) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'open', (select count(*) from public.chat_reports where status = 'open'),
+    'list', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+      select r.id, r.created_at, r.reason, r.lines, r.room, r.status,
+        r.reported, o.name as reported_name, o.avatar as reported_avatar, o.code as reported_code, o.chat_off, o.banned,
+        a.name as reporter_name,
+        (select count(*) from public.chat_reports z where z.reported = r.reported) as times,
+        (select count(distinct reporter) from public.chat_reports z where z.reported = r.reported) as people
+      from public.chat_reports r join public.profiles o on o.id = r.reported left join public.profiles a on a.id = r.reporter
+      where p_status = 'all' or r.status = p_status
+      order by r.created_at desc limit greatest(1, least(p_limit, 300))) x));
+end $$;
+
+create or replace function public.admin_report_done(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  update public.chat_reports set status = 'done' where id = p_id;
+  return jsonb_build_object('ok', found);
+end $$;
+
+create or replace function public.admin_chat_off(p_user uuid, p_off boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  update public.profiles set chat_off = coalesce(p_off, false) where id = p_user;
+  if not found then return jsonb_build_object('ok', false); end if;
+  perform public.admin_note('chat_off', p_user, jsonb_build_object('off', p_off));
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- a player deletes their own account and everything kept about it (Play Store asks every app to offer this)
 create or replace function public.delete_my_account() returns jsonb
 language plpgsql security definer set search_path = public, auth as $$
@@ -1496,6 +1592,7 @@ begin
   if me is null then raise exception 'not signed in'; end if;
   delete from public.friendships where requester = me or addressee = me;
   delete from public.notifications where user_id = me or from_user = me;
+  delete from public.chat_reports where reporter = me or reported = me;
   delete from public.rooms where host = me;
   delete from public.rate_hits where user_id = me;
   delete from public.profiles where id = me;      -- coins, ledger, tables, games and purchases go with it

@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=42">
+<link rel="stylesheet" href="style.css?v=43">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -155,6 +155,7 @@
       <button class="icon vbtn hidden" id="btn-mic" aria-label="মাইক"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="slash" d="M4 4l16 16"/></svg></button>
       <button class="icon vbtn hidden" id="btn-spk" aria-label="অন্যদের কথা শোনা"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="slash" d="M4 4l16 16"/></svg></button>
       <button class="icon vbtn" id="btn-snd" aria-label="শব্দ আর ভয়েস"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="slash" d="M4 4l16 16"/></svg></button>
+      <button class="icon chat-btn hidden" id="btn-chat" aria-label="চ্যাট">💬</button>
       <button class="icon" id="btn-emoji" aria-label="ইমোজি">😊</button>
     </div>
     <div class="arena">
@@ -304,6 +305,31 @@
       <p class="fine cz-fine" id="cz-fine">শুধু দেখতে আলাদা, খেলার নিয়ম সবার জন্য একই। কেনা বা পাওয়া জিনিস কয়েনে ফেরত হয় না।</p>
     </div>
   </div>
+  <div class="overlay hidden" id="ov-chat" role="dialog" aria-label="চ্যাট">
+    <div class="sheet chat-sheet">
+      <div class="ch-head"><b>💬 চ্যাট</b><button class="pc-x" id="ch-x" aria-label="বন্ধ করো">✕</button></div>
+      <div class="ch-terms hidden" id="ch-terms">
+        <p class="ch-t-h">চ্যাট শুরুর আগে এই নিয়মগুলো মেনে নাও</p>
+        <ul>
+          <li>🚫 গালি, হুমকি, হয়রানি বা বুলিং নয়</li>
+          <li>🔞 যৌন বা অশ্লীল কথা নয়</li>
+          <li>🤝 কারো ধর্ম, জাতি বা চেহারা নিয়ে ঘৃণা নয়</li>
+          <li>📵 ফোন নম্বর, ঠিকানা, লিংক বা ব্যক্তিগত তথ্য নয়</li>
+          <li>💸 টাকা, কয়েন লেনদেন বা বাজির কথা নয়</li>
+        </ul>
+        <p class="ch-t-s">নিয়ম ভাঙলে অন্যরা ব্লক বা রিপোর্ট করতে পারে, আর এডমিন চ্যাট বা একাউন্ট বন্ধ করতে পারে। <a href="terms.html" target="_blank" rel="noopener">পুরো নিয়ম পড়ো</a></p>
+        <button class="primary" id="ch-accept">✓ নিয়ম মানি, চ্যাট খোলো</button>
+      </div>
+      <div class="ch-tabs" id="ch-tabs" role="tablist"></div>
+      <div class="ch-who hidden" id="ch-who"><span id="ch-who-tx"></span><button id="ch-mute">🚫 ব্লক করো</button><button id="ch-report">🚩 রিপোর্ট করো</button></div>
+      <div class="ch-reasons hidden" id="ch-reasons"><small id="ch-r-h">কেন রিপোর্ট করছ?</small><button data-r="abuse">গালি দিচ্ছে</button><button data-r="annoy">বিরক্ত করছে</button><button data-r="other">অন্য কিছু</button></div>
+      <div class="ch-list" id="ch-list"></div>
+      <p class="ch-off hidden" id="ch-off">তোমার চ্যাট এখন বন্ধ করা আছে।</p>
+      <div class="ch-quick" id="ch-quick"></div>
+      <form class="ch-in" id="ch-form" autocomplete="off"><input id="ch-text" maxlength="120" placeholder="কিছু লেখো…" enterkeyhint="send" aria-label="বার্তা"><button class="primary" id="ch-send" aria-label="পাঠাও">➤</button></form>
+      <p class="fine ch-fine">খারাপ কথা, ফোন নম্বর আর লিংক নিজে থেকেই ঢাকা পড়ে। কেউ বিরক্ত করলে ব্লক বা রিপোর্ট করো (বার্তার পাশের 🚩)। <a href="terms.html" target="_blank" rel="noopener">নিয়ম</a></p>
+    </div>
+  </div>
   <div class="overlay hidden" id="ov-gift" role="dialog" aria-label="উপহার">
     <div class="sheet gift-sheet">
       <div class="gf-box" id="gf-box"><span class="gf-lid"></span><span class="gf-body"></span><span class="gf-item" id="gf-item"></span></div>
@@ -375,6 +401,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=42"></script>
+<script type="module" src="src/app.js?v=43"></script>
 </body>
 </html>
