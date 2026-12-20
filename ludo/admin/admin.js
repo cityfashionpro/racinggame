@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=45';
-import { Board, PAL } from '../src/board.js?v=45';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=45';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=46';
+import { Board, PAL } from '../src/board.js?v=46';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=46';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -129,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=45'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=46'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -927,7 +927,7 @@ const CFG_GROUPS = [
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
-  { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', ic: 'buys', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
+  { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', ic: 'buys', to: '#adm-switches', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
   { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', ic: 'config', test: () => true },
@@ -1015,20 +1015,30 @@ async function loadAdUnits() {
   const val = k => { const r = list.find(x => x.key === k); return r ? r.value : null; };
   for (const [k] of AD_UNITS) $('#' + k).value = val(k) || '';
   $('#ad_max_rating').value = val('ad_max_rating') || 'T';
-  $('#ad-test-st').innerHTML = val('ads_testing') === false ? '<b class="good">আসল বিজ্ঞাপন চলছে</b> (পরীক্ষার মোড বন্ধ)' : '<b class="warn">এখন পরীক্ষার বিজ্ঞাপন</b>: নিচের "বাকি সেটিংস"-এ <code>ads_testing</code> বন্ধ করলে আসল বিজ্ঞাপন যাবে';
+  showAdMode(val('ads_testing') !== false);
   try {
     const b = await rpc('admin_app_builds');
-    $('#ad-builds').innerHTML = b.length ? b.map(x => `<span><b>${esc(x.version || '?')} (${num(x.build)})</b>${x.debug ? ' · debug' : ''} · ${x.admob_app === TEST_APP ? '<em class="warn">Google-এর পরীক্ষার App ID</em>' : x.admob_app ? esc(x.admob_app) : '<em class="warn">App ID নেই</em>'} · ${num(x.phones)} বার খোলা · ${when(x.last_seen)}</span>`).join('')
+    $('#adm-builds').innerHTML = b.length ? b.map(x => `<span><b>${esc(x.version || '?')} (${num(x.build)})</b>${x.debug ? ' · debug' : ''} · ${x.admob_app === TEST_APP ? '<em class="warn">Google-এর পরীক্ষার App ID</em>' : x.admob_app ? esc(x.admob_app) : '<em class="warn">App ID নেই</em>'} · ${num(x.phones)} বার খোলা · ${when(x.last_seen)}</span>`).join('')
       : '<span>এখনো কোনো ফোনের Android অ্যাপ সার্ভারে নিজের খবর পাঠায়নি (নতুন বিল্ড লাগবে)।</span>';
-  } catch (e) { $('#ad-builds').textContent = 'আনা গেল না: ' + (e.message || e); }
+  } catch (e) { $('#adm-builds').textContent = 'আনা গেল না: ' + (e.message || e); }
 }
-$('#ad-save').onclick = async () => {
+function showAdMode(testing) {
+  const el = $('#adm-test-st');
+  el.className = 'adm-pill ' + (testing ? 'test' : 'live');
+  el.textContent = testing ? '● পরীক্ষার বিজ্ঞাপন চলছে' : '● আসল বিজ্ঞাপন চলছে';
+  el.title = testing ? 'নিচে "পরীক্ষার বিজ্ঞাপন দেখাও" বন্ধ করে সেভ করলে আসল বিজ্ঞাপন যাবে' : '';
+}
+$('#adm-save').onclick = async () => {
   const rx = /^ca-app-pub-\d{16}\/\d{10}$/;
+  const sw = cfgVals('#adm-switches [data-k]');
+  if (sw.some(r => typeof r.value === 'number' && (!isFinite(r.value) || r.value < 0))) { toast('সংখ্যাগুলো ঠিক আছে কিনা দেখো', true); return; }
   for (const [k, nm] of AD_UNITS) { const v = $('#' + k).value.trim(); if (v && !rx.test(v)) { toast(nm + ' আইডি ঠিক নেই: ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx', true); return; } }
   try {
     for (const [k] of AD_UNITS) await q(sb.from('app_config').update({ value: $('#' + k).value.trim() }).eq('key', k));
     await q(sb.from('app_config').update({ value: $('#ad_max_rating').value }).eq('key', 'ad_max_rating'));
-    toast('বিজ্ঞাপনের আইডি সেভ হয়েছে। অ্যাপ খোলা থাকলে এক মিনিটের মধ্যে নতুনটা নেবে');
+    for (const r of sw) await q(sb.from('app_config').update({ value: r.value }).eq('key', r.key));
+    const t = sw.find(r => r.key === 'ads_testing'); if (t) showAdMode(t.value);
+    toast('বিজ্ঞাপনের সেটিং সেভ হয়েছে। অ্যাপ খোলা থাকলে এক মিনিটের মধ্যে নতুনটা নেবে');
   } catch (e) { toast(e.message || String(e), true); }
 };
 
@@ -1111,16 +1121,20 @@ async function loadConfig() {
     items.forEach(r => used.add(r.key));
     return { ...g, items };
   }).filter(g => g.items.length);
-  $('#config-rows').innerHTML = groups.map((g, gi) => `<div class="cfg-group" style="--i:${gi}"><div class="cfg-h">${icon(g.ic)}${esc(g.t)}</div>${g.items.map(c => {
+  const row = c => {
     const v = c.value;
     const input = typeof v === 'boolean'
       ? `<label class="toggle"><input type="checkbox" data-k="${esc(c.key)}" data-t="b" ${v ? 'checked' : ''}><i></i></label>`
       : `<input data-k="${esc(c.key)}" data-t="n" type="number" step="any" min="0" value="${esc(v)}">`;
     return `<div class="cfg-row"><span class="lb">${esc(c.note || c.key)}<small>${esc(c.key)}</small></span>${input}</div>`;
-  }).join('')}</div>`).join('');
+  };
+  // v46: the ad switches and how often live in the ad card, next to the ids
+  for (const g of groups.filter(g => g.to)) { const el = $(g.to); if (el) el.innerHTML = g.items.map(row).join(''); }
+  $('#config-rows').innerHTML = groups.filter(g => !g.to || !$(g.to)).map((g, gi) => `<div class="cfg-group" style="--i:${gi}"><div class="cfg-h">${icon(g.ic)}${esc(g.t)}</div>${g.items.map(row).join('')}</div>`).join('');
 }
+const cfgVals = sel => $$(sel).map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : Number(el.value) }));
 $('#btn-save-config').onclick = async () => {
-  const rows = $$('#config-rows [data-k]').map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : Number(el.value) }));
+  const rows = $$('#config-rows [data-k], #adm-switches [data-k]').map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : Number(el.value) }));
   if (rows.some(r => typeof r.value === 'number' && (!isFinite(r.value) || r.value < 0))) { toast('সংখ্যাগুলো ঠিক আছে কিনা দেখো', true); return; }
   const fee = rows.find(r => r.key === 'stake_fee_pct');
   if (fee && fee.value > 50) { toast('অ্যাডমিন ফি ৫০%-এর বেশি হয় না', true); return; }

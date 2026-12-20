@@ -1,6 +1,6 @@
 // Background music, composed for Ludo Adda and played by small synth voices
 // (no audio files): a calm menu tune and a livelier in-game tune.
-import { audioCtx, bus, settings, onSettings } from './audio.js?v=45';
+import { audioCtx, bus, settings, onSettings } from './audio.js?v=46';
 
 const NOTE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
 const midi = s => { const m = /^([A-G]#?)(\d)$/.exec(s); return 12 * (+m[2] + 1) + NOTE[m[1]]; };

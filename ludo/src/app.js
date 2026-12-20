@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=45';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=45';
-import { Board, PAL } from './board.js?v=45';
-import { sfx, sound, setSound } from './sound.js?v=45';
-import { chooseMove } from './bot.js?v=45';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=45';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=45';
-import { music } from './music.js?v=45';
-import { VoiceHost, VoiceClient } from './voice.js?v=45';
-import { cloud } from './cloud.js?v=45';
-import { ads, appInfo, billing, push, appNav, nativeAuth } from './native.js?v=45';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=45';
-import { CONFIG } from './config.js?v=45';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=45';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=45';
-import { probe, Door } from './match.js?v=45';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=45';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=45';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=45';
+import * as R from './rules.js?v=46';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=46';
+import { Board, PAL } from './board.js?v=46';
+import { sfx, sound, setSound } from './sound.js?v=46';
+import { chooseMove } from './bot.js?v=46';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=46';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=46';
+import { music } from './music.js?v=46';
+import { VoiceHost, VoiceClient } from './voice.js?v=46';
+import { cloud } from './cloud.js?v=46';
+import { ads, appInfo, billing, push, appNav, nativeAuth } from './native.js?v=46';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=46';
+import { CONFIG } from './config.js?v=46';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=46';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=46';
+import { probe, Door } from './match.js?v=46';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=46';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=46';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=46';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
