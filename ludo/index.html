@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=39">
+<link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -90,7 +90,10 @@
       </div>
       <button class="entry-sum hidden" id="entry-sum"><span class="coin"></span><span class="es-tx"><b id="entry-sum-b">প্রবেশ ফি: ফ্রি</b><small id="entry-sum-s"></small></span><em>বদলাও</em></button>
       <button class="primary green quick" id="btn-quick"><span class="bi">⚡</span>অটো ম্যাচ<small>অচেনা খেলোয়াড়ের সাথে, কোড লাগবে না</small></button>
-      <button class="primary" id="btn-create"><span class="bi">＋</span>বন্ধুদের জন্য রুম বানাও</button>
+      <div class="duo">
+        <button class="primary" id="btn-create"><span class="bi">＋</span>বন্ধুদের জন্য রুম বানাও</button>
+        <button class="primary chal cloud-only hidden" id="btn-chal-friend"><span class="bi">⚔️</span>বন্ধুকে চ্যালেঞ্জ</button>
+      </div>
     </div>
     <div class="card c-join">
       <h3><span class="ch-ic ic-join"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H20M17 12v3M20 12v2.5"/></svg></span>বন্ধুর রুমে যোগ দাও</h3>
@@ -345,6 +348,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=39"></script>
+<script type="module" src="src/app.js?v=40"></script>
 </body>
 </html>

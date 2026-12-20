@@ -1,7 +1,7 @@
 // v33: funny things players throw at each other's picture during a game.
 // An item flies from the sender's picture to the target's, then the target's
 // picture plays a short cartoon for a few seconds. Everyone in the room sees it.
-import { throwSfx } from './sound.js?v=39';
+import { throwSfx } from './sound.js?v=40';
 
 const svg = (inner, vb = '0 0 40 40') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 
@@ -21,22 +21,31 @@ const ART = {
   rose: svg('<path d="M20 22v15" stroke="#2f9a46" stroke-width="2.4" stroke-linecap="round"/><path d="M20 30c-5-1-8 1-9 4 4 1 7-1 9-4z" fill="#3fbf5a"/><path d="M20 23c-7 0-10-5-9-12 3 2 5 2 9-1 4 3 6 3 9 1 1 7-2 12-9 12z" fill="#e8264f"/><path d="M14 12c2-5 10-5 12 0-2 3-10 3-12 0z" fill="#ff5a7a"/><path d="M17 15c2 2 4 2 6 0" stroke="#a5122f" stroke-width="1.4" fill="none" stroke-linecap="round"/>'),
   party: svg('<path d="M6 34L15 10l15 15z" fill="#8b5cf6"/><path d="M9 26l6 6M11 20l10 9M13 15l12 11" stroke="#ffd23d" stroke-width="2.2"/><circle cx="27" cy="8" r="2.2" fill="#ff4d8d"/><circle cx="33" cy="15" r="2" fill="#22c8b0"/><rect x="30" y="4" width="3" height="3" fill="#ffd23d" transform="rotate(30 31 5)"/><path d="M22 6c2 1 2 3 0 4" stroke="#4f8cff" stroke-width="1.8" fill="none" stroke-linecap="round"/>'),
   crown: svg('<path d="M6 30l-2-17 9 7 7-12 7 12 9-7-2 17z" fill="#ffc83d" stroke="#d48a00" stroke-width="1.6" stroke-linejoin="round"/><rect x="6" y="29" width="28" height="5" rx="1.5" fill="#f2a60f"/><circle cx="20" cy="22" r="2.6" fill="#e8264f"/><circle cx="12" cy="24" r="1.8" fill="#3fa3ff"/><circle cx="28" cy="24" r="1.8" fill="#22c87a"/><circle cx="4" cy="12" r="2" fill="#ffe27a"/><circle cx="20" cy="7" r="2" fill="#ffe27a"/><circle cx="36" cy="12" r="2" fill="#ffe27a"/>'),
+  // v40: the laughing tab
+  glasses: svg('<path d="M3 15h34" stroke="#1d1a2b" stroke-width="2.4" stroke-linecap="round"/><path d="M4 15h13l-1 7c-1 4-10 4-11 0z" fill="#1d1a2b"/><path d="M23 15h13l-1 7c-1 4-10 4-11 0z" fill="#1d1a2b"/><path d="M7 17l4 0M26 17l4 0" stroke="#7fd1ff" stroke-width="2" stroke-linecap="round"/><path d="M17 16c1-1 5-1 6 0" stroke="#1d1a2b" stroke-width="2" fill="none"/>'),
+  mustache: svg('<path d="M20 18c-3-4-8-5-11-2-2 2-3 5-6 5 2 3 6 4 10 2 3-1 5-3 7-5 2 2 4 4 7 5 4 2 8 1 10-2-3 0-4-3-6-5-3-3-8-2-11 2z" fill="#3a2414"/><path d="M12 18c2 0 4 1 6 1" stroke="#6b4a2a" stroke-width="1.2" fill="none" stroke-linecap="round"/>'),
+  clown: svg('<circle cx="20" cy="20" r="11" fill="#ff3b3b"/><circle cx="16" cy="16" r="3.4" fill="#fff" opacity=".6"/><circle cx="20" cy="20" r="11" fill="none" stroke="#b80f1f" stroke-width="1.5"/>'),
+  tickle: svg('<path d="M30 4C20 8 10 18 6 34c8-6 20-14 24-30z" fill="#ffd9f0" stroke="#e88cc4" stroke-width="1.4"/><path d="M6 34C14 22 22 12 30 4" stroke="#c45a9a" stroke-width="1.4" fill="none"/><path d="M12 24l5 1M15 19l5 1M19 14l5 1" stroke="#e88cc4" stroke-width="1.2" stroke-linecap="round"/>'),
   chili: svg('<path d="M27 9c-3 0-4 2-5 5-2 8-7 15-15 19-2 1-1 3 1 3 12-1 20-9 22-21 0-3-1-6-3-6z" fill="#e8262f"/><path d="M25 13c-1 7-5 13-11 17" stroke="#ff8a7a" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M27 9c0-3 2-5 5-5" stroke="#2f9a46" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M23 10c2-2 6-2 7 0" fill="#3fbf5a"/>'),
 };
-const FACE = { cry: '😭', angry: '😡', kiss: '💋', laugh: '😂', clap: '👏', sleepy: '😴' };
-// v39: two groups on the card: playful pranks, and nice or silly feelings
+const FACE = { cry: '😭', angry: '😡', kiss: '💋', laugh: '😂', clap: '👏', sleepy: '😴', chicken: '🐔', frog: '🐸', duck: '🦆', disco: '🪩', ghost: '👻', cat: '🐱' };
+// v39: groups on the card: playful pranks, nice or silly feelings, and (v40) things to laugh at
 export const THROW_GROUPS = [
   ['দুষ্টুমি', [['egg', 'পচা ডিম'], ['tomato', 'টমেটো'], ['bomb', 'বোমা'], ['slipper', 'স্যান্ডেল'], ['cake', 'কেক'],
     ['balloon', 'পানি বেলুন'], ['snow', 'বরফ'], ['banana', 'কলা'], ['pillow', 'বালিশ'], ['mosquito', 'মশা']]],
-  ['মজা আর ভালোবাসা', [['rose', 'গোলাপ'], ['party', 'পার্টি'], ['clap', 'হাততালি'], ['crown', 'মুকুট'], ['kiss', 'চুমু'],
-    ['laugh', 'হাসি'], ['sleepy', 'ঘুম'], ['chili', 'ঝাল'], ['cry', 'কান্না'], ['angry', 'রাগ']]],
+  ['ভালোবাসা', [['rose', 'গোলাপ'], ['party', 'পার্টি'], ['clap', 'হাততালি'], ['crown', 'মুকুট'], ['kiss', 'চুমু'],
+    ['laugh', 'হাসি'], ['sleepy', 'ঘুম'], ['chili', 'ঝাল'], ['cry', 'কান্না'], ['angry', 'রাগ']], '💖'],
+  ['হাসির', [['chicken', 'মুরগি'], ['frog', 'ব্যাঙ'], ['duck', 'হাঁস'], ['cat', 'বিড়াল'], ['ghost', 'ভূত'],
+    ['glasses', 'সানগ্লাস'], ['mustache', 'গোঁফ'], ['clown', 'জোকার'], ['tickle', 'কাতুকুতু'], ['disco', 'ডিস্কো']], '😂'],
 ];
+THROW_GROUPS[0][2] = '🥚';
 export const THROW_LIST = THROW_GROUPS.flatMap(g => g[1]);
 export function throwIcon(item) { return ART[item] || `<span class="tf-face">${FACE[item] || '❓'}</span>`; }
 
 // how long the cartoon on the target's picture lasts (ms)
 const LAST = { egg: 3000, bomb: 3600, tomato: 2600, slipper: 2800, cry: 3000, angry: 2600, kiss: 2600, laugh: 2600,
-  cake: 2900, balloon: 2600, snow: 3000, banana: 2600, pillow: 2600, mosquito: 3000, rose: 2800, party: 2800, clap: 2600, crown: 3000, sleepy: 3200, chili: 2800 };
+  cake: 2900, balloon: 2600, snow: 3000, banana: 2600, pillow: 2600, mosquito: 3000, rose: 2800, party: 2800, clap: 2600, crown: 3000, sleepy: 3200, chili: 2800,
+  chicken: 3000, frog: 2800, duck: 3000, cat: 2600, ghost: 2600, glasses: 3000, mustache: 2800, clown: 2400, tickle: 2800, disco: 3200 };
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const center = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r]; };
@@ -59,7 +68,7 @@ function fly(fromEl, toEl, item) {
   p.innerHTML = throwIcon(item);
   document.body.appendChild(p);
   const dist = Math.hypot(x1 - x0, y1 - y0), lift = Math.min(170, 60 + dist * 0.35);
-  const spin = FACE[item] || item === 'mosquito' || item === 'balloon' ? 0 : (x1 > x0 ? 1 : -1) * (item === 'slipper' ? 900 : item === 'rose' || item === 'crown' ? 360 : 540);
+  const spin = FACE[item] || item === 'mosquito' || item === 'clown' || item === 'balloon' ? 0 : (x1 > x0 ? 1 : -1) * (item === 'slipper' ? 900 : item === 'rose' || item === 'crown' ? 360 : 540);
   const frames = [];
   for (let i = 0; i <= 14; i++) {
     const t = i / 14, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t - lift * 4 * t * (1 - t);
@@ -147,6 +156,50 @@ function impact(toEl, item) {
     case 'laugh':
       throwSfx.laugh();
       L.innerHTML = `<div class="tf-face2">😂</div>` + [0, 1, 2, 3].map(i => `<b class="tf-ha" style="--i:${i}">${bn ? ['হা', 'হা', 'হি', 'হা'][i] : ['HA', 'HA', 'HEE', 'HA'][i]}</b>`).join('');
+      break;
+    // ---------------- v40: the laughing tab
+    case 'chicken':
+      throwSfx.chicken();
+      L.innerHTML = `<div class="tf-sit">🐔</div><div class="tf-boing">${bn ? 'কক কক!' : 'BAWK!'}</div>`;
+      setTimeout(() => bits(L, 1, 'tf-eggdrop', { spread: 4, up: 0, fall: 60, dur: 900, html: '🥚' }), 900);
+      bits(L, 6, 'tf-feather', { spread: 50, up: 40, fall: 60, dur: 1800, html: svg('<path d="M2 18C6 10 12 4 18 2c-2 6-8 12-16 16z" fill="#fff4d6" stroke="#e0b860" stroke-width="1"/>', '0 0 20 20') });
+      break;
+    case 'frog':
+      throwSfx.frog();
+      L.innerHTML = `<div class="tf-hop">🐸</div><div class="tf-boing">${bn ? 'ঘ্যাঙর ঘ্যাঙ!' : 'RIBBIT!'}</div>`;
+      break;
+    case 'duck':
+      throwSfx.duck();
+      L.innerHTML = `<div class="tf-walk">🦆</div><div class="tf-walk two">🐥</div><div class="tf-boing">${bn ? 'প্যাঁক প্যাঁক!' : 'QUACK!'}</div>`;
+      break;
+    case 'cat':
+      throwSfx.cat();
+      L.innerHTML = `<div class="tf-peek">🐱</div><div class="tf-scratch">${svg('<g stroke="#ff7aa8" stroke-width="3" stroke-linecap="round"><path d="M8 6l10 26"/><path d="M18 4l10 26"/><path d="M28 6l8 22"/></g>', '0 0 40 40')}</div><div class="tf-boing">${bn ? 'মিয়াও!' : 'MEOW!'}</div>`;
+      break;
+    case 'ghost':
+      throwSfx.ghost();
+      L.innerHTML = `<div class="tf-ghost">👻</div><div class="tf-boing">${bn ? 'বু!' : 'BOO!'}</div>`;
+      break;
+    case 'glasses':
+      throwSfx.glasses();
+      L.innerHTML = `<div class="tf-specs">${ART.glasses}</div><div class="tf-shine"></div><div class="tf-boing">${bn ? 'কুল!' : 'COOL!'}</div>`;
+      break;
+    case 'mustache':
+      throwSfx.mustache();
+      L.innerHTML = `<div class="tf-stache">${ART.mustache}</div><div class="tf-boing">${bn ? 'হুম!' : 'HMM!'}</div>`;
+      break;
+    case 'clown':
+      throwSfx.clown();
+      L.innerHTML = `<div class="tf-nose">${ART.clown}</div><div class="tf-boing">${bn ? 'প্যাঁ প্যাঁ!' : 'HONK!'}</div>`;
+      break;
+    case 'tickle':
+      throwSfx.tickle();
+      L.innerHTML = `<div class="tf-tickle">${ART.tickle}</div>` + [0, 1, 2].map(i => `<b class="tf-ha" style="--i:${i}">${bn ? ['হি', 'হি', 'হি'][i] : ['HEE', 'HEE', 'HEE'][i]}</b>`).join('');
+      break;
+    case 'disco':
+      throwSfx.disco();
+      L.innerHTML = `<div class="tf-ball">🪩</div><div class="tf-lights"></div><div class="tf-boing">${bn ? 'নাচো!' : 'DANCE!'}</div>`;
+      for (let k = 0; k < 3; k++) setTimeout(() => bits(L, 6, 'tf-confetti', { spread: 50, up: 40, fall: 50, dur: 900 }), k * 700);
       break;
     // ---------------- v39
     case 'cake':

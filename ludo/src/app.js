@@ -1,21 +1,21 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=39';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=39';
-import { Board, PAL } from './board.js?v=39';
-import { sfx, sound, setSound } from './sound.js?v=39';
-import { chooseMove } from './bot.js?v=39';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=39';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=39';
-import { music } from './music.js?v=39';
-import { VoiceHost, VoiceClient } from './voice.js?v=39';
-import { cloud } from './cloud.js?v=39';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=39';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=39';
-import { CONFIG } from './config.js?v=39';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=39';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=39';
-import { probe, Door } from './match.js?v=39';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=39';
+import * as R from './rules.js?v=40';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=40';
+import { Board, PAL } from './board.js?v=40';
+import { sfx, sound, setSound } from './sound.js?v=40';
+import { chooseMove } from './bot.js?v=40';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=40';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=40';
+import { music } from './music.js?v=40';
+import { VoiceHost, VoiceClient } from './voice.js?v=40';
+import { cloud } from './cloud.js?v=40';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=40';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=40';
+import { CONFIG } from './config.js?v=40';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=40';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=40';
+import { probe, Door } from './match.js?v=40';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=40';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -1574,7 +1574,7 @@ function renderThrows(i) {
   box.classList.toggle('hidden', !show);
   if (!show) return;
   const tabs = box.querySelector('.pt-tabs'), row = box.querySelector('.pt-row');
-  tabs.innerHTML = THROW_GROUPS.map(([t], k) => `<button class="pt-tab${k === throwTab ? ' on' : ''}" role="tab" aria-selected="${k === throwTab}" data-t="${k}"><i>${k ? '💖' : '🥚'}</i>${t}</button>`).join('');
+  tabs.innerHTML = THROW_GROUPS.map(([t], k) => `<button class="pt-tab${k === throwTab ? ' on' : ''}" role="tab" aria-selected="${k === throwTab}" data-t="${k}"><i>${THROW_GROUPS[k][2] || ''}</i>${t}</button>`).join('');
   row.innerHTML = THROW_GROUPS[throwTab][1].map(([k, label], n) => `<button data-item="${k}" aria-label="${label}" style="--k:${n}">${throwIcon(k)}<span>${label}</span></button>`).join('');
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => { throwTab = +b.dataset.t; sfx.click(); renderThrows(i); });
   const wait = () => {
@@ -1765,7 +1765,7 @@ function cloudProfile(p) {
 function cloudUI() {
   const on = C.on();
   $('#qbar').classList.toggle('hidden', !on);
-  $$('#scr-home .cloud-only').forEach(e => e.classList.toggle('hidden', !on));
+  $$('#scr-home .cloud-only, #scr-online .cloud-only').forEach(e => e.classList.toggle('hidden', !on));
   renderLiveCount();
   $('#btn-invite').classList.toggle('hidden', !on || !(S && S.code));
   renderEvent();
@@ -1774,7 +1774,7 @@ function cloudUI() {
 function renderLiveCount() {
   const el = $('#live-online'); if (!el) return;
   const n = C.on() && cloud.live ? +cloud.live.online_now || 0 : 0;
-  el.textContent = n >= 3 ? `অনলাইনে ${bn(n)} জন` : 'অটো ম্যাচ বা রুম কোড';
+  el.textContent = n >= 3 ? `অনলাইনে ${bn(n)} জন` : C.on() ? 'ম্যাচ, রুম বা চ্যালেঞ্জ' : 'অটো ম্যাচ বা রুম কোড';
 }
 function renderEvent() {
   const ev = C.on() && cloud.event();
@@ -1938,10 +1938,11 @@ function answerChallenge(n, yes) {
 
 // friends
 let friendsMode = null; // null, or a room code to invite friends to
-async function openFriends(inviteRoom = null) {
+let chalPicking = false;  // v40: the friends sheet opened from the online page to pick who to challenge
+async function openFriends(inviteRoom = null, pick = false) {
   if (!C.on()) return;
-  friendsMode = inviteRoom;
-  $('#fr-title').textContent = inviteRoom ? `বন্ধুকে রুম ${inviteRoom}-এ ডাকো` : 'বন্ধুরা';
+  friendsMode = inviteRoom; chalPicking = pick && !inviteRoom;
+  $('#fr-title').textContent = inviteRoom ? `বন্ধুকে রুম ${inviteRoom}-এ ডাকো` : chalPicking ? '⚔️ কাকে চ্যালেঞ্জ করবে?' : 'বন্ধুরা';
   $('#fr-add-row').classList.toggle('hidden', !!inviteRoom);
   overlay('friends', true);
   await renderFriends();
@@ -1952,6 +1953,10 @@ async function renderFriends() {
   let fs = [];
   try { fs = await cloud.friends(); } catch (e) { list.innerHTML = `<li class="empty">${esc(cloudErr(e))}</li>`; return; }
   if (friendsMode) fs = fs.filter(f => f.status === 'accepted');
+  if (chalPicking) {   // online friends first; others are shown but can't be challenged now
+    fs = fs.filter(f => f.status === 'accepted').sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0));
+    if (!fs.length) { list.innerHTML = '<li class="empty">এখনো কোনো বন্ধু নেই। উপরে বন্ধুর কোড লিখে যোগ করো, তারপর চ্যালেঞ্জ করো।</li>'; return; }
+  }
   if (!fs.length) { list.innerHTML = `<li class="empty">${friendsMode ? 'এখনো কোনো বন্ধু নেই। মূল মেনুর "বন্ধু" থেকে কোড দিয়ে যোগ করো।' : 'বন্ধুর কোড লিখে যোগ করো, বা তোমার কোডটা বন্ধুকে পাঠাও।'}</li>`; return; }
   list.innerHTML = fs.map(f => `<li data-id="${esc(f.id)}">
       <span class="fr-av">${esc(f.avatar)}<i class="${f.online ? 'on' : ''}"></i></span>
@@ -1959,7 +1964,8 @@ async function renderFriends() {
       ${f.incoming ? '<button class="fr-yes">নাও</button><button class="fr-no">না</button>'
         : friendsMode ? '<button class="fr-inv">ডাকো</button>'
         : f.status === 'accepted' && S && S.code ? '<button class="fr-inv">রুমে ডাকো</button>'
-        : f.status === 'accepted' && f.online ? '<button class="fr-chal">⚔️ চ্যালেঞ্জ</button>' : ''}
+        : f.status === 'accepted' && f.online ? '<button class="fr-chal">⚔️ চ্যালেঞ্জ</button>'
+        : chalPicking ? '<button class="fr-chal off" disabled>অনলাইনে নেই</button>' : ''}
     </li>`).join('');
   list.querySelectorAll('li[data-id]').forEach(li => {
     const id = li.dataset.id;
@@ -2511,6 +2517,7 @@ function wire() {
   $$('#seg-lobby-var button').forEach(b => b.onclick = () => { if (S && S.kind === 'host') { roomVariant = b.dataset.v; S.host.setVariant(b.dataset.v); } });
   $$('#seg-setup-var button').forEach(b => b.onclick = () => { setupVariant = b.dataset.v; $$('#seg-setup-var button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#btn-create').onclick = () => { sfx.unlock(); openEntry('create'); };
+  $('#btn-chal-friend').onclick = () => { sfx.unlock(); sfx.click(); openFriends(null, true); };
   $('#btn-quick').onclick = () => { sfx.unlock(); openEntry('quick'); };
   $('#entry-sum').onclick = () => { if (!tableCfg().on) return; sfx.unlock(); sfx.click(); openEntry(null); };
   $('#entry-go').onclick = () => { sfx.unlock(); closeEntry(true); };

@@ -2,9 +2,9 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=39';
-import { chooseMove } from './bot.js?v=39';
-import { DEFAULT_AI, pickLine } from './ai.js?v=39';
+import * as R from './rules.js?v=40';
+import { chooseMove } from './bot.js?v=40';
+import { DEFAULT_AI, pickLine } from './ai.js?v=40';
 
 export const PROTO = 1;
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
@@ -53,7 +53,8 @@ export function makeSeats(mode, old = []) {
 
 // v33: things players can throw at each other's picture, and the gap between throws
 export const THROWS = ['egg', 'bomb', 'tomato', 'slipper', 'cry', 'angry', 'kiss', 'laugh',
-  'cake', 'balloon', 'snow', 'banana', 'pillow', 'mosquito', 'rose', 'party', 'clap', 'crown', 'sleepy', 'chili'];   // v39: 12 more
+  'cake', 'balloon', 'snow', 'banana', 'pillow', 'mosquito', 'rose', 'party', 'clap', 'crown', 'sleepy', 'chili',   // v39: 12 more
+  'chicken', 'frog', 'duck', 'cat', 'ghost', 'glasses', 'mustache', 'clown', 'tickle', 'disco'];   // v40: the laughing tab
 export const THROW_GAP = 3500;
 
 export class HostCore {
@@ -392,7 +393,7 @@ export class HostCore {
     // an AI player now and then throws something back
     const tgt = this.seats[to];
     if (tgt.kind === 'bot' && fromSeat == null && Math.random() < 0.4) {
-      const BACK = ['laugh', 'angry', 'tomato', 'egg', 'kiss', 'slipper', 'cake', 'balloon', 'snow', 'banana', 'pillow', 'mosquito', 'sleepy', 'clap'];
+      const BACK = ['laugh', 'angry', 'tomato', 'egg', 'kiss', 'slipper', 'cake', 'balloon', 'snow', 'banana', 'pillow', 'mosquito', 'sleepy', 'clap', 'chicken', 'frog', 'duck', 'ghost', 'mustache', 'clown', 'tickle', 'disco'];
       const back = BACK[Math.floor(Math.random() * BACK.length)];
       setTimeout(() => { if (this.seats[to] && this.seats[to].kind === 'bot') this.throwItem(null, seat, back, to); }, 2600 + Math.random() * 900);
     }
