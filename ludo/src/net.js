@@ -2,11 +2,11 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=43';
-import { chooseMove } from './bot.js?v=43';
-import { DEFAULT_AI, pickLine } from './ai.js?v=43';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=43';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=43';
+import * as R from './rules.js?v=44';
+import { chooseMove } from './bot.js?v=44';
+import { DEFAULT_AI, pickLine } from './ai.js?v=44';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=44';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=44';
 
 export const PROTO = 1;
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));

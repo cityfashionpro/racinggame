@@ -1675,3 +1675,7 @@ body:has(#scr-home:not(.hidden)) .netbar { bottom: calc(92px + var(--safe-b)); }
 #ov-chat .ch-t-s { margin: 0; font-size: 12.5px; color: #6b6580; }
 #ov-chat .ch-terms a, #ov-chat .ch-fine a { color: #6d28d9; font-weight: 700; }
 #ov-chat .ch-terms .primary { margin-top: auto; }
+/* v44: the chat stays open while the board keeps moving, so no live blur behind it (heavy on low-end phones) */
+#ov-chat { backdrop-filter: none; -webkit-backdrop-filter: none; background: #05081599; animation: none; }
+#ov-chat .chat-sheet { animation-duration: .25s; box-shadow: 0 -10px 40px #0009; }
+#ov-chat .chat-btn[data-n]:not([data-n=""])::after { animation: none; }

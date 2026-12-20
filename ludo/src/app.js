@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=43';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=43';
-import { Board, PAL } from './board.js?v=43';
-import { sfx, sound, setSound } from './sound.js?v=43';
-import { chooseMove } from './bot.js?v=43';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=43';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=43';
-import { music } from './music.js?v=43';
-import { VoiceHost, VoiceClient } from './voice.js?v=43';
-import { cloud } from './cloud.js?v=43';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=43';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=43';
-import { CONFIG } from './config.js?v=43';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=43';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=43';
-import { probe, Door } from './match.js?v=43';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=43';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=43';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=43';
+import * as R from './rules.js?v=44';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=44';
+import { Board, PAL } from './board.js?v=44';
+import { sfx, sound, setSound } from './sound.js?v=44';
+import { chooseMove } from './bot.js?v=44';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=44';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=44';
+import { music } from './music.js?v=44';
+import { VoiceHost, VoiceClient } from './voice.js?v=44';
+import { cloud } from './cloud.js?v=44';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=44';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=44';
+import { CONFIG } from './config.js?v=44';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=44';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=44';
+import { probe, Door } from './match.js?v=44';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=44';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=44';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=44';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -2206,7 +2206,7 @@ async function reportChat(reason) {
     setMuted(seat, true);
     if (r && r.ok) message(`রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ। ${seat.name || 'খেলোয়াড়'}-কে তোমার জন্য ব্লক করা হলো। এডমিন দেখে ব্যবস্থা নেবে।`);
     else message(r && r.reason === 'limit' ? 'অনেক রিপোর্ট পাঠিয়েছ, একটু পরে আবার চেষ্টা করো। খেলোয়াড়কে ব্লক করা হয়েছে।' : 'রিপোর্ট পাঠানো গেল না। খেলোয়াড়কে ব্লক করা হয়েছে।');
-  } catch (e) { setMuted(seat, true); message(cloudErr(e)); }
+  } catch (e) { setMuted(seat, true); message(String(e && e.message) === 'timeout' || /function|schema|does not exist|404/i.test(String(e && (e.message || e.code))) ? 'রিপোর্ট এখন পাঠানো গেল না (সার্ভার সাড়া দিচ্ছে না)। খেলোয়াড়কে তোমার জন্য ব্লক করা হলো।' : cloudErr(e)); }
   renderChat();
 }
 function chatWire() {
@@ -2219,7 +2219,7 @@ function chatWire() {
   $('#ch-report').onclick = () => { sfx.click(); CHAT.flag = null; $('#ch-r-h').textContent = 'কেন রিপোর্ট করছ?'; $('#ch-reasons').classList.toggle('hidden'); };
   $('#ch-accept').onclick = () => {
     sfx.click(); store.set('chat_terms', 1);
-    if (C.on()) cloud.rpc('accept_chat_terms').then(p => p && cloud.setProfile(p)).catch(() => {});
+    if (C.on()) cloud.rpcSoon('accept_chat_terms').then(p => p && p.id && cloud.setProfile(p)).catch(() => {});   // saved on this phone already; the server copy can wait
     renderChat();
   };
   $$('#ch-reasons button').forEach(b => b.onclick = () => reportChat(b.dataset.r));
