@@ -1448,3 +1448,8 @@ body:has(#scr-home:not(.hidden)) .netbar { bottom: calc(92px + var(--safe-b)); }
 #scr-online .duo > button .bi { margin: 0 auto 2px; }
 @media (max-height: 760px) { #scr-online .duo > button { min-height: 0; padding-top: 8px; padding-bottom: 8px; font-size: 13.5px; } #scr-online .duo > button .bi { width: 24px; height: 24px; font-size: 14px; } }
 @media (max-height: 680px) { #scr-online .card { padding-top: 10px; padding-bottom: 10px; } #scr-online .code-in { min-height: 0; } }
+
+/* v41: a friend row opens their card */
+#friend-list li.tap { cursor: pointer; transition: transform .15s; }
+#friend-list li.tap:active { transform: scale(.98); }
+

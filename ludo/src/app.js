@@ -1,21 +1,21 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=40';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=40';
-import { Board, PAL } from './board.js?v=40';
-import { sfx, sound, setSound } from './sound.js?v=40';
-import { chooseMove } from './bot.js?v=40';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=40';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=40';
-import { music } from './music.js?v=40';
-import { VoiceHost, VoiceClient } from './voice.js?v=40';
-import { cloud } from './cloud.js?v=40';
-import { ads, billing, push, appNav, nativeAuth } from './native.js?v=40';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=40';
-import { CONFIG } from './config.js?v=40';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=40';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=40';
-import { probe, Door } from './match.js?v=40';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=40';
+import * as R from './rules.js?v=41';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=41';
+import { Board, PAL } from './board.js?v=41';
+import { sfx, sound, setSound } from './sound.js?v=41';
+import { chooseMove } from './bot.js?v=41';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=41';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=41';
+import { music } from './music.js?v=41';
+import { VoiceHost, VoiceClient } from './voice.js?v=41';
+import { cloud } from './cloud.js?v=41';
+import { ads, billing, push, appNav, nativeAuth } from './native.js?v=41';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=41';
+import { CONFIG } from './config.js?v=41';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=41';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=41';
+import { probe, Door } from './match.js?v=41';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=41';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -1543,6 +1543,7 @@ async function openPlayerCard(i) {
   const cc = mine ? PROFILE.country : seat.cc;
   $('#pcd-av').textContent = seat.kind === 'bot' ? (seat.avatar || '🤖') : seat.avatar || [...name][0];
   $('#ov-pcard .pcard-sheet').style.setProperty('--pc', PAL[st.colors[i]].main);
+  $('#pcd-friend').textContent = 'বন্ধু হিসেবে যোগ করো';
   $('#pcd-name').innerHTML = esc(name) + (seat.kind === 'bot' ? ' ' + AI_BADGE : '') + (mine ? ' <small>(তুমি)</small>' : '');
   $('#pcd-cc').textContent = cc ? `${ccFlag(cc)} ${countryName(cc, LANG())}` : '';
   const fb = $('#pcd-friend');
@@ -1604,7 +1605,44 @@ function showCardStats(s, note) {
   $('#pcd-arc').style.strokeDasharray = `${(pct / 100 * 97.4).toFixed(1)} 97.4`;
   $('#pcd-note').textContent = note || (s && !played ? 'এখনো কোনো খেলা শেষ করেনি।' : '');
 }
+// v41: tapping a friend in the friends list opens the same card as in a game
+async function openFriendCard(f) {
+  if (!f || !C.on()) return;
+  const back = { pick: chalPicking };
+  cardSeat = { i: -1, uid: f.id, friend: f, back };
+  overlay('friends', false);
+  const sheet = $('#ov-pcard .pcard-sheet');
+  sheet.style.setProperty('--pc', '#8b5cf6');
+  $('#pcd-av').textContent = f.avatar || '🙂';
+  $('#pcd-name').textContent = f.name || 'বন্ধু';
+  const seen = f.online ? '🟢 অনলাইনে আছে' : f.last_seen ? timeAgo(f.last_seen) + ' দেখা গেছে' : '';
+  $('#pcd-cc').textContent = seen;
+  $('#pcd-throws').classList.add('hidden');
+  const fb = $('#pcd-friend');
+  const canChal = f.status === 'accepted' && f.online && !(S && S.code);
+  fb.classList.toggle('hidden', f.status !== 'accepted');
+  fb.textContent = canChal ? '⚔️ চ্যালেঞ্জ করো' : '✓ তোমার বন্ধু';
+  fb.disabled = !canChal;
+  showCardStats(null, 'লোড হচ্ছে…');
+  overlay('pcard', true);
+  try {
+    const r = await cloud.playerCard(f.id);
+    if (!cardSeat || cardSeat.uid !== f.id) return;
+    if (!r || !r.ok) { showCardStats(null, 'এই বন্ধুর হিসাব পাওয়া গেল না।'); return; }
+    const cc = r.country ? `${ccFlag(r.country)} ${countryName(r.country, LANG())}` : '';
+    $('#pcd-cc').textContent = [cc, seen].filter(Boolean).join(' · ');
+    showCardStats({ played: r.played, won: r.won, xp: r.xp }, r.code ? `বন্ধুর কোড ${r.code}` : '');
+  } catch { if (cardSeat && cardSeat.uid === f.id) showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
+}
+function closeCard() {
+  const back = cardSeat && cardSeat.back;
+  cardSeat = null; overlay('pcard', false);
+  if (back) openFriends(null, back.pick);   // a friend's card goes back to the list it came from
+}
 async function cardFriend() {
+  if (cardSeat && cardSeat.friend) {   // v41: from the friends list the button challenges an online friend
+    const f = cardSeat.friend; cardSeat = null; overlay('pcard', false); openChallenge(f); return;
+  }
   if (!cardSeat || !cardSeat.uid) return;
   const fb = $('#pcd-friend');
   fb.disabled = true;
@@ -1970,7 +2008,9 @@ async function renderFriends() {
   list.querySelectorAll('li[data-id]').forEach(li => {
     const id = li.dataset.id;
     const yes = li.querySelector('.fr-yes'), no = li.querySelector('.fr-no'), inv = li.querySelector('.fr-inv'), ch = li.querySelector('.fr-chal');
-    if (ch) ch.onclick = () => { sfx.click(); const f = fs.find(x => x.id === id); openChallenge(f); };
+    if (ch) ch.onclick = e => { e.stopPropagation(); sfx.click(); const f = fs.find(x => x.id === id); openChallenge(f); };
+    const fr = fs.find(x => x.id === id);
+    if (fr && fr.status === 'accepted') { li.classList.add('tap'); li.onclick = e => { if (e.target.closest('button')) return; sfx.click(); openFriendCard(fr); }; }
     if (yes) yes.onclick = async () => { try { await cloud.respond(id, true); sfx.coin(); renderFriends(); } catch (e) { message(cloudErr(e)); } };
     if (no) no.onclick = async () => { try { await cloud.respond(id, false); renderFriends(); } catch (e) { message(cloudErr(e)); } };
     if (inv) inv.onclick = async () => {
@@ -2590,7 +2630,7 @@ function wire() {
   $('#chal-x').onclick = () => { chalPick = null; overlay('chal', false); };
   $('#btn-add-friend').onclick = () => addFriend();
   $('#pcd-friend').onclick = () => cardFriend();
-  $('#pcd-x').onclick = () => { cardSeat = null; overlay('pcard', false); };
+  $('#pcd-x').onclick = () => closeCard();
   $('#ov-pcard').addEventListener('click', e => { if (e.target.id === 'ov-pcard') { cardSeat = null; overlay('pcard', false); } });
   $('#in-friend').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
   $('#in-friend').addEventListener('keydown', e => { if (e.key === 'Enter') addFriend(); });
