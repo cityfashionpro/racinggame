@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -277,6 +277,8 @@
       <p class="fine" id="aivoice-note" hidden>এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।</p>
       <div class="set-row"><span class="sl">🎧 ভয়েস</span><input type="range" id="vol-voice" min="0" max="1" step="0.05"><span class="tog-sp"></span></div>
       <p class="fine">গানগুলো লুডু আড্ডার জন্য নিজে বানানো। খেলার সময় গান বন্ধ থাকে, চাইলে উপরে চালু করো। ভয়েস চ্যাট শুধু অনলাইন রুমে, মাইক চালু করলে তবেই অনুমতি চাওয়া হয়।</p>
+      <button class="hidden" id="btn-ad-privacy">🛡️ বিজ্ঞাপনের গোপনীয়তা</button>
+      <p class="fine set-links"><a href="terms.html" target="_blank" rel="noopener">ব্যবহারের নিয়ম</a> · <a href="privacy.html" target="_blank" rel="noopener">গোপনীয়তা নীতি</a></p>
       <button class="primary" id="btn-close-settings">ঠিক আছে</button>
     </div>
   </div>
@@ -401,6 +403,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=44"></script>
+<script type="module" src="src/app.js?v=45"></script>
 </body>
 </html>

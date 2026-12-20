@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=44">
+<link rel="stylesheet" href="admin.css?v=45">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -160,6 +160,18 @@
           <p class="hint">অ্যাপে এখন শুধু Google আর ফোন নম্বর দিয়ে একাউন্ট খোলা যায়। লগইন না করলে খেলোয়াড় অতিথি হিসেবে এই ফোনে খেলে।</p>
           <div class="login-counts" id="login-counts"></div>
         </div>
+        <div class="card glass turn-card ad-card" id="ad-card">
+          <div class="cfg-h">📢 বিজ্ঞাপন (AdMob): আইডি আর রেটিং</div>
+          <p class="hint">এখানে যা বদলাবে, অ্যাপ নতুন করে না বানিয়েই চলে: কোন ad unit দেখাবে, কোন ধরনের বিজ্ঞাপন চালু, কত ঘন ঘন, পরীক্ষার মোড আর রেটিং। শুধু AdMob-এর <b>App ID</b> (<code>~</code> চিহ্নওয়ালা) অ্যাপের ভেতরে বাঁধা: সেটা বদলালে নতুন বিল্ড লাগে। Debug বিল্ডে বা পরীক্ষার App ID থাকলে অ্যাপ সবসময় পরীক্ষার বিজ্ঞাপন দেখায়।</p>
+          <p class="hint" id="ad-test-st"></p>
+          <label>ব্যানারের Ad unit ID<input id="ad_unit_banner" autocomplete="off" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"></label>
+          <label>পুরো পর্দার (Interstitial) Ad unit ID<input id="ad_unit_interstitial" autocomplete="off" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"></label>
+          <label>পুরস্কারের (Rewarded) Ad unit ID<input id="ad_unit_rewarded" autocomplete="off" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"></label>
+          <label>বিজ্ঞাপনের সর্বোচ্চ রেটিং<select id="ad_max_rating"><option value="G">G: সবার জন্য</option><option value="PG">PG: অভিভাবকের নজরে</option><option value="T">T: ১৩+ (এই খেলার জন্য ঠিক)</option><option value="MA">MA: প্রাপ্তবয়স্ক</option></select></label>
+          <div class="acts"><button class="primary" id="ad-save">সেভ করো</button></div>
+          <div class="cfg-h small">ফোনে কোন অ্যাপ চলছে</div>
+          <div class="login-counts ad-builds" id="ad-builds"></div>
+        </div>
         <div class="card glass turn-card cz-card" id="cz-card">
           <div class="cfg-h">🎨 সাজঘর: দাম আর উপহার</div>
           <p class="hint">খেলোয়াড়রা কয়েন দিয়ে ছক্কা, ঘুটির নকশা, ফ্রেম আর ছোড়ার প্যাক কেনে, নিজের জন্য বা বন্ধুকে উপহার হিসেবে। কয়েন কারো কাছে যায় না, জিনিসও কয়েনে ফেরত হয় না। নতুন দাম পরের কেনা থেকে।</p>
@@ -207,6 +219,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=44"></script>
+<script type="module" src="admin.js?v=45"></script>
 </body>
 </html>

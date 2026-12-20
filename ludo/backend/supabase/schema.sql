@@ -1584,6 +1584,83 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+
+-- ---------------------------------------------------------------- v45: ads set from the admin panel
+-- Which ad units the app shows, each kind on or off, how often, test mode and the content rating
+-- all change live from here. Only the AdMob *app* id is built into the Android app (strings.xml);
+-- app_builds shows which app ids the phones really have, so a wrong build is easy to spot.
+insert into public.app_config (key, value, note) values
+  ('ads_testing', 'true', 'পরীক্ষার বিজ্ঞাপন দেখাও (নিজের আসল আইডি বসানো আর যাচাই না হওয়া পর্যন্ত চালু রাখো)'),
+  ('ad_banner_on', 'true', 'নিচের ব্যানার বিজ্ঞাপন (শুধু মূল মেনুতে)'),
+  ('ad_interstitial_on', 'true', 'পুরো পর্দার বিজ্ঞাপন (খেলা শেষে মেনুতে ফেরার সময়)'),
+  ('ad_rewarded_on', 'true', 'পুরস্কারের বিজ্ঞাপন (দোকানে ফ্রি কয়েন)'),
+  ('interstitial_gap_sec', '180', 'দুটো পুরো পর্দার বিজ্ঞাপনের মাঝে কমপক্ষে কত সেকেন্ড'),
+  ('ad_unit_banner', '""', 'ব্যানারের Ad unit ID'),
+  ('ad_unit_interstitial', '""', 'পুরো পর্দার বিজ্ঞাপনের Ad unit ID'),
+  ('ad_unit_rewarded', '""', 'পুরস্কারের বিজ্ঞাপনের Ad unit ID'),
+  ('ad_max_rating', '"T"', 'বিজ্ঞাপনের সর্বোচ্চ রেটিং (G, PG, T, MA)')
+on conflict (key) do nothing;
+
+create or replace function public.config_bounds() returns trigger
+language plpgsql as $$
+declare v numeric; t text;
+begin
+  if new.key in ('six_pct_classic', 'six_pct_quick') then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v < 17 or v > 33 then raise exception 'six chance must be between 17 and 33'; end if;
+  elsif new.key = 'ai_level_all' then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v not in (0, 1, 2, 3) then raise exception 'AI level must be 0, 1, 2 or 3'; end if;
+  elsif new.key in ('streak_bonus', 'challenge_coins', 'level_reward') then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v < 0 or v > 1000 then raise exception 'reward must be between 0 and 1000'; end if;
+  elsif new.key in ('streak_min', 'challenge_wins') then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v < 1 or v > 20 then raise exception 'must be between 1 and 20'; end if;
+  elsif new.key in ('ad_unit_banner', 'ad_unit_interstitial', 'ad_unit_rewarded') then   -- v45
+    t := coalesce(new.value #>> '{}', '');
+    if jsonb_typeof(new.value) <> 'string' or (t <> '' and t !~ '^ca-app-pub-[0-9]{16}/[0-9]{10}$') then raise exception 'ad unit id must look like ca-app-pub-0000000000000000/0000000000'; end if;
+  elsif new.key = 'ad_max_rating' then
+    if coalesce(new.value #>> '{}', '') not in ('G', 'PG', 'T', 'MA') then raise exception 'rating must be G, PG, T or MA'; end if;
+  elsif new.key = 'interstitial_gap_sec' then
+    v := (new.value #>> '{}')::numeric;
+    if v is null or v < 30 or v > 3600 then raise exception 'gap must be between 30 and 3600 seconds'; end if;
+  end if;
+  return new;
+end $$;
+
+create table if not exists public.app_builds (
+  version text not null default '',
+  build int not null default 0,
+  admob_app text not null default '',
+  debug boolean not null default false,
+  phones int not null default 0,
+  first_seen timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  primary key (version, build, admob_app, debug)
+);
+alter table public.app_builds enable row level security;
+
+-- the Android app says once per start which build it is (no personal data)
+create or replace function public.app_build_seen(p_version text, p_build int, p_admob_app text, p_debug boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  p := public.me_checked();
+  if not public.rate_ok(p.id, 'app_build', 3, interval '1 hour') then return jsonb_build_object('ok', false); end if;
+  insert into public.app_builds (version, build, admob_app, debug, phones)
+    values (left(coalesce(p_version, ''), 20), greatest(0, coalesce(p_build, 0)), left(coalesce(p_admob_app, ''), 60), coalesce(p_debug, false), 1)
+  on conflict (version, build, admob_app, debug) do update set phones = app_builds.phones + 1, last_seen = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_app_builds() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return (select coalesce(jsonb_agg(x order by x.last_seen desc), '[]') from (select * from public.app_builds order by last_seen desc limit 20) x);
+end $$;
+
 -- a player deletes their own account and everything kept about it (Play Store asks every app to offer this)
 create or replace function public.delete_my_account() returns jsonb
 language plpgsql security definer set search_path = public, auth as $$

@@ -45,3 +45,10 @@ Android Studio-তে ফোন লাগিয়ে Run চাপলে অ্
 - `@capacitor-community/admob` (AdMob বিজ্ঞাপন), `@capacitor/push-notifications` (পুশ), আর নিজের `PlayBillingPlugin.java` (Google Play Billing 9, কয়েনের প্যাক)।
 - এখন Google-এর **টেস্ট** AdMob আইডি বসানো। নিজের আইডি কোথায় বসাতে হবে, কয়েন কেনা কীভাবে যাচাই হয়, পুশের জন্য কী লাগবে: সব `../backend/README.md`-এ।
 - পুশের জন্য `google-services.json` না রাখলে `src/config.js`-এ `PUSH_ENABLED` false রাখো।
+
+## v45: আধুনিক অ্যাপ আর এডমিন থেকে বিজ্ঞাপন
+- Android 15/16-এর পুরো পর্দা (edge-to-edge): স্ট্যাটাস বার আর নিচের বারের নিচে খেলা ঢাকা পড়ে না (Capacitor 8-এর SystemBars, `capacitor.config.json`)।
+- Android 12+ নতুন স্প্ল্যাশ (খেলার রঙ আর আইকন), Android 13+ ফোনের রঙে আইকন (themed icon), নতুন "পেছনে যাও" অঙ্গভঙ্গি।
+- নতুন `AppInfoPlugin.java`: অ্যাপ debug না release, সংস্করণ আর AdMob App ID কী, ওয়েবের খেলাকে জানায়। বিজ্ঞাপন সেই অনুযায়ী পরীক্ষার বা আসল হয়।
+- সংস্করণ 1.1 (versionCode 2)। নতুন বিল্ডের জন্য: `npm install`, `npm run sync`, তারপর Android Studio-তে Generate Signed App Bundle।
+- এই বদলগুলো Android Studio-তে বানিয়ে দেখা হয়নি (যে কম্পিউটারে বানানো হয়েছে সেখানে Android SDK নামানো যায়নি)। বিল্ডে কোনো ভুল এলে লেখাটা পাঠিও।

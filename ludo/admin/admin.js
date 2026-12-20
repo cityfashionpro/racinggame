@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=44';
-import { Board, PAL } from '../src/board.js?v=44';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=44';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=45';
+import { Board, PAL } from '../src/board.js?v=45';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=45';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -129,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=44'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=45'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -927,11 +927,12 @@ const CFG_GROUPS = [
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
+  { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', ic: 'buys', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
   { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', ic: 'config', test: () => true },
 ];
-LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms(), loadLogins(), loadCosmetics()]);
+LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms(), loadLogins(), loadCosmetics(), loadAdUnits()]);
 // v35: Cloudflare TURN keys, kept on the server; the panel only sees whether they are set
 function showTurn(st) {
   const line = (x, el) => { $(el).textContent = x && x.set ? `বসানো আছে: ${x.masked} · ${when(x.updated_at)}` : 'এখনো বসানো হয়নি'; };
@@ -1006,6 +1007,31 @@ async function loadCosmetics() {
   } catch (e) { box.textContent = 'তালিকা আনা গেল না: ' + (e.message || e); }
 }
 
+// v45: AdMob ad unit ids and the content rating, live from here; the app id is built into the app
+const AD_UNITS = [['ad_unit_banner', 'ব্যানার'], ['ad_unit_interstitial', 'পুরো পর্দার'], ['ad_unit_rewarded', 'পুরস্কারের']];
+const TEST_APP = 'ca-app-pub-3940256099942544~3347511713';
+async function loadAdUnits() {
+  const list = (await q(sb.from('app_config').select('key,value'))).filter(r => r.key === 'ad_max_rating' || r.key === 'ads_testing' || r.key.indexOf('ad_unit_') === 0);
+  const val = k => { const r = list.find(x => x.key === k); return r ? r.value : null; };
+  for (const [k] of AD_UNITS) $('#' + k).value = val(k) || '';
+  $('#ad_max_rating').value = val('ad_max_rating') || 'T';
+  $('#ad-test-st').innerHTML = val('ads_testing') === false ? '<b class="good">আসল বিজ্ঞাপন চলছে</b> (পরীক্ষার মোড বন্ধ)' : '<b class="warn">এখন পরীক্ষার বিজ্ঞাপন</b>: নিচের "বাকি সেটিংস"-এ <code>ads_testing</code> বন্ধ করলে আসল বিজ্ঞাপন যাবে';
+  try {
+    const b = await rpc('admin_app_builds');
+    $('#ad-builds').innerHTML = b.length ? b.map(x => `<span><b>${esc(x.version || '?')} (${num(x.build)})</b>${x.debug ? ' · debug' : ''} · ${x.admob_app === TEST_APP ? '<em class="warn">Google-এর পরীক্ষার App ID</em>' : x.admob_app ? esc(x.admob_app) : '<em class="warn">App ID নেই</em>'} · ${num(x.phones)} বার খোলা · ${when(x.last_seen)}</span>`).join('')
+      : '<span>এখনো কোনো ফোনের Android অ্যাপ সার্ভারে নিজের খবর পাঠায়নি (নতুন বিল্ড লাগবে)।</span>';
+  } catch (e) { $('#ad-builds').textContent = 'আনা গেল না: ' + (e.message || e); }
+}
+$('#ad-save').onclick = async () => {
+  const rx = /^ca-app-pub-\d{16}\/\d{10}$/;
+  for (const [k, nm] of AD_UNITS) { const v = $('#' + k).value.trim(); if (v && !rx.test(v)) { toast(nm + ' আইডি ঠিক নেই: ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx', true); return; } }
+  try {
+    for (const [k] of AD_UNITS) await q(sb.from('app_config').update({ value: $('#' + k).value.trim() }).eq('key', k));
+    await q(sb.from('app_config').update({ value: $('#ad_max_rating').value }).eq('key', 'ad_max_rating'));
+    toast('বিজ্ঞাপনের আইডি সেভ হয়েছে। অ্যাপ খোলা থাকলে এক মিনিটের মধ্যে নতুনটা নেবে');
+  } catch (e) { toast(e.message || String(e), true); }
+};
+
 // v38: your own SMS gateway for phone login codes (set up for BulkSMS Dhaka by default)
 const SMS_FIELDS = { sms_api_url: '#sms-url', sms_method: '#sms-method', sms_key_in: '#sms-keyin', sms_number_format: '#sms-fmt',
   sms_param_to: '#sms-p-to', sms_param_msg: '#sms-p-msg', sms_param_sender: '#sms-p-sender', sms_param_key: '#sms-p-key',
@@ -1078,7 +1104,7 @@ $('#sms-test').onclick = async () => {
 async function loadConfig() {
   const list = await q(sb.from('app_config').select('*').order('key', { ascending: true }));
   stamp();
-  const rows = list.filter(c => typeof c.value !== 'object' || c.value === null);
+  const rows = list.filter(c => (typeof c.value !== 'object' || c.value === null) && typeof c.value !== 'string');   // v45: text settings (ad unit ids) have their own card
   const used = new Set();
   const groups = CFG_GROUPS.map(g => {
     const items = g.keys ? g.keys.map(k => rows.find(r => r.key === k)).filter(Boolean) : rows.filter(r => !used.has(r.key) && g.test(r.key));

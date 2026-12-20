@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         // our own plugin must be registered before the bridge starts
         registerPlugin(PlayGamesPlugin.class);
         registerPlugin(PlayBillingPlugin.class);
+        registerPlugin(AppInfoPlugin.class);   // v45: build type and AdMob app id for the ads
         super.onCreate(savedInstanceState);
     }
 }

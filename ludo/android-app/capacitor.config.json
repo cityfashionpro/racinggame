@@ -2,5 +2,14 @@
   "appId": "com.ludoadda.game",
   "appName": "Ludo Adda",
   "webDir": "www",
-  "android": { "backgroundColor": "#160e3d" }
+  "android": {
+    "backgroundColor": "#160e3d"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
 }

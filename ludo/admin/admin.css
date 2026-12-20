@@ -451,3 +451,11 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 .item.rep .tag { font-style: normal; font-size: 11px; padding: 2px 7px; border-radius: 8px; background: #ffffff1a; }
 .item.rep .tag.bad { background: #ff4d6d33; color: #ff8fa3; }
 @media (max-width: 560px) { .item.rep { flex-wrap: wrap; } .item.rep .acts { flex-direction: row; width: 100%; } }
+
+/* v45: ads card */
+.ad-card select { width: 100%; }
+.ad-builds { flex-direction: column; align-items: stretch; }
+.ad-builds span { font-size: 13px; }
+.ad-card .warn { color: #ffb020; font-style: normal; }
+.ad-card .good { color: #3ee08f; }
+.cfg-h.small { font-size: 13px; margin-top: 8px; opacity: .85; }

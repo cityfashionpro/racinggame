@@ -1,0 +1,51 @@
+package com.ludoadda.game;
+
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import androidx.core.content.pm.PackageInfoCompat;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+/**
+ * v45: tells the web game how this app was built, so ads follow AdMob's rules:
+ * a debug build, or a build that still has Google's test AdMob app id, always shows test ads.
+ * JS: Capacitor.registerPlugin('AppInfo').get() resolves { debug, version, build, admobAppId }.
+ */
+@CapacitorPlugin(name = "AppInfo")
+public class AppInfoPlugin extends Plugin {
+
+    @PluginMethod
+    public void get(PluginCall call) {
+        JSObject r = new JSObject();
+        PackageManager pm = getContext().getPackageManager();
+        String pkg = getContext().getPackageName();
+        ApplicationInfo self = getContext().getApplicationInfo();
+        r.put("debug", (self.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+        try {
+            PackageInfo pi = pm.getPackageInfo(pkg, 0);
+            r.put("version", pi.versionName);
+            r.put("build", PackageInfoCompat.getLongVersionCode(pi));
+        } catch (Exception e) {
+            r.put("version", "");
+            r.put("build", 0);
+        }
+        String appId = "";
+        try {
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, PackageManager.GET_META_DATA);
+            Bundle meta = ai.metaData;
+            if (meta != null) {
+                String v = meta.getString("com.google.android.gms.ads.APPLICATION_ID");
+                if (v != null) appId = v;
+            }
+        } catch (Exception ignored) {
+            // no meta-data: the web game treats it as a test build
+        }
+        r.put("admobAppId", appId);
+        call.resolve(r);
+    }
+}

@@ -4,7 +4,7 @@ const src = new URL('../', import.meta.url);
 const out = new URL('./www/', import.meta.url);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const f of ['index.html', 'style.css', 'src', 'vendor']) cpSync(new URL(f, src), new URL(f, out), { recursive: true });
+for (const f of ['index.html', 'style.css', 'src', 'vendor', 'terms.html', 'privacy.html', 'icon.svg']) cpSync(new URL(f, src), new URL(f, out), { recursive: true });
 mkdirSync(new URL('fonts/', out), { recursive: true });
 cpSync(new URL('../fonts/NotoSansBengali-Bold.ttf', src), new URL('fonts/NotoSansBengali-Bold.ttf', out));
 const css = new URL('style.css', out);

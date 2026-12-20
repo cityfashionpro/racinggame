@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=44';
+import { CONFIG } from './config.js?v=45';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -12,58 +12,131 @@ function plugin(name) {
 }
 
 // ---------------------------------------------------------------- ads
+// v45: what to show comes from the admin panel (ad unit ids, on or off for each kind, how often,
+// test mode, the content rating) and can change without a new app. Only the AdMob *app* id is
+// built into the app (strings.xml); a build that still has Google's test app id, or a debug build,
+// always shows test ads, because real ad units can't serve there and real ads in testing break
+// AdMob's rules.
 const A = CONFIG.ADMOB || {};
+const TEST = {   // Google's public test ad units
+  APP: 'ca-app-pub-3940256099942544~3347511713',
+  BANNER: 'ca-app-pub-3940256099942544/9214589741',        // adaptive banner
+  INTERSTITIAL: 'ca-app-pub-3940256099942544/1033173712',
+  REWARDED: 'ca-app-pub-3940256099942544/5224354917',
+};
+const UNIT_RX = /^ca-app-pub-\d{16}\/\d{10}$/;
+const RATING = { G: 'General', PG: 'ParentalGuidance', T: 'Teen', MA: 'MatureAudience' };
+
+/** what the app itself was built with: debug or release, version, and the AdMob app id in it */
+export const appInfo = {
+  info: null,
+  async get() {
+    if (this.info) return this.info;
+    const p = plugin('AppInfo');
+    let r = null;
+    if (p) try { r = await p.get(); } catch {}
+    this.info = { debug: !!(r && r.debug), version: (r && r.version) || '', build: (r && r.build) || 0, admobAppId: (r && r.admobAppId) || '' };
+    return this.info;
+  },
+};
+
 export const ads = {
   started: false,
   bannerOn: false,
   canShow: false,
+  privacyNeeded: false,
+  testing: true,
+  units: { banner: '', interstitial: '', rewarded: '' },
+  on: { banner: true, interstitial: true, rewarded: true },
+  rating: 'Teen',
+  interReady: false,
+  lastFull: 0,          // when the last full-screen ad (interstitial or rewarded) closed
   available() { return !!plugin('AdMob'); },
+  /** settings from the admin panel (cloud.cfg), applied before start and again when they change */
+  configure(cfg) {
+    const get = (k, d) => { const v = cfg(k, d); return v === null || v === undefined ? d : v; };
+    const info = appInfo.info || {};
+    const buildIsTest = !!info.debug || !info.admobAppId || info.admobAppId === TEST.APP;
+    this.testing = buildIsTest || get('ads_testing', true) !== false;
+    const unit = (k, fallback, test) => {
+      if (this.testing) return test;
+      const v = String(get(k, '') || '').trim();
+      return UNIT_RX.test(v) ? v : UNIT_RX.test(fallback || '') && fallback.indexOf('3940256099942544') < 0 ? fallback : '';
+    };
+    this.units = {
+      banner: unit('ad_unit_banner', A.BANNER, TEST.BANNER),
+      interstitial: unit('ad_unit_interstitial', A.INTERSTITIAL, TEST.INTERSTITIAL),
+      rewarded: unit('ad_unit_rewarded', A.REWARDED, TEST.REWARDED),
+    };
+    this.on = { banner: get('ad_banner_on', true) !== false, interstitial: get('ad_interstitial_on', true) !== false, rewarded: get('ad_rewarded_on', true) !== false };
+    this.rating = RATING[String(get('ad_max_rating', 'T'))] || 'Teen';
+    return this;
+  },
   async start() {
     const ad = plugin('AdMob');
     if (!ad || this.started) return this.started;
     try {
-      await ad.initialize({ initializeForTesting: !!A.TESTING });
-      // Google's consent form (needed in Europe and some other places)
+      // a game for everyone 13 and over: not aimed at children, teen-rated ads at most
+      await ad.initialize({ initializeForTesting: this.testing, tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false, maxAdContentRating: this.rating });
+      // Google's consent form (UMP): shown where the law needs it, before any ad
       try {
         let info = await ad.requestConsentInfo();
         if (info.isConsentFormAvailable && info.status === 'REQUIRED') info = await ad.showConsentForm();
         this.canShow = info.canRequestAds !== false;
+        this.privacyNeeded = info.privacyOptionsRequirementStatus === 'REQUIRED';
       } catch { this.canShow = true; }
+      try {
+        ad.addListener('bannerAdSizeChanged', s => document.documentElement.style.setProperty('--banner-h', Math.max(0, Math.round((s && s.height) || 0)) + 'px'));
+        ad.addListener('interstitialAdDismissed', () => { this.interReady = false; this.lastFull = Date.now(); this.prepareInter(); });
+        ad.addListener('interstitialAdFailedToShow', () => { this.interReady = false; });
+      } catch {}
       this.started = true;
+      this.prepareInter();
     } catch (e) { console.warn('admob', e); }
     return this.started;
   },
   async banner(on) {
     const ad = plugin('AdMob');
-    if (!ad || !this.started || !this.canShow || !A.BANNER) return;
+    if (!ad || !this.started || !this.canShow) return;
+    const want = on && this.on.banner && !!this.units.banner;
     try {
-      if (on && !this.bannerOn) { await ad.showBanner({ adId: A.BANNER, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: !!A.TESTING }); this.bannerOn = true; document.body.classList.add('has-banner'); }
-      else if (!on && this.bannerOn) { await ad.removeBanner(); this.bannerOn = false; document.body.classList.remove('has-banner'); }
+      if (want && !this.bannerOn) {
+        await ad.showBanner({ adId: this.units.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: this.testing });
+        this.bannerOn = true; document.body.classList.add('has-banner');
+      } else if (!want && this.bannerOn) {
+        await ad.removeBanner(); this.bannerOn = false; document.body.classList.remove('has-banner');
+        document.documentElement.style.removeProperty('--banner-h');
+      }
     } catch (e) { console.warn('banner', e); }
   },
-  async interstitial() {
+  // loaded ahead, so it shows at once at the break instead of popping up late over the next screen
+  async prepareInter() {
     const ad = plugin('AdMob');
-    if (!ad || !this.started || !this.canShow || !A.INTERSTITIAL) return false;
-    try {
-      await ad.prepareInterstitial({ adId: A.INTERSTITIAL, isTesting: !!A.TESTING });
-      await ad.showInterstitial();
-      return true;
-    } catch { return false; }
+    if (!ad || !this.started || !this.canShow || !this.on.interstitial || !this.units.interstitial || this.interReady) return;
+    try { await ad.prepareInterstitial({ adId: this.units.interstitial, isTesting: this.testing }); this.interReady = true; } catch { this.interReady = false; }
+  },
+  /** only at a break the player chose (leaving the results), never in a game; false if nothing showed */
+  async interstitial(minGapMs = 120000) {
+    const ad = plugin('AdMob');
+    if (!ad || !this.started || !this.canShow || !this.on.interstitial || !this.units.interstitial) return false;
+    if (Date.now() - this.lastFull < minGapMs) return false;
+    if (!this.interReady) { this.prepareInter(); return false; }
+    try { this.interReady = false; await ad.showInterstitial(); this.lastFull = Date.now(); return true; } catch { this.prepareInter(); return false; }
   },
   // resolves true only when the player watched it to the end
   async rewarded() {
     const ad = plugin('AdMob');
-    if (!ad || !this.started || !this.canShow || !A.REWARDED) return false;
-    try { await ad.prepareRewardVideoAd({ adId: A.REWARDED, isTesting: !!A.TESTING }); } catch { return false; }
+    if (!ad || !this.started || !this.canShow || !this.on.rewarded || !this.units.rewarded) return false;
+    try { await ad.prepareRewardVideoAd({ adId: this.units.rewarded, isTesting: this.testing }); } catch { return false; }
     return new Promise(done => {
-      let rewarded = false, hs = [];
-      const end = v => { hs.forEach(h => { try { h.remove(); } catch {} }); done(v); };
+      let rewarded = false, hs = [], ended = false;
+      const end = v => { if (ended) return; ended = true; this.lastFull = Date.now(); hs.forEach(h => { try { h.remove(); } catch {} }); done(v); };
       Promise.all([
         ad.addListener('onRewardedVideoAdReward', () => { rewarded = true; }),
         ad.addListener('onRewardedVideoAdDismissed', () => setTimeout(() => end(rewarded), 200)),
         ad.addListener('onRewardedVideoAdFailedToShow', () => end(false)),
       ]).then(x => { hs = x; });
-      ad.showRewardVideoAd().then(() => { rewarded = true; }).catch(() => end(false));
+      ad.showRewardVideoAd().then(r => { if (r) rewarded = true; }).catch(() => end(false));
     });
   },
   async privacyOptions() {

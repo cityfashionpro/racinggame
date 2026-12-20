@@ -15,7 +15,8 @@ npm run open
 - Android Studio: **Build > Generate Signed App Bundle** দিয়ে `.aab` বানাও। সাইনিং কী (`.jks`) আর তার পাসওয়ার্ড নিরাপদে রেখো।
 
 ## ২. আসল আইডি বসানো (এখন পরীক্ষার আইডি)
-- AdMob: নিজের অ্যাপ আইডি `android/app/src/main/res/values/strings.xml`-এর `admob_app_id`-এ, আর ব্যানার, পুরো-পর্দা আর পুরস্কারের বিজ্ঞাপন আইডি `src/config.js`-এ। `ADMOB.TESTING` false করো।
+- AdMob: নিজের অ্যাপ আইডি `android/app/src/main/res/values/strings.xml`-এর `admob_app_id`-এ (নতুন বিল্ড লাগে)। ব্যানার, পুরো-পর্দা আর পুরস্কারের বিজ্ঞাপন আইডি এডমিন প্যানেলের সেটিংসে "📢 বিজ্ঞাপন (AdMob)" কার্ডে; পরীক্ষা শেষে সেটিংসে `ads_testing` বন্ধ করো।
+- Target audience: ১৩+ (13-15, 16-17, 18+)। অ্যাপে চ্যাট আছে, তাই ছোটদের বয়স বাছো না। Content rating প্রশ্নে "খেলোয়াড়রা একে অন্যের সাথে কথা বলতে পারে" আর "বিজ্ঞাপন আছে" হ্যাঁ।
 - Play Games: Project ID `android/app/src/main/res/values/strings.xml`-এ।
 - কয়েনের প্যাক: Play Console > Monetize > In-app products-এ অ্যাডমিন প্যানেলের প্যাকগুলোর একই প্রোডাক্ট আইডি (যেমন `coins_500`) বানাও।
 - কেনা যাচাইয়ের Edge Function আর পুশের `google-services.json`: `../backend/README.md` দেখো।
