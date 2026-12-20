@@ -1,0 +1,110 @@
+# Ludo Adda (ludo/ folder only): builds a new Android test APK whenever the game changes, puts it on
+# the release "ludo-apk-latest", and writes ludo/app-version.json so the installed app can say
+# "a new version is out". The racing and village games are not touched.
+name: Ludo APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ludo/**'
+      - '!ludo/app-version.json'
+      - '!ludo/admin/**'
+      - '!ludo/backend/**'
+      - '!ludo/test/**'
+      - '!ludo/**/*.md'
+      - '.github/workflows/ludo-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: ludo-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APK_TAG: ludo-apk-latest
+      APK_NAME: LudoAdda.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Copy the game into the Android app
+        working-directory: ludo/android-app
+        run: |
+          npm ci --no-audit --no-fund
+          node copy-web.mjs
+          npx cap sync android
+
+      - name: Version number
+        run: |
+          VC=$((GITHUB_RUN_NUMBER + 2))
+          echo "VC=$VC" >> "$GITHUB_ENV"
+          echo "VN=1.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      # Optional: a fixed signing key kept in the repo's private settings (Settings > Secrets > Actions).
+      # With it, each new APK installs over the old one. Without it, the usual debug key is used.
+      - name: Signing key
+        env:
+          KS: ${{ secrets.LUDO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.LUDO_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/ludo.keystore"
+            echo "LUDO_KEYSTORE_FILE=$RUNNER_TEMP/ludo.keystore" >> "$GITHUB_ENV"
+            echo "LUDO_KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
+            echo "fixed key: yes"
+          else
+            echo "fixed key: no (debug key)"
+          fi
+
+      - name: Build the APK
+        working-directory: ludo/android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PludoVersionCode=$VC -PludoVersionName=$VN
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/$APK_NAME"
+
+      - name: Put it on the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="লুডু আড্ডা $VN (পরীক্ষার বিল্ড)। ফোনে নামিয়ে খুলুন, তারপর Install। কমিট ${GITHUB_SHA::7}"
+          if gh release view "$APK_TAG" >/dev/null 2>&1; then
+            gh release upload "$APK_TAG" "$APK_NAME" --clobber
+            gh release edit "$APK_TAG" --title "লুডু আড্ডা $VN" --notes "$NOTES"
+          else
+            gh release create "$APK_TAG" "$APK_NAME" --title "লুডু আড্ডা $VN" --notes "$NOTES" --target "$GITHUB_SHA" --latest=false
+          fi
+
+      - name: Tell installed apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$APK_TAG/$APK_NAME"
+          printf '{\n  "code": %s,\n  "name": "%s",\n  "apk": "%s",\n  "built": "%s"\n}\n' "$VC" "$VN" "$URL" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > ludo/app-version.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ludo/app-version.json
+          git commit -m "Ludo app $VN is out (APK $VC)"
+          for i in 1 2 3 4; do
+            git pull --rebase origin main && git push origin HEAD:main && break
+            sleep $((i * 3))
+          done
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" >/dev/null 2>&1 || true

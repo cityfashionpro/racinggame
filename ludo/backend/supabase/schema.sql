@@ -1786,5 +1786,11 @@ update public.app_config set value = '"ca-app-pub-3940256099942544/9214589741"' 
 update public.app_config set value = '"ca-app-pub-3940256099942544/1033173712"' where key = 'ad_unit_interstitial' and coalesce(value #>> '{}', '') = '';
 update public.app_config set value = '"ca-app-pub-3940256099942544/5224354917"' where key = 'ad_unit_rewarded' and coalesce(value #>> '{}', '') = '';
 
+-- ---------------------------------------------------------------- v48: the Android app tells players when a newer app is out
+insert into public.app_config (key, value, note) values
+  ('app_update_on', 'true', 'অ্যাপ খুললে নতুন সংস্করণের খবর দেখাও'),
+  ('app_update_store', 'false', 'আপডেট Play Store থেকে (বন্ধ থাকলে GitHub থেকে APK নামায়; Play Store-এ অ্যাপ ওঠার পর চালু করো)')
+on conflict (key) do nothing;
+
 -- tell the API about new tables and functions straight away
 notify pgrst, 'reload schema';

@@ -7,8 +7,9 @@ android {
         applicationId "com.ludoadda.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1"
+        // GitHub's build passes a higher number for every new APK (see .github/workflows/ludo-apk.yml)
+        versionCode((project.findProperty('ludoVersionCode') ?: '2') as Integer)
+        versionName((project.findProperty('ludoVersionName') ?: '1.1') as String)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +17,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // v48: when GitHub's build has a fixed signing key (kept in the repo's private settings, never in
+    // the code), every new APK is signed with it, so a newer APK installs over the older one.
+    // Without it, builds use the usual debug key and a newer APK has to replace the old app.
+    def ludoKs = System.getenv('LUDO_KEYSTORE_FILE')
+    signingConfigs {
+        ludo {
+            if (ludoKs) {
+                storeFile file(ludoKs)
+                storePassword System.getenv('LUDO_KEYSTORE_PASS')
+                keyAlias System.getenv('LUDO_KEY_ALIAS') ?: 'ludo'
+                keyPassword System.getenv('LUDO_KEYSTORE_PASS')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (ludoKs) signingConfig signingConfigs.ludo
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

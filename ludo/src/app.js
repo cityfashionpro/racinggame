@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=47';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=47';
-import { Board, PAL } from './board.js?v=47';
-import { sfx, sound, setSound } from './sound.js?v=47';
-import { chooseMove } from './bot.js?v=47';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=47';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=47';
-import { music } from './music.js?v=47';
-import { VoiceHost, VoiceClient } from './voice.js?v=47';
-import { cloud } from './cloud.js?v=47';
-import { ads, appInfo, billing, push, appNav, nativeAuth } from './native.js?v=47';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=47';
-import { CONFIG } from './config.js?v=47';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=47';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=47';
-import { probe, Door } from './match.js?v=47';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=47';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=47';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=47';
+import * as R from './rules.js?v=48';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=48';
+import { Board, PAL } from './board.js?v=48';
+import { sfx, sound, setSound } from './sound.js?v=48';
+import { chooseMove } from './bot.js?v=48';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=48';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=48';
+import { music } from './music.js?v=48';
+import { VoiceHost, VoiceClient } from './voice.js?v=48';
+import { cloud } from './cloud.js?v=48';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth } from './native.js?v=48';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=48';
+import { CONFIG } from './config.js?v=48';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=48';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=48';
+import { probe, Door } from './match.js?v=48';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=48';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=48';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=48';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -73,7 +73,7 @@ function show(id) {
   $('#emoji-pop').classList.add('hidden');
   curScreen = id;
   playMusic();
-  if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); }
+  if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); if (updWaiting) showUpdate(); }
   if (id === 'rules') requestAnimationFrame(layoutRules);
   if (id === 'home') requestAnimationFrame(fitHero);
   voiceUI();
@@ -2821,7 +2821,7 @@ async function cloudStart() {
     if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
     if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
   });
-  cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); renderLiveCount(); maybePromo(); if (isNativeApp()) startAds(); });
+  cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); renderLiveCount(); maybePromo(); if (isNativeApp()) { startAds(); checkAppUpdate(); } });
   cloud.on('error', e => {
     const why = ((e && e.step) ? '[' + e.step + '] ' : '') + String((e && e.message) || e || '').slice(0, 300);
     if (PARAMS.has('debug')) message('অনলাইন সার্ভারের সাথে যুক্ত হওয়া যায়নি:\n' + why);
@@ -2843,6 +2843,34 @@ async function cloudStart() {
   await cloud.start({ name: PROFILE.name, avatar: PROFILE.avatar, platform: isNativeApp() ? 'android' : 'web' });
   refreshTurn();
 }
+// v48: a newer Android app is out: say so once on the menu, never in a game, and never hold up play
+let updChecked = false, updWaiting = null;
+async function checkAppUpdate() {
+  if (updChecked || !isNativeApp() || !CONFIG.UPDATE_INFO) return;
+  updChecked = true;
+  if (cloud.cfg('app_update_on', true) === false) return;
+  const info = await appInfo.get();
+  if (!info || !(info.build > 0)) return;
+  const v = await appUpdate.latest(CONFIG.UPDATE_INFO);
+  if (!v || v.code <= info.build) return;
+  const later = store.get('upd_later', null);
+  if (later && later.code === v.code && Date.now() < later.until) return;
+  updWaiting = v;
+  showUpdate();
+}
+function showUpdate() {
+  const v = updWaiting;
+  if (!v || curScreen !== 'home' || !$$('.overlay:not(.hidden)').every(o => o.id === 'ov-promo')) return;
+  if (!$('#ov-promo').classList.contains('hidden')) overlay('promo', false);
+  updWaiting = null;
+  const fromStore = cloud.cfg('app_update_store', false) === true;
+  $('#upd-name').textContent = v.name ? 'লুডু আড্ডা ' + v.name : 'লুডু আড্ডার নতুন সংস্করণ';
+  $('#upd-how').textContent = fromStore ? 'Play Store খুলবে, সেখানে "Update" চাপো।' : 'ফাইলটা নামবে। নামা শেষে খুলে "Install" চাপো। তোমার কয়েন আর খেলা যেমন আছে তেমনই থাকবে।';
+  overlay('update', true);
+  $('#upd-go').onclick = () => { overlay('update', false); appUpdate.open(fromStore ? (CONFIG.PLAY_URL || v.apk) : v.apk); };
+  $('#upd-later').onclick = () => { overlay('update', false); store.set('upd_later', { code: v.code, until: Date.now() + 24 * 3600e3 }); };
+}
+
 // v45: ads follow the admin panel live (which ad units, which kinds, how often, test mode)
 const adsOff = () => cloud.cfg('ads_enabled', true) === false || cloud.cfg('ads_enabled', true) === 'false';
 let buildSent = false;

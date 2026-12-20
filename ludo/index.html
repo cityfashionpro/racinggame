@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -397,12 +397,16 @@
     </div>
   </div>
   <div class="invite-pop hidden" id="invite-pop" role="alert"></div>
+  <div class="overlay hidden" id="ov-update" role="dialog" aria-label="নতুন সংস্করণ">
+    <div class="sheet upd-sheet"><div class="upd-ic">🎉</div><h3>নতুন সংস্করণ এসেছে</h3><b id="upd-name"></b><p id="upd-how" class="upd-how"></p>
+      <button class="primary" id="upd-go">আপডেট করো</button><button id="upd-later">পরে</button></div>
+  </div>
   <div class="overlay hidden" id="ov-msg">
     <div class="sheet"><p id="msg-text"></p><button class="primary" id="msg-ok">ঠিক আছে</button></div>
   </div>
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=47"></script>
+<script type="module" src="src/app.js?v=48"></script>
 </body>
 </html>

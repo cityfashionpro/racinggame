@@ -24,6 +24,12 @@ export const CONFIG = {
   // TURN: [{ urls: 'turn:your.turn.server:3478', username: 'user', credential: 'pass' }],
   TURN: [],
 
+  // v48: the Android app reads this small file to learn whether a newer app is out.
+  // GitHub writes it after it builds each new APK (.github/workflows/ludo-apk.yml).
+  UPDATE_INFO: 'https://cityfashionpro.github.io/racinggame/ludo/app-version.json',
+  // used for updates once the admin turns on "update from Play Store"
+  PLAY_URL: 'https://play.google.com/store/apps/details?id=com.ludoadda.game',
+
   // Android push notifications need a Firebase project (google-services.json).
   PUSH_ENABLED: false,
 };

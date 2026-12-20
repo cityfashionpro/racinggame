@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=47';
+import { CONFIG } from './config.js?v=48';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -37,6 +37,31 @@ export const appInfo = {
     if (p) try { r = await p.get(); } catch {}
     this.info = { debug: !!(r && r.debug), version: (r && r.version) || '', build: (r && r.build) || 0, admobAppId: (r && r.admobAppId) || '' };
     return this.info;
+  },
+};
+
+// v48: is a newer Android app out? Reads the small file GitHub writes after each new APK.
+// Anything odd (no network, a bad file) simply means "no", so play is never held up.
+const UPD_APK_RX = /^https:\/\/github\.com\/cityfashionpro\/racinggame\/releases\/download\/[\w.-]+\/[\w.-]+\.apk$/;
+export const appUpdate = {
+  async latest(url, ms = 6000) {
+    try {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const t = setTimeout(() => ctl && ctl.abort(), ms);
+      const r = await fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      clearTimeout(t);
+      if (!r.ok) return null;
+      const j = await r.json();
+      const code = parseInt(j && j.code, 10);
+      if (!(code > 0) || !UPD_APK_RX.test(String(j.apk || ''))) return null;
+      return { code, name: String(j.name || '').slice(0, 20), apk: j.apk };
+    } catch { return null; }
+  },
+  // opens the download (or the store page) outside the app
+  open(url) {
+    const b = plugin('Browser');
+    if (b && /^https:/.test(url)) { b.open({ url }).catch(() => { location.href = url; }); return; }
+    location.href = url;
   },
 };
 

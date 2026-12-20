@@ -1683,3 +1683,12 @@ body:has(#scr-home:not(.hidden)) .netbar { bottom: calc(92px + var(--safe-b)); }
 /* v45: settings links and the ad privacy button */
 .set-links { text-align: center; margin: 0; }
 .set-links a { color: #6d28d9; font-weight: 700; }
+
+/* v48: a newer Android app is out */
+.upd-sheet { align-items: center; text-align: center; }
+.upd-sheet .upd-ic { font-size: 54px; line-height: 1; animation: updPop .7s var(--spring) both; }
+.upd-sheet h3 { margin: 2px 0 0; font-size: 21px; }
+.upd-sheet b { font-size: 15px; opacity: .8; }
+.upd-sheet .upd-how { margin: 2px 0 6px; font-size: 13.5px; line-height: 1.55; opacity: .85; }
+.upd-sheet button { width: 100%; }
+@keyframes updPop { from { transform: scale(.3) rotate(-20deg); opacity: 0; } }
