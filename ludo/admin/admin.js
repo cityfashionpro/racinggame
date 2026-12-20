@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=46';
-import { Board, PAL } from '../src/board.js?v=46';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=46';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=47';
+import { Board, PAL } from '../src/board.js?v=47';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=47';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -129,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=46'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=47'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -1010,10 +1010,12 @@ async function loadCosmetics() {
 // v45: AdMob ad unit ids and the content rating, live from here; the app id is built into the app
 const AD_UNITS = [['ad_unit_banner', 'ব্যানার'], ['ad_unit_interstitial', 'পুরো পর্দার'], ['ad_unit_rewarded', 'পুরস্কারের']];
 const TEST_APP = 'ca-app-pub-3940256099942544~3347511713';
+const DEMO_PUB = 'ca-app-pub-3940256099942544/';   // v46: Google's demo ad units, test ads only
 async function loadAdUnits() {
   const list = (await q(sb.from('app_config').select('key,value'))).filter(r => r.key === 'ad_max_rating' || r.key === 'ads_testing' || r.key.indexOf('ad_unit_') === 0);
   const val = k => { const r = list.find(x => x.key === k); return r ? r.value : null; };
   for (const [k] of AD_UNITS) $('#' + k).value = val(k) || '';
+  $('#adm-demo').classList.toggle('hidden', !AD_UNITS.some(([k]) => String(val(k) || '').indexOf(DEMO_PUB) === 0));
   $('#ad_max_rating').value = val('ad_max_rating') || 'T';
   showAdMode(val('ads_testing') !== false);
   try {
@@ -1039,6 +1041,7 @@ $('#adm-save').onclick = async () => {
     for (const r of sw) await q(sb.from('app_config').update({ value: r.value }).eq('key', r.key));
     const t = sw.find(r => r.key === 'ads_testing'); if (t) showAdMode(t.value);
     toast('বিজ্ঞাপনের সেটিং সেভ হয়েছে। অ্যাপ খোলা থাকলে এক মিনিটের মধ্যে নতুনটা নেবে');
+    $('#adm-demo').classList.toggle('hidden', !AD_UNITS.some(([k]) => $('#' + k).value.trim().indexOf(DEMO_PUB) === 0));
   } catch (e) { toast(e.message || String(e), true); }
 };
 

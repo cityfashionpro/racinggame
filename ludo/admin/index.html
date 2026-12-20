@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=46">
+<link rel="stylesheet" href="admin.css?v=47">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -165,6 +165,7 @@
           <p class="hint">এখানের সব কিছু সেভ করলেই অ্যাপে চলে, নতুন বিল্ড লাগে না। শুধু AdMob-এর <b>App ID</b> (<code>~</code> চিহ্নওয়ালা) অ্যাপের ভেতরে বাঁধা, সেটা বদলালে নতুন বিল্ড লাগে। Debug বিল্ডে বা পরীক্ষার App ID থাকলে অ্যাপ সবসময় পরীক্ষার বিজ্ঞাপন দেখায়।</p>
           <div class="adm-sec">
             <h4>বিজ্ঞাপনের আইডি আর রেটিং</h4>
+            <p class="adm-demo hidden" id="adm-demo">এখন Google-এর ডেমো আইডি বসানো: শুধু পরীক্ষার বিজ্ঞাপন দেখায়, কোনো আয় হয় না। AdMob একাউন্ট খোলার পর নিজের আইডি বসিয়ে সেভ করো।</p>
             <label class="adm-row"><span>ব্যানার<small>Banner ad unit ID</small></span><input id="ad_unit_banner" autocomplete="off" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"></label>
             <label class="adm-row"><span>পুরো পর্দার<small>Interstitial ad unit ID</small></span><input id="ad_unit_interstitial" autocomplete="off" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"></label>
             <label class="adm-row"><span>পুরস্কারের<small>Rewarded ad unit ID</small></span><input id="ad_unit_rewarded" autocomplete="off" spellcheck="false" placeholder="ca-app-pub-xxxxxxxxxxxxxxxx/xxxxxxxxxx"></label>
@@ -227,6 +228,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=46"></script>
+<script type="module" src="admin.js?v=47"></script>
 </body>
 </html>

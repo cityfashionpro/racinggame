@@ -12,7 +12,7 @@ export const CONFIG = {
   // Android app only. Google's public test ids are used until you put your own.
   ADMOB: {
     APP_ID: 'ca-app-pub-3940256099942544~3347511713',          // also set in android-app (see README)
-    BANNER: 'ca-app-pub-3940256099942544/6300978111',
+    BANNER: 'ca-app-pub-3940256099942544/9214589741',   // Google's demo adaptive banner
     INTERSTITIAL: 'ca-app-pub-3940256099942544/1033173712',
     REWARDED: 'ca-app-pub-3940256099942544/5224354917',
     TESTING: true,                                              // set false only with your own ids

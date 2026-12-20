@@ -1595,9 +1595,9 @@ insert into public.app_config (key, value, note) values
   ('ad_interstitial_on', 'true', 'পুরো পর্দার বিজ্ঞাপন (খেলা শেষে মেনুতে ফেরার সময়)'),
   ('ad_rewarded_on', 'true', 'পুরস্কারের বিজ্ঞাপন (দোকানে ফ্রি কয়েন)'),
   ('interstitial_gap_sec', '180', 'দুটো পুরো পর্দার বিজ্ঞাপনের মাঝে কমপক্ষে কত সেকেন্ড'),
-  ('ad_unit_banner', '""', 'ব্যানারের Ad unit ID'),
-  ('ad_unit_interstitial', '""', 'পুরো পর্দার বিজ্ঞাপনের Ad unit ID'),
-  ('ad_unit_rewarded', '""', 'পুরস্কারের বিজ্ঞাপনের Ad unit ID'),
+  ('ad_unit_banner', '"ca-app-pub-3940256099942544/9214589741"', 'ব্যানারের Ad unit ID'),
+  ('ad_unit_interstitial', '"ca-app-pub-3940256099942544/1033173712"', 'পুরো পর্দার বিজ্ঞাপনের Ad unit ID'),
+  ('ad_unit_rewarded', '"ca-app-pub-3940256099942544/5224354917"', 'পুরস্কারের বিজ্ঞাপনের Ad unit ID'),
   ('ad_max_rating', '"T"', 'বিজ্ঞাপনের সর্বোচ্চ রেটিং (G, PG, T, MA)')
 on conflict (key) do nothing;
 
@@ -1778,6 +1778,13 @@ do $$ begin
     begin alter publication supabase_realtime add table public.rooms; exception when duplicate_object then null; end;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------- v46: demo ads until the real AdMob account is set up
+-- Google's own demo ad unit ids (developers.google.com/admob/android/test-ads). They only show test
+-- ads and earn nothing. Fills only empty ids, so ids already saved in the admin panel stay as they are.
+update public.app_config set value = '"ca-app-pub-3940256099942544/9214589741"' where key = 'ad_unit_banner' and coalesce(value #>> '{}', '') = '';
+update public.app_config set value = '"ca-app-pub-3940256099942544/1033173712"' where key = 'ad_unit_interstitial' and coalesce(value #>> '{}', '') = '';
+update public.app_config set value = '"ca-app-pub-3940256099942544/5224354917"' where key = 'ad_unit_rewarded' and coalesce(value #>> '{}', '') = '';
 
 -- tell the API about new tables and functions straight away
 notify pgrst, 'reload schema';

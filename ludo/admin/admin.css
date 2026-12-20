@@ -474,6 +474,7 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 .adm-sw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
 .adm-sw .cfg-row:first-child, .adm-sw .cfg-row:nth-child(2) { border-top: 0; }
 .adm-acts { display: flex; justify-content: flex-end; }
+.adm-demo { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.5; color: #ffd98a; background: #ffb02014; border: 1px dashed #ffb02055; }
 .adm-builds { display: flex; flex-direction: column; gap: 6px; }
 .adm-builds span { display: block; font-size: 13px; padding: 9px 12px; border-radius: 12px; background: #ffffff0d; border: 1px solid #ffffff14; color: var(--muted, #b8b3d6); overflow-wrap: anywhere; }
 .adm-builds b { color: #fff; }
