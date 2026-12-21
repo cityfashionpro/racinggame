@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=48">
+<link rel="stylesheet" href="admin.css?v=49">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -129,7 +129,14 @@
             <label>ধরন<select id="nt-kind"><option value="admin">সাধারণ খবর</option><option value="event">ইভেন্ট</option><option value="offer">অফার</option></select></label>
             <label>শিরোনাম<input id="nt-title" maxlength="80" required></label>
             <label>লেখা<textarea id="nt-body" maxlength="400" rows="3"></textarea></label>
-            <label class="toggle"><input type="checkbox" id="nt-push"><i></i>ফোনে পুশ নোটিফিকেশনও পাঠাও (Firebase আর send-push ফাংশন লাগবে)</label>
+            <label class="toggle"><input type="checkbox" id="nt-push"><i></i>ফোনে পুশ নোটিফিকেশনও পাঠাও (শুধু Android অ্যাপে)</label>
+            <div class="push-opts hidden" id="nt-push-opts">
+              <label id="nt-seg-row">ফোনে কাদের যাবে<select id="nt-seg"><option value="all">যাদের অ্যাপে নোটিফিকেশন চালু, সবাই</option><option value="inactive3">৩ দিনের বেশি খেলেনি</option><option value="nobuy">এখনো কিছু কেনেনি</option><option value="buyers">আগে কিনেছে</option></select></label>
+              <label>চাপলে কোথায় খুলবে<select id="nt-route"><option value="home">মূল মেনু</option><option value="shop">দোকান</option><option value="closet">সাজঘর</option><option value="online">অনলাইন খেলা</option><option value="friends">বন্ধু</option><option value="notes">খবরের তালিকা</option><option value="profile">প্রোফাইল</option></select></label>
+              <label>ছবি (ঐচ্ছিক, https:// লিংক, ২:১ মাপের ছবি ভালো দেখায়)<input id="nt-image" maxlength="500" placeholder="https://..."></label>
+              <div class="push-prev" id="nt-prev"><span class="pp-app">🎲 লুডু আড্ডা · এখন</span><b id="nt-prev-t">শিরোনাম</b><span id="nt-prev-b"></span><img id="nt-prev-img" alt="" hidden></div>
+              <p class="hint" style="margin:0">অফার আর ইভেন্ট শুধু তাদের ফোনে যায় যারা অ্যাপের সেটিংসে "অফার আর খবর" চালু রেখেছে। সাধারণ খবর সবার ফোনে যায়।</p>
+            </div>
             <button class="primary" type="submit">পাঠাও</button>
             <p class="hint" id="nt-msg"></p>
           </form>
@@ -228,6 +235,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=48"></script>
+<script type="module" src="admin.js?v=49"></script>
 </body>
 </html>

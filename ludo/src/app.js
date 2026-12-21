@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=48';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=48';
-import { Board, PAL } from './board.js?v=48';
-import { sfx, sound, setSound } from './sound.js?v=48';
-import { chooseMove } from './bot.js?v=48';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=48';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=48';
-import { music } from './music.js?v=48';
-import { VoiceHost, VoiceClient } from './voice.js?v=48';
-import { cloud } from './cloud.js?v=48';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth } from './native.js?v=48';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=48';
-import { CONFIG } from './config.js?v=48';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=48';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=48';
-import { probe, Door } from './match.js?v=48';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=48';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=48';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=48';
+import * as R from './rules.js?v=49';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=49';
+import { Board, PAL } from './board.js?v=49';
+import { sfx, sound, setSound } from './sound.js?v=49';
+import { chooseMove } from './bot.js?v=49';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=49';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=49';
+import { music } from './music.js?v=49';
+import { VoiceHost, VoiceClient } from './voice.js?v=49';
+import { cloud } from './cloud.js?v=49';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth } from './native.js?v=49';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=49';
+import { CONFIG } from './config.js?v=49';
+import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=49';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=49';
+import { probe, Door } from './match.js?v=49';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=49';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=49';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=49';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -73,7 +73,7 @@ function show(id) {
   $('#emoji-pop').classList.add('hidden');
   curScreen = id;
   playMusic();
-  if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); if (updWaiting) showUpdate(); }
+  if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); if (updWaiting) showUpdate(); startPush(); }
   if (id === 'rules') requestAnimationFrame(layoutRules);
   if (id === 'home') requestAnimationFrame(fitHero);
   voiceUI();
@@ -1689,6 +1689,8 @@ function closeProfile() { myName(); renderProfile(); overlay('profile', false); 
 function renderSettings() {
   renderLang();
   $('#btn-ad-privacy').classList.toggle('hidden', !(ads.started && ads.privacyNeeded));   // v45: Google's consent choices, where the law needs them
+  $('#set-push-row').classList.toggle('hidden', !(push.on && C.on()));   // v49: only in the app, once notifications are allowed
+  $('#tog-push').classList.toggle('on', !(cloud.profile && cloud.profile.push_offers === false));
   $('#vol-music').value = settings.musicVol; $('#vol-sfx').value = settings.sfxVol; $('#vol-voice').value = settings.voiceVol;
   document.querySelectorAll('#ov-settings input[type=range]').forEach(r => r.style.setProperty('--p', r.value * 100 + '%'));
   $('#tog-music').classList.toggle('on', settings.musicOn); $('#tog-sfx').classList.toggle('on', settings.sfxOn);
@@ -2819,7 +2821,7 @@ async function cloudStart() {
     cloudUI(); notesBadge(); afterAccountReady();
     // purchases that were paid but not yet counted (for example the app closed)
     if (billing.available()) billing.pending().then(l => l.length && verifyPurchases(l).then(n => n && netbar(`+${bn(n)} কয়েন যোগ হয়েছে`, true, 3500)));
-    if (push.available()) push.start({ onToken: t => cloud.rpc('set_push_token', { p_token: t }).catch(() => {}), onOpen: d => d && d.room && joinInvite(String(d.room).toUpperCase().slice(0, 5)) });
+    startPush();
   });
   cloud.on('live', () => { applyFlags(); renderEntry(); renderEvent(); renderLiveCount(); maybePromo(); if (isNativeApp()) { startAds(); checkAppUpdate(); } });
   cloud.on('error', e => {
@@ -2843,6 +2845,25 @@ async function cloudStart() {
   await cloud.start({ name: PROFILE.name, avatar: PROFILE.avatar, platform: isNativeApp() ? 'android' : 'web' });
   refreshTurn();
 }
+// v49: notifications from the admin (offers, events, news) in the Android app. The phone asks the
+// player only after their first game, not on the first screen. A tap opens the page it names.
+let pushStarted = false;
+async function startPush() {
+  if (pushStarted || !isNativeApp() || !C.on() || cloud.cfg('push_enabled', true) === false) return;
+  if (!(PROFILE.stats && PROFILE.stats.played > 0)) return;
+  const info = await appInfo.get();
+  if (pushStarted || !push.available(info)) return;
+  pushStarted = true;
+  push.start({ onToken: t => { cloud.rpc('set_push_token', { p_token: t }).catch(() => {}); renderSettings(); }, onOpen: openFromPush });
+}
+const PUSH_ROUTES = ['shop', 'closet', 'friends', 'notes', 'profile', 'online'];
+function openFromPush(d) {
+  if (!d) return;
+  if (d.room) { joinInvite(String(d.room).toUpperCase().slice(0, 5)); return; }
+  const r = String(d.route || '');
+  if (PUSH_ROUTES.includes(r) && curScreen !== 'game') location.hash = '#/' + r;
+}
+
 // v48: a newer Android app is out: say so once on the menu, never in a game, and never hold up play
 let updChecked = false, updWaiting = null;
 async function checkAppUpdate() {
@@ -3017,6 +3038,12 @@ function wire() {
   $('#pcd-gift').onclick = () => { const f = cardSeat && cardSeat.friend; if (!f) return; sfx.click(); cardSeat = null; overlay('pcard', false); openCloset({ friend: f, back: () => openFriendCard(f) }); };
   $('#cz-x').onclick = () => closeCloset();
   $('#btn-ad-privacy').onclick = () => { sfx.click(); ads.privacyOptions(); };
+  $('#tog-push').onclick = async () => {   // v49: offers and news on the phone, the player's choice
+    sfx.click(); const on = !$('#tog-push').classList.contains('on');
+    $('#tog-push').classList.toggle('on', on);
+    try { const p = await cloud.rpc('set_push_offers', { p_on: on }); if (p) cloud.profile = Object.assign(cloud.profile || {}, { push_offers: on }); }
+    catch { $('#tog-push').classList.toggle('on', !on); netbar('বদলানো গেল না, আবার চেষ্টা করো', false, 2500); }
+  };
   chatWire();   // v43
   $('#btn-closet-shop').onclick = () => { sfx.click(); overlay('shop', false); openCloset({ back: () => openShop() }); };
   $('#btn-closet-prof').onclick = () => { sfx.click(); closeProfile(); openCloset({ back: () => openProfile() }); };

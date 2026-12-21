@@ -14,6 +14,7 @@ on:
       - '!ludo/test/**'
       - '!ludo/**/*.md'
       - '.github/workflows/ludo-apk.yml'
+      - 'fonts/NotoSansBengali-Bold.ttf'   # the game's font lives one folder up
   workflow_dispatch:
 
 permissions:
@@ -73,6 +74,14 @@ jobs:
           else
             echo "fixed key: no (debug key)"
           fi
+
+      # Push notifications: the app's Firebase file, kept in the repo's private settings as
+      # GOOGLE_SERVICES_JSON. Without it the app simply has no notifications.
+      - name: Firebase file
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GS" ]; then printf '%s' "$GS" > ludo/android-app/android/app/google-services.json; echo "firebase: yes"; else echo "firebase: no"; fi
 
       - name: Build the APK
         working-directory: ludo/android-app/android

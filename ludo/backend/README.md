@@ -106,12 +106,20 @@ ad unit আইডি, কোন ধরনের বিজ্ঞাপন চা�
 - পুরস্কারের বিজ্ঞাপন শুধু খেলোয়াড় নিজে চাপলে, কত কয়েন পাবে আগে থেকে লেখা।
 - শিশুদের জন্য নয় (tagForChildDirectedTreatment false), সর্বোচ্চ রেটিং এডমিনের বেছে দেওয়া (আগে থেকে T)।
 
-## ধাপ ৬: পুশ নোটিফিকেশন (Firebase, ফ্রি)
-1. https://console.firebase.google.com -এ প্রজেক্ট বানাও, Android অ্যাপ যোগ করো প্যাকেজ নাম `com.ludoadda.game` দিয়ে।
-2. যে `google-services.json` দেবে সেটা `ludo/android-app/android/app/`-এ রাখো।
-3. `ludo/src/config.js`-এ `PUSH_ENABLED: true` করো। (ফাইল ছাড়া true করলে অ্যাপ খুলতেই বন্ধ হয়ে যাবে।)
-4. Firebase > **Project settings > Service accounts > Generate new private key** দিয়ে JSON নামাও, ধাপ ৩-এর মতো `FIREBASE_SERVICE_ACCOUNT_JSON` হিসেবে বসাও।
-5. অ্যাডমিন প্যানেলের নোটিফিকেশন ট্যাবে "ফোনেও পুশ পাঠাও" টিক দিলে ফোনে যাবে। টিক না দিলেও খবর গেমের ভেতরে ঘণ্টার আইকনে দেখায়।
+## ধাপ ৬: পুশ নোটিফিকেশন (Firebase, ফ্রি), v49
+এডমিন প্যানেলের "নোটিফিকেশন" পাতা থেকে অফার, ইভেন্ট আর খবর খেলোয়াড়দের ফোনে যায়: ছবি, কাদের যাবে
+(সবাই, ৩ দিন খেলেনি, কিছু কেনেনি, আগে কিনেছে, বা একজন) আর চাপলে কোথায় খুলবে (দোকান, সাজঘর …) বেছে নেওয়া যায়।
+অ্যাপ প্রথম খেলার পরে অনুমতি চায়। খেলোয়াড় সেটিংসে "অফার আর খবরের নোটিফিকেশন" বন্ধ করলে অফার আর ইভেন্ট তার ফোনে যায় না।
+
+1. https://console.firebase.google.com > **Add project** (নাম যেমন Ludo Adda; Analytics লাগবে না)।
+2. প্রজেক্টে **Add app > Android**, প্যাকেজ নাম `com.ludoadda.game` > **Register app** > `google-services.json` নামাও।
+3. GitHub-এ racinggame রিপো > **Settings > Secrets and variables > Actions > New repository secret**:
+   নাম `GOOGLE_SERVICES_JSON`, মান হিসেবে `google-services.json` ফাইলের পুরো লেখা পেস্ট করো। পরের APK থেকে নোটিফিকেশন চালু হয়।
+4. Firebase > **Project settings > Service accounts > Generate new private key** দিয়ে JSON নামাও।
+   Supabase > **Edge Functions > Secrets**-এ নাম `FIREBASE_SERVICE_ACCOUNT_JSON`, মান ফাইলের পুরো লেখা। **এটা GitHub-এ বা কোথাও রাখবে না।**
+5. Supabase > **Edge Functions > Deploy a new function > Via Editor**: নাম `send-push`, `supabase/functions/send-push/index.ts`-এর পুরোটা পেস্ট করে **Deploy**। (ফাইলটা একাই চলে, অন্য ফাইল লাগে না।)
+6. `schema.sql` আবার চালাও।
+7. অ্যাডমিন প্যানেল > নোটিফিকেশন: লেখো, "ফোনে পুশ নোটিফিকেশনও পাঠাও" চালু করো, পাঠাও। টিক না দিলেও খবর গেমের ভেতরে ঘণ্টার আইকনে দেখায়।
 
 ## ধাপ ৭: অ্যাপে তোলা
 ```

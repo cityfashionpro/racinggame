@@ -1360,13 +1360,14 @@ insert into public.app_config (key, value, note) values
   ('gift_daily_max', '10', 'একজন দিনে কয়টা উপহার পাঠাতে পারে')
 on conflict (key) do nothing;
 
+alter table public.profiles add column if not exists push_offers boolean not null default true;   -- v49: offers and news on the phone
 create or replace function public.profile_json(p public.profiles) returns jsonb
 language sql stable as $$
   select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'avatar', p.avatar, 'coins', p.coins, 'xp', p.xp,
     'played', p.played, 'won', p.won, 'daily_last', p.daily_last, 'daily_streak', p.daily_streak, 'banned', p.banned,
     'daily_ready', p.daily_last is distinct from public.today_bd(), 'country', p.country, 'lang', p.lang,
     'win_streak', p.win_streak, 'cday_wins', case when p.cday = public.today_bd() then p.cday_wins else 0 end,
-    'equip', coalesce(p.equip, '{}'), 'chat_off', p.chat_off, 'chat_terms', p.chat_terms_at is not null,
+    'equip', coalesce(p.equip, '{}'), 'chat_off', p.chat_off, 'chat_terms', p.chat_terms_at is not null, 'push_offers', p.push_offers,
     'inv', (select coalesce(jsonb_agg(i.item order by i.created_at), '[]') from public.inventory i where i.user_id = p.id));
 $$;
 
@@ -1791,6 +1792,42 @@ insert into public.app_config (key, value, note) values
   ('app_update_on', 'true', 'অ্যাপ খুললে নতুন সংস্করণের খবর দেখাও'),
   ('app_update_store', 'false', 'আপডেট Play Store থেকে (বন্ধ থাকলে GitHub থেকে APK নামায়; Play Store-এ অ্যাপ ওঠার পর চালু করো)')
 on conflict (key) do nothing;
+
+-- ---------------------------------------------------------------- v49: notifications from the admin to players' phones
+-- Firebase sends them (the send-push Edge Function); this decides who gets one. Offers and events go
+-- only to players who keep "offers and news" on in the app's settings.
+insert into public.app_config (key, value, note) values
+  ('push_enabled', 'true', 'অ্যাপে নোটিফিকেশনের অনুমতি চাওয়া আর নোটিফিকেশন নেওয়া (প্রথম খেলার পরে চায়)')
+on conflict (key) do nothing;
+
+create or replace function public.set_push_offers(p_on boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  p := public.me_checked();
+  update public.profiles set push_offers = coalesce(p_on, true) where id = p.id returning * into p;
+  return public.profile_json(p);
+end $$;
+
+-- only the send-push function (service role) may call this: it returns phone tokens
+create or replace function public.admin_push_targets(p_segment text, p_user uuid, p_promo boolean, p_after uuid, p_limit int default 500)
+returns table (id uuid, push_token text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.push_token from public.profiles p
+  where p.push_token is not null and not p.banned
+    and (not coalesce(p_promo, false) or p.push_offers)
+    and (p_after is null or p.id > p_after)
+    and case coalesce(p_segment, 'all')
+      when 'one' then p.id = p_user
+      when 'inactive3' then p.last_seen < now() - interval '3 days'
+      when 'nobuy' then not exists (select 1 from public.purchases b where b.user_id = p.id)
+      when 'buyers' then exists (select 1 from public.purchases b where b.user_id = p.id)
+      else true end
+  order by p.id
+  limit least(greatest(coalesce(p_limit, 500), 1), 1000)
+$$;
+revoke all on function public.admin_push_targets(text, uuid, boolean, uuid, int) from public, anon, authenticated;
+grant execute on function public.admin_push_targets(text, uuid, boolean, uuid, int) to service_role;
 
 -- tell the API about new tables and functions straight away
 notify pgrst, 'reload schema';

@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=48';
+import { CONFIG } from './config.js?v=49';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -35,7 +35,7 @@ export const appInfo = {
     const p = plugin('AppInfo');
     let r = null;
     if (p) try { r = await p.get(); } catch {}
-    this.info = { debug: !!(r && r.debug), version: (r && r.version) || '', build: (r && r.build) || 0, admobAppId: (r && r.admobAppId) || '' };
+    this.info = { debug: !!(r && r.debug), version: (r && r.version) || '', build: (r && r.build) || 0, admobAppId: (r && r.admobAppId) || '', push: !!(r && r.push) };
     return this.info;
   },
 };
@@ -207,13 +207,19 @@ export const billing = {
 
 // ---------------------------------------------------------------- push notifications
 export const push = {
-  available() { return !!(CONFIG.PUSH_ENABLED && plugin('PushNotifications')); },
+  on: false,          // v49: the player allowed notifications and the phone is registered
+  // v49: works only in a build that has Firebase (AppInfo says push), never on the website
+  available(info) { return !!plugin('PushNotifications') && !!(CONFIG.PUSH_ENABLED || (info && info.push)); },
   async start({ onToken, onOpen }) {
     const p = plugin('PushNotifications');
-    if (!p || !CONFIG.PUSH_ENABLED) return;
+    if (!p) return;
     try {
-      p.addListener('registration', t => onToken && onToken(t.value));
-      p.addListener('pushNotificationActionPerformed', a => onOpen && onOpen((a && a.notification && a.notification.data) || {}));
+      if (!this.listening) {
+        this.listening = true;
+        p.addListener('registration', t => { this.on = true; onToken && onToken(t.value); });
+        p.addListener('pushNotificationActionPerformed', a => onOpen && onOpen((a && a.notification && a.notification.data) || {}));
+        try { await p.createChannel({ id: 'news', name: 'অফার আর খবর', description: 'লুডু আড্ডার অফার, ইভেন্ট আর খবর', importance: 4, visibility: 1 }); } catch {}
+      }
       let perm = await p.checkPermissions();
       if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await p.requestPermissions();
       if (perm.receive === 'granted') await p.register();

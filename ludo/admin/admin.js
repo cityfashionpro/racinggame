@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=48';
-import { Board, PAL } from '../src/board.js?v=48';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=48';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=49';
+import { Board, PAL } from '../src/board.js?v=49';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=49';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -129,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=48'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=49'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -879,7 +879,19 @@ function editPopup(o) {
 }
 
 // ---------------------------------------------------------------- notifications
-$('#nt-to').onchange = () => $('#nt-code-row').classList.toggle('hidden', $('#nt-to').value !== 'one');
+$('#nt-to').onchange = () => { $('#nt-code-row').classList.toggle('hidden', $('#nt-to').value !== 'one'); ntPrev(); };
+// v49: what the notification will look like, and the push choices
+function ntPrev() {
+  const on = $('#nt-push').checked;
+  $('#nt-push-opts').classList.toggle('hidden', !on);
+  $('#nt-seg-row').classList.toggle('hidden', $('#nt-to').value === 'one');
+  $('#nt-prev-t').textContent = $('#nt-title').value.trim() || 'শিরোনাম';
+  $('#nt-prev-b').textContent = $('#nt-body').value.trim();
+  const img = $('#nt-image').value.trim(), el = $('#nt-prev-img');
+  el.hidden = !okImg(img); if (okImg(img) && el.getAttribute('src') !== img) el.src = img;
+}
+['#nt-push', '#nt-title', '#nt-body', '#nt-image'].forEach(s => $(s).addEventListener('input', ntPrev));
+$('#nt-push').addEventListener('change', ntPrev);
 $('#notify-form').addEventListener('submit', async e => {
   e.preventDefault();
   let user = null, who = 'সবাইকে';
@@ -895,12 +907,15 @@ $('#notify-form').addEventListener('submit', async e => {
   try { await rpc('admin_notify', { p_user: user, p_title: title, p_body: body, p_kind: kind }); } catch { return; }
   let note = 'খবর পাঠানো হয়েছে।';
   if ($('#nt-push').checked) {
-    const { data, error } = await sb.functions.invoke('send-push', { body: { user_id: user, title, body } });
-    note += error ? ' ফোনে পুশ যায়নি: send-push ফাংশন চালু আছে কিনা দেখো।' : ` ফোনে পুশ গেছে ${num((data && data.sent) || 0)} জনকে।`;
+    const image = $('#nt-image').value.trim();
+    const segment = user ? 'one' : $('#nt-seg').value;
+    const { data, error } = await sb.functions.invoke('send-push', { body: { user_id: user, title, body, kind, segment, route: $('#nt-route').value, image: okImg(image) ? image : '' } });
+    note += error ? ' ফোনে পুশ যায়নি: send-push ফাংশন চালু আছে কিনা, আর Firebase-এর চাবি বসানো আছে কিনা দেখো।'
+      : ` ফোনে পুশ গেছে ${num((data && data.sent) || 0)} জনকে${data && data.failed ? `, ${num(data.failed)} জনের ফোনে যায়নি (অ্যাপ মুছে ফেলেছে হয়তো)` : ''}।`;
   }
   $('#nt-msg').textContent = note;
   toast('পাঠানো হয়েছে');
-  $('#nt-title').value = ''; $('#nt-body').value = '';
+  $('#nt-title').value = ''; $('#nt-body').value = ''; $('#nt-image').value = ''; ntPrev();
   loadSent();
 });
 async function loadSent() {

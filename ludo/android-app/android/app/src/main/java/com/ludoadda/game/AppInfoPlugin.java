@@ -14,7 +14,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /**
  * v45: tells the web game how this app was built, so ads follow AdMob's rules:
  * a debug build, or a build that still has Google's test AdMob app id, always shows test ads.
- * JS: Capacitor.registerPlugin('AppInfo').get() resolves { debug, version, build, admobAppId }.
+ * JS: Capacitor.registerPlugin('AppInfo').get() resolves { debug, version, build, admobAppId, push }.
+ * v49: push is true when the build has Firebase (google-services.json), so notifications can work.
  */
 @CapacitorPlugin(name = "AppInfo")
 public class AppInfoPlugin extends Plugin {
@@ -46,6 +47,7 @@ public class AppInfoPlugin extends Plugin {
             // no meta-data: the web game treats it as a test build
         }
         r.put("admobAppId", appId);
+        r.put("push", getContext().getResources().getIdentifier("google_app_id", "string", pkg) != 0);
         call.resolve(r);
     }
 }
