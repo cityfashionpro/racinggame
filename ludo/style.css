@@ -433,7 +433,8 @@ body::after { content: ''; position: fixed; inset: -120px; pointer-events: none;
 .ip-go { padding: 9px 14px; border-radius: 12px; background: linear-gradient(135deg, #ffd36b, #ff9f1c); font-size: 14px; }
 .ip-x { padding: 6px 8px; color: #6b6880; }
 @keyframes dropin { from { transform: translate(-50%, -30px); opacity: 0 } }
-body.has-banner #scr-home { padding-bottom: calc(var(--banner-h, 60px) + 10px + var(--safe-b)); }
+body.has-banner #scr-home { padding-top: calc(var(--banner-h, 60px) + 16px + var(--safe-t)); }
+body.has-banner #scr-home::before, body.has-banner #scr-game::before { content: ''; position: absolute; left: 12px; right: 12px; top: calc(var(--banner-h, 60px) + 7px + var(--safe-t)); height: 1px; background: #ffffff1f; pointer-events: none; }
 
 /* four game modes in one row */
 .seg button { white-space: nowrap; }
@@ -1712,15 +1713,14 @@ html[lang=hi] body { font-family: 'FlagEmoji', system-ui, -apple-system, 'Noto S
 
 /* ---------- v50: one ad at a time, never in the way ---------- */
 /* the game: the board and the players' bars move up above the bottom strip, with a gap */
-body.has-banner #scr-game { padding-bottom: calc(var(--banner-h, 60px) + 14px + var(--safe-b)); }
+body.has-banner #scr-game { padding-top: calc(var(--banner-h, 60px) + 16px + var(--safe-t)); }
 body.has-banner .board-wrap { width: min(100%, calc(100vh - 254px - var(--banner-h, 60px) - var(--safe-t) - var(--safe-b))); }
-body.has-banner #scr-game::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: calc(var(--banner-h, 60px) + 6px + var(--safe-b)); height: 1px; background: #ffffff1f; }
 @media (min-aspect-ratio: 4/3) and (min-width: 900px) {
   body.has-banner .arena { grid-template-columns: 230px min(calc(84vh - var(--banner-h, 60px) - 14px), 760px) 230px; }
   body.has-banner .board-wrap { width: 100%; }
 }
 /* a sheet never sits behind the strip */
-body.has-banner .overlay { padding-bottom: calc(var(--banner-h, 60px) + 14px + var(--safe-b)); }
+body.has-banner .overlay { padding-top: calc(var(--banner-h, 60px) + 16px + var(--safe-t)); }
 /* the win page: congratulations, the sheet above, the square ad below it with a label and a gap */
 .res-congrats { text-align: center; font-weight: 900; font-size: 26px; margin: -6px 0 -4px; background: linear-gradient(90deg, #ff6b6b, #ffb020, #2ec27e, #3d8bff, #b05cff); -webkit-background-clip: text; background-clip: text; color: transparent; animation: popin .6s var(--spring) both; }
 .mrec-label { display: none; }

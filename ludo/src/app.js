@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=57';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=57';
-import { Board, PAL } from './board.js?v=57';
-import { sfx, sound, setSound } from './sound.js?v=57';
-import { chooseMove } from './bot.js?v=57';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=57';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=57';
-import { music } from './music.js?v=57';
-import { VoiceHost, VoiceClient } from './voice.js?v=57';
-import { cloud } from './cloud.js?v=57';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=57';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=57';
-import { CONFIG } from './config.js?v=57';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=57';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=57';
-import { probe, Door } from './match.js?v=57';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=57';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=57';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=57';
+import * as R from './rules.js?v=58';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=58';
+import { Board, PAL } from './board.js?v=58';
+import { sfx, sound, setSound } from './sound.js?v=58';
+import { chooseMove } from './bot.js?v=58';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=58';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=58';
+import { music } from './music.js?v=58';
+import { VoiceHost, VoiceClient } from './voice.js?v=58';
+import { cloud } from './cloud.js?v=58';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=58';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=58';
+import { CONFIG } from './config.js?v=58';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=58';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=58';
+import { probe, Door } from './match.js?v=58';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=58';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=58';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=58';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -1091,11 +1091,13 @@ function startClient(code) {
     onOpen: () => { netbar('সংযুক্ত', true, 1500); client.hello(); if (!V || V.peer !== net.peer) voiceStart(net, 'client', code); },
     onData: m => client.handle(m),
     onStatus: (s, x) => {
+      if (!S || S.net !== net) return;   // v58: an old room's connection says nothing any more
       if (MM && (s === 'nohost' || s === 'lost')) return;
+      if (!['closed', 'giveup'].includes(s) && !inPlay() && curScreen !== 'online') return;   // v58: only on the game, its lobby or the online page
       if (s === 'nohost') netbar(S && S.client && S.client.lobby ? 'হোস্টের সাথে সংযোগ নেই, আবার চেষ্টা করছি…' : `রুম ${code} খুঁজছি… হোস্টের পেজ খোলা আছে তো?`);
       else if (s === 'lost') netbar('সংযোগ কেটে গেছে, আবার জোড়া লাগাচ্ছি…');
       else if (s === 'net') netbar('ইন্টারনেট নেই? আবার চেষ্টা করছি…');
-      else if (s === 'p2p') netbar('রুম পাওয়া গেছে, কিন্তু সরাসরি জোড়া লাগছে না। আবার চেষ্টা করছি… না হলে ওয়াই-ফাই বা মোবাইল ডেটা বদলে দেখো।');
+      else if (s === 'p2p') netbar('রুম পাওয়া গেছে, কিন্তু সরাসরি জোড়া লাগছে না। আবার চেষ্টা করছি… না হলে ওয়াই-ফাই বা মোবাইল ডেটা বদলে দেখো।', false, 8000);
       else if ((s === 'closed' || s === 'giveup') && MM) { mmSearch('আগের রুমটা বন্ধ হয়ে গেছে, আরেকটা খুঁজছি'); }
       else if (s === 'closed') { endSession(); store.del('room'); message('হোস্ট রুম বন্ধ করে দিয়েছে।', goHome); }
       else if (s === 'giveup') { endSession(); message('রুমের সাথে জোড়া লাগানো গেল না। কোডটা ঠিক আছে কিনা দেখো।', goHome); }
@@ -2861,10 +2863,11 @@ function openAuth(view = 'main', opt = {}) {
       if (g) g.onclick = () => authRun(box, g, async () => {
         // the app with a client id: Android's account sheet, the token goes straight to Supabase
         if (googleOneTap.native() && gClient()) {
-          const r = await googleOneTap.nativeSignIn(gClient(), false);
-          if (!r) return;
-          await googleDone(r, { switchOk: !guest, from: 'button' });
-          return;
+          let r = null, failed = false;
+          try { r = await googleOneTap.nativeSignIn(gClient(), false); } catch (e) { console.warn('google sheet', e); failed = true; }
+          if (r) { await googleDone(r, { switchOk: !guest, from: 'button' }); return; }
+          if (!failed) return;   // the player closed Google's sheet
+          // v58: Android's sheet refused (for example the app's fingerprint isn't added in Google Cloud yet): use the browser instead
         }
         store.set('linking', 'google');
         try { await (guest ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; }

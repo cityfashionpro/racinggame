@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=57';
+import { CONFIG } from './config.js?v=58';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -136,7 +136,7 @@ export const ads = {
     } catch (e) { console.warn('admob', e); }
     return this.started;
   },
-  // One ad view at a time, never more: 'banner' (a thin strip at the bottom of the menu or the game),
+  // One ad view at a time, never more: 'banner' (a thin strip at the top of the menu or the game),
   // 'mrec' (one square ad under the win screen) or 'none'. Calls queue so a quick screen change can't
   // leave two ads or a stale one behind.
   bannerKind: 'none',
@@ -158,7 +158,8 @@ export const ads = {
         body.remove('has-banner', 'has-mrec'); root.removeProperty('--banner-h');
       }
       if (kind === 'banner') {
-        await ad.showBanner({ adId: this.units.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: this.testing });
+        // v58: at the top, just under the status bar (the plugin adds the bar's height), away from every button
+        await ad.showBanner({ adId: this.units.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin: 0, isTesting: this.testing });
         body.add('has-banner');
       } else if (kind === 'mrec') {
         await ad.showBanner({ adId: this.units.banner, adSize: 'MEDIUM_RECTANGLE', position: 'BOTTOM_CENTER', margin: 16, isTesting: this.testing });

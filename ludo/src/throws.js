@@ -1,8 +1,8 @@
 // v33: funny things players throw at each other's picture during a game.
 // An item flies from the sender's picture to the target's, then the target's
 // picture plays a short cartoon for a few seconds. Everyone in the room sees it.
-import { throwSfx } from './sound.js?v=57';
-import { PACK_THROWS } from './closet.js?v=57';
+import { throwSfx } from './sound.js?v=58';
+import { PACK_THROWS } from './closet.js?v=58';
 
 const svg = (inner, vb = '0 0 40 40') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 
@@ -115,7 +115,7 @@ function impact(toEl, item) {
   toEl.classList.remove(...[...toEl.classList].filter(c => c.startsWith('tf-hit-')));
   void toEl.offsetWidth;
   toEl.classList.add(cls);
-  const bn = document.documentElement.lang !== 'en';
+  const bn = true;   // v58: the Bangla sound words; every other language gets its own from its dictionary
   switch (item) {
     case 'egg':
       throwSfx.egg();
