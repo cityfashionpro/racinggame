@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=49';
+import { CONFIG } from './config.js?v=50';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -111,7 +111,7 @@ export const ads = {
         this.privacyNeeded = info.privacyOptionsRequirementStatus === 'REQUIRED';
       } catch { this.canShow = true; }
       try {
-        ad.addListener('bannerAdSizeChanged', s => document.documentElement.style.setProperty('--banner-h', Math.max(0, Math.round((s && s.height) || 0)) + 'px'));
+        ad.addListener('bannerAdSizeChanged', s => this.bannerKind === 'mrec' || document.documentElement.style.setProperty('--banner-h', Math.max(0, Math.round((s && s.height) || 0)) + 'px'));
         ad.addListener('interstitialAdDismissed', () => { this.interReady = false; this.lastFull = Date.now(); this.prepareInter(); });
         ad.addListener('interstitialAdFailedToShow', () => { this.interReady = false; });
       } catch {}
@@ -120,20 +120,38 @@ export const ads = {
     } catch (e) { console.warn('admob', e); }
     return this.started;
   },
-  async banner(on) {
+  // One ad view at a time, never more: 'banner' (a thin strip at the bottom of the menu or the game),
+  // 'mrec' (one square ad under the win screen) or 'none'. Calls queue so a quick screen change can't
+  // leave two ads or a stale one behind.
+  bannerKind: 'none',
+  _q: Promise.resolve(),
+  place(kind) {
+    this._q = this._q.then(() => this._place(kind)).catch(() => {});
+    return this._q;
+  },
+  async _place(kind) {
     const ad = plugin('AdMob');
     if (!ad || !this.started || !this.canShow) return;
-    const want = on && this.on.banner && !!this.units.banner;
+    if (!this.on.banner || !this.units.banner) kind = 'none';
+    if (kind === this.bannerKind) return;
+    const root = document.documentElement.style, body = document.body.classList;
     try {
-      if (want && !this.bannerOn) {
-        await ad.showBanner({ adId: this.units.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: this.testing });
-        this.bannerOn = true; document.body.classList.add('has-banner');
-      } else if (!want && this.bannerOn) {
-        await ad.removeBanner(); this.bannerOn = false; document.body.classList.remove('has-banner');
-        document.documentElement.style.removeProperty('--banner-h');
+      if (this.bannerKind !== 'none') {
+        await ad.removeBanner();
+        this.bannerOn = false; this.bannerKind = 'none';
+        body.remove('has-banner', 'has-mrec'); root.removeProperty('--banner-h');
       }
-    } catch (e) { console.warn('banner', e); }
+      if (kind === 'banner') {
+        await ad.showBanner({ adId: this.units.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: this.testing });
+        body.add('has-banner');
+      } else if (kind === 'mrec') {
+        await ad.showBanner({ adId: this.units.banner, adSize: 'MEDIUM_RECTANGLE', position: 'BOTTOM_CENTER', margin: 16, isTesting: this.testing });
+        body.add('has-mrec'); root.setProperty('--banner-h', '250px');
+      }
+      if (kind !== 'none') { this.bannerOn = true; this.bannerKind = kind; }
+    } catch (e) { console.warn('banner', e); this.bannerOn = false; this.bannerKind = 'none'; body.remove('has-banner', 'has-mrec'); }
   },
+  banner(on) { return this.place(on ? 'banner' : 'none'); },
   // loaded ahead, so it shows at once at the break instead of popping up late over the next screen
   async prepareInter() {
     const ad = plugin('AdMob');
@@ -223,7 +241,15 @@ export const push = {
       let perm = await p.checkPermissions();
       if (perm.receive === 'prompt' || perm.receive === 'prompt-with-rationale') perm = await p.requestPermissions();
       if (perm.receive === 'granted') await p.register();
-    } catch (e) { console.warn('push', e); }
+      return perm.receive;
+    } catch (e) { console.warn('push', e); return 'error'; }
+  },
+  // v50: the player turned notifications off in settings: the phone stops getting them
+  async stop() {
+    const p = plugin('PushNotifications');
+    this.on = false;
+    if (!p) return;
+    try { await p.unregister(); } catch (e) { console.warn('push', e); }
   },
 };
 

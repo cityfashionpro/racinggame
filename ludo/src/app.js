@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=49';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=49';
-import { Board, PAL } from './board.js?v=49';
-import { sfx, sound, setSound } from './sound.js?v=49';
-import { chooseMove } from './bot.js?v=49';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=49';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=49';
-import { music } from './music.js?v=49';
-import { VoiceHost, VoiceClient } from './voice.js?v=49';
-import { cloud } from './cloud.js?v=49';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth } from './native.js?v=49';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=49';
-import { CONFIG } from './config.js?v=49';
-import { COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=49';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=49';
-import { probe, Door } from './match.js?v=49';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=49';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=49';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=49';
+import * as R from './rules.js?v=50';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=50';
+import { Board, PAL } from './board.js?v=50';
+import { sfx, sound, setSound } from './sound.js?v=50';
+import { chooseMove } from './bot.js?v=50';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=50';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=50';
+import { music } from './music.js?v=50';
+import { VoiceHost, VoiceClient } from './voice.js?v=50';
+import { cloud } from './cloud.js?v=50';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth } from './native.js?v=50';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=50';
+import { CONFIG } from './config.js?v=50';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=50';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=50';
+import { probe, Door } from './match.js?v=50';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=50';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=50';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=50';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -77,12 +77,13 @@ function show(id) {
   if (id === 'rules') requestAnimationFrame(layoutRules);
   if (id === 'home') requestAnimationFrame(fitHero);
   voiceUI();
-  if (ads.started) ads.banner(id === 'home');
+  placeAds();
   if (cloud.enabled) cloudUI();
   syncUrl();
 }
 function overlay(id, on) {
   $('#ov-' + id).classList.toggle('hidden', !on);
+  if (id === 'result') placeAds();
   if (!on && id !== 'promo' && cloud.enabled && curScreen === 'home') maybePromo();   // waiting pop-ups come once the sheet closes
   if (SHEET_OPEN[id]) syncUrl();
 }
@@ -622,6 +623,9 @@ const game = {
     if (won) confetti();
     $('.trophy').textContent = won ? '🏆' : '🎲';
     $('#res-title').textContent = title;
+    $('#res-congrats').classList.toggle('hidden', !won);   // v50: a real congratulations page for a win
+    mrecWanted = won && isNativeApp() && ads.started && !adsOff() && cfgOn('ad_win_mrec_on');
+    if (mrecWanted) adPending = false;   // a win page with its square ad gets no full-screen ad after it
     // order: finished first, then by progress
     const prog = c => st.tokens[c].reduce((a, p) => a + (p < 0 ? 0 : p + 1), 0);
     const order = st.finished.concat(st.colors.filter(c => !st.finished.includes(c)).sort((a, b) => prog(b) - prog(a)));
@@ -1536,14 +1540,19 @@ function openProfile() {
 function renderCountry() {
   const sel = $('#in-country');
   if (!sel) return;
-  if (!sel.options.length) {
-    sel.innerHTML = `<option value="">দেশ বাছো</option>` + COUNTRIES.map(c => `<option value="${c[0]}">${ccFlag(c[0])} ${esc(countryName(c[0], LANG()))}</option>`).join('');
+  if (sel.dataset.lang !== LANG()) {
+    // v50: every country with its flag; the usual ones first, then all the rest by name in the player's language
+    const opt = c => `<option value="${c[0]}">${ccFlag(c[0])} ${esc(countryName(c[0], LANG()))}</option>`;
+    const coll = (() => { try { return new Intl.Collator(LANG()); } catch { return null; } })();
+    const rest = COUNTRIES.slice(TOP_COUNTRIES).sort((a, b) => { const x = countryName(a[0], LANG()), y = countryName(b[0], LANG()); return coll ? coll.compare(x, y) : x < y ? -1 : 1; });
+    sel.innerHTML = `<option value="">দেশ বাছো</option><optgroup label="★">${COUNTRIES.slice(0, TOP_COUNTRIES).map(opt).join('')}</optgroup><optgroup label="A–Z">${rest.map(opt).join('')}</optgroup>`;
+    sel.dataset.lang = LANG();
     sel.onchange = () => { PROFILE.country = sel.value; saveProfile(PROFILE); renderCountry(); if (C.on()) cloud.setCountry(sel.value); };
   }
   sel.value = PROFILE.country || '';
   $('#cc-flag').textContent = ccFlag(PROFILE.country) || '🏳️';
 }
-const LANG = () => getLang() === 'bn' ? 'bn' : 'en';
+const LANG = () => getLang();
 
 // ---------- a player's card, opened by tapping them in a game ----------
 let cardSeat = null;
@@ -1689,7 +1698,9 @@ function closeProfile() { myName(); renderProfile(); overlay('profile', false); 
 function renderSettings() {
   renderLang();
   $('#btn-ad-privacy').classList.toggle('hidden', !(ads.started && ads.privacyNeeded));   // v45: Google's consent choices, where the law needs them
-  $('#set-push-row').classList.toggle('hidden', !(push.on && C.on()));   // v49: only in the app, once notifications are allowed
+  $('#set-notif-row').classList.toggle('hidden', !pushCan());   // v50: notifications on/off, only in an app that can get them
+  $('#tog-notif').classList.toggle('on', push.on && !notifOff());
+  $('#set-push-row').classList.toggle('hidden', !(push.on && C.on() && !notifOff()));   // v49: only in the app, once notifications are allowed
   $('#tog-push').classList.toggle('on', !(cloud.profile && cloud.profile.push_offers === false));
   $('#vol-music').value = settings.musicVol; $('#vol-sfx').value = settings.sfxVol; $('#vol-voice').value = settings.voiceVol;
   document.querySelectorAll('#ov-settings input[type=range]').forEach(r => r.style.setProperty('--p', r.value * 100 + '%'));
@@ -1699,16 +1710,18 @@ function renderSettings() {
   $('#aivoice-note').hidden = !settings.aiVoice || canSpeak();
 }
 function renderLang() {
-  $$('#seg-lang button').forEach(b => b.classList.toggle('on', b.dataset.l === getLang()));
+  $('#sel-lang').value = getLang();
 }
 function wireSettings() {
-  $('#seg-lang').innerHTML = Object.entries(LANGS).map(([k, l]) => `<button data-l="${k}">${l.name}</button>`).join('');
-  $$('#seg-lang button').forEach(b => b.onclick = async () => {
+  // v50: a dropdown, so more languages fit
+  $('#sel-lang').innerHTML = Object.entries(LANGS).map(([k, l]) => `<option value="${k}">${l.name}</option>`).join('');
+  $('#sel-lang').onchange = async () => {
     sfx.click();
-    await setLang(b.dataset.l);
+    const l = $('#sel-lang').value;
+    if (C.on()) cloud.setCountry(null, l);
+    await setLang(l);
     renderLang();
-    if (C.on()) cloud.setCountry(null, b.dataset.l);
-  });
+  };
   $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
   $('#btn-snd').onclick = () => { sfx.unlock(); renderSound(); overlay('sound', true); };
   $('#snd-x').onclick = () => overlay('sound', false);
@@ -2848,13 +2861,30 @@ async function cloudStart() {
 // v49: notifications from the admin (offers, events, news) in the Android app. The phone asks the
 // player only after their first game, not on the first screen. A tap opens the page it names.
 let pushStarted = false;
-async function startPush() {
-  if (pushStarted || !isNativeApp() || !C.on() || cloud.cfg('push_enabled', true) === false) return;
-  if (!(PROFILE.stats && PROFILE.stats.played > 0)) return;
+// v50: the player can turn notifications off (and back on) in settings; off is remembered on the phone
+const NOTIF_KEY = 'ludo:notif';
+const notifOff = () => { try { return localStorage.getItem(NOTIF_KEY) === 'off'; } catch { return false; } };
+const pushCan = () => isNativeApp() && C.on() && cloud.cfg('push_enabled', true) !== false && push.available(appInfo.info);
+async function startPush(force) {
+  if ((pushStarted && !force) || !isNativeApp() || !C.on() || cloud.cfg('push_enabled', true) === false || notifOff()) return;
+  if (!force && !(PROFILE.stats && PROFILE.stats.played > 0)) return;
   const info = await appInfo.get();
-  if (pushStarted || !push.available(info)) return;
+  if (!push.available(info)) return;
   pushStarted = true;
-  push.start({ onToken: t => { cloud.rpc('set_push_token', { p_token: t }).catch(() => {}); renderSettings(); }, onOpen: openFromPush });
+  const r = await push.start({ onToken: t => { if (notifOff()) return; cloud.rpc('set_push_token', { p_token: t }).catch(() => {}); renderSettings(); }, onOpen: openFromPush });
+  renderSettings();
+  return r;
+}
+async function setNotif(on) {
+  try { localStorage.setItem(NOTIF_KEY, on ? 'on' : 'off'); } catch {}
+  if (on) {
+    const r = await startPush(true);
+    if (r === 'denied') { try { localStorage.setItem(NOTIF_KEY, 'off'); } catch {} message('ফোন নোটিফিকেশন বন্ধ করে রেখেছে। ফোনের সেটিংস > অ্যাপ > লুডু আড্ডা > নোটিফিকেশন থেকে চালু করে আবার চেষ্টা করো।'); }
+  } else {
+    await push.stop();
+    cloud.rpc('set_push_token', { p_token: '' }).catch(() => {});
+  }
+  renderSettings();
 }
 const PUSH_ROUTES = ['shop', 'closet', 'friends', 'notes', 'profile', 'online'];
 function openFromPush(d) {
@@ -2900,8 +2930,20 @@ async function startAds() {
   await appInfo.get();
   if (!buildSent) { buildSent = true; const i = appInfo.info; cloud.rpcSoon('app_build_seen', { p_version: i.version || '', p_build: i.build | 0, p_admob_app: i.admobAppId || '', p_debug: !!i.debug }).catch(() => {}); }
   ads.configure((k, d) => cloud.cfg(k, d));
-  if (adsOff()) { if (ads.started) ads.banner(false); return; }
-  if (await ads.start()) { ads.banner(curScreen === 'home'); ads.prepareInter(); }
+  if (adsOff()) { if (ads.started) ads.place('none'); return; }
+  if (await ads.start()) { placeAds(); ads.prepareInter(); }
+}
+// v50: one ad on screen at most. A thin strip at the bottom of the menu, and of the game below the
+// players' bars (well away from the dice and tokens); one square ad under the win screen. Nothing else
+// during play, and the admin can turn each place off.
+const cfgOn = k => { const v = cloud.cfg(k, true); return v !== false && v !== 'false'; };
+let mrecWanted = false;
+function placeAds() {
+  if (!ads.started) return;
+  if (adsOff()) { ads.place('none'); return; }
+  if (!$('#ov-result').classList.contains('hidden') && mrecWanted) { ads.place('mrec'); return; }
+  if (curScreen === 'home' || (curScreen === 'game' && cfgOn('ad_game_banner_on'))) { ads.place('banner'); return; }
+  ads.place('none');
 }
 // a full-screen ad comes only at a break the player picks (leaving the results), every few games,
 // never in a game, never right after another full-screen ad
@@ -3038,6 +3080,11 @@ function wire() {
   $('#pcd-gift').onclick = () => { const f = cardSeat && cardSeat.friend; if (!f) return; sfx.click(); cardSeat = null; overlay('pcard', false); openCloset({ friend: f, back: () => openFriendCard(f) }); };
   $('#cz-x').onclick = () => closeCloset();
   $('#btn-ad-privacy').onclick = () => { sfx.click(); ads.privacyOptions(); };
+  $('#tog-notif').onclick = async () => {   // v50: every notification, on or off
+    sfx.click(); const on = !$('#tog-notif').classList.contains('on');
+    $('#tog-notif').classList.toggle('on', on);
+    await setNotif(on);
+  };
   $('#tog-push').onclick = async () => {   // v49: offers and news on the phone, the player's choice
     sfx.click(); const on = !$('#tog-push').classList.contains('on');
     $('#tog-push').classList.toggle('on', on);

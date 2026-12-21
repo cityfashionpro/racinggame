@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=49">
+<link rel="stylesheet" href="style.css?v=50">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -212,12 +212,14 @@
   <div class="overlay hidden" id="ov-result">
     <div class="sheet result">
       <div class="trophy-wrap"><i class="rays"></i><div class="trophy">🏆</div></div>
+      <div class="res-congrats hidden" id="res-congrats">🎊 অভিনন্দন! 🎊</div>
       <h2 id="res-title"></h2>
       <div class="res-coins hidden" id="res-coins"></div>
       <ol id="res-list"></ol>
       <button class="primary" id="btn-again">আবার খেলো</button>
       <button id="btn-home">মূল মেনু</button>
     </div>
+    <div class="mrec-label" aria-hidden="true">বিজ্ঞাপন</div>
   </div>
   <div class="overlay hidden" id="ov-profile">
     <div class="sheet profile-sheet">
@@ -225,7 +227,7 @@
       <div class="acc-card hidden" id="acc-card"></div>
       <input id="in-name" maxlength="16" autocomplete="nickname" placeholder="তোমার নাম লেখো" aria-label="তোমার নাম">
       <div class="avatar-grid" id="avatar-grid"></div>
-      <label class="cc-row"><span id="cc-flag">🏳️</span><select id="in-country" aria-label="তোমার দেশ"></select></label>
+      <label class="cc-row"><span id="cc-flag" hidden>🏳️</span><select id="in-country" aria-label="তোমার দেশ"></select></label>
       <div class="pf-stats" id="prof-stats"></div>
       <button class="cz-open cloud-only" id="btn-closet-prof">🎨 সাজঘর<small>ছক্কা, ঘুটি, ফ্রেম</small></button>
       <button class="primary" id="btn-profile-ok">ঠিক আছে</button>
@@ -269,7 +271,7 @@
   <div class="overlay hidden" id="ov-settings">
     <div class="sheet settings">
       <h3>সেটিংস</h3>
-      <div class="set-row"><span class="sl wide">🌐 ভাষা</span><div class="seg lang-seg" id="seg-lang" data-no-tr></div></div>
+      <div class="set-row lang-row"><span class="sl">🌐 ভাষা</span><select class="lang-sel" id="sel-lang" data-no-tr aria-label="ভাষা"></select></div>
       <div class="set-row"><span class="sl">🎵 গান</span><input type="range" id="vol-music" min="0" max="1" step="0.05"><button class="tog" id="tog-music" aria-label="গান চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl wide">🎲 খেলার সময়ও গান</span><button class="tog" id="tog-gmusic" aria-label="খেলার সময় গান চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl">🔔 শব্দ</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05"><button class="tog" id="tog-sfx" aria-label="শব্দ চালু/বন্ধ"></button></div>
@@ -277,6 +279,7 @@
       <p class="fine" id="aivoice-note" hidden>এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।</p>
       <div class="set-row"><span class="sl">🎧 ভয়েস</span><input type="range" id="vol-voice" min="0" max="1" step="0.05"><span class="tog-sp"></span></div>
       <p class="fine">গানগুলো লুডু আড্ডার জন্য নিজে বানানো। খেলার সময় গান বন্ধ থাকে, চাইলে উপরে চালু করো। ভয়েস চ্যাট শুধু অনলাইন রুমে, মাইক চালু করলে তবেই অনুমতি চাওয়া হয়।</p>
+      <div class="set-row hidden" id="set-notif-row"><span class="sl wide">🔔 নোটিফিকেশন</span><button class="tog" id="tog-notif" aria-label="নোটিফিকেশন চালু/বন্ধ"></button></div>
       <div class="set-row hidden" id="set-push-row"><span class="sl wide">📣 অফার আর খবরের নোটিফিকেশন</span><button class="tog" id="tog-push" aria-label="অফার আর খবরের নোটিফিকেশন চালু/বন্ধ"></button></div>
       <button class="hidden" id="btn-ad-privacy">🛡️ বিজ্ঞাপনের গোপনীয়তা</button>
       <p class="fine set-links"><a href="terms.html" target="_blank" rel="noopener">ব্যবহারের নিয়ম</a> · <a href="privacy.html" target="_blank" rel="noopener">গোপনীয়তা নীতি</a></p>
@@ -408,6 +411,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=49"></script>
+<script type="module" src="src/app.js?v=50"></script>
 </body>
 </html>

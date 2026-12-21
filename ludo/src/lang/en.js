@@ -811,6 +811,16 @@ export default {
   "রিপোর্ট করতে অনলাইন একাউন্টে ঢোকো। খেলোয়াড়কে তোমার জন্য ব্লক করা হলো।":"Sign in to report. The player is blocked for you.",
   "অনেক রিপোর্ট পাঠিয়েছ, একটু পরে আবার চেষ্টা করো। খেলোয়াড়কে ব্লক করা হয়েছে।":"You've sent many reports, try later. The player is blocked.",
   "রিপোর্ট পাঠানো গেল না। খেলোয়াড়কে ব্লক করা হয়েছে।":"The report didn't go through. The player is blocked.",
+  // v50
+  "AI-র কথা শোনো":"Hear the AI talk",
+  "🗣️ AI-র কথা শোনো":"🗣️ Hear the AI talk",
+  "ব্যবহারের নিয়ম":"Terms of use",
+  "গোপনীয়তা নীতি":"Privacy policy",
+  "🔔 নোটিফিকেশন":"🔔 Notifications",
+  "নোটিফিকেশন চালু/বন্ধ":"Notifications on/off",
+  "🎊 অভিনন্দন! 🎊":"🎊 Congratulations! 🎊",
+  "বিজ্ঞাপন":"Ad",
+  "ফোন নোটিফিকেশন বন্ধ করে রেখেছে। ফোনের সেটিংস > অ্যাপ > লুডু আড্ডা > নোটিফিকেশন থেকে চালু করে আবার চেষ্টা করো।":"Your phone has notifications turned off. Turn them on in Settings > Apps > Ludo Adda > Notifications, then try again.",
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)

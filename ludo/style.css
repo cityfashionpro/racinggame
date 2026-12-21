@@ -1692,3 +1692,37 @@ body:has(#scr-home:not(.hidden)) .netbar { bottom: calc(92px + var(--safe-b)); }
 .upd-sheet .upd-how { margin: 2px 0 6px; font-size: 13.5px; line-height: 1.55; opacity: .85; }
 .upd-sheet button { width: 100%; }
 @keyframes updPop { from { transform: scale(.3) rotate(-20deg); opacity: 0; } }
+
+/* v50: the language dropdown, and Urdu text running right to left (the board and buttons stay put) */
+#ov-settings .lang-sel { appearance: none; -webkit-appearance: none; font: inherit; font-size: 14px; font-weight: 700; color: #fff; padding: 7px 34px 7px 14px; border: 0; border-radius: 99px; cursor: pointer;
+  background: linear-gradient(180deg, #8b5cf6, #6d3fe0) padding-box; box-shadow: 0 4px 10px -4px #6d3fe0aa;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E"), linear-gradient(180deg, #8b5cf6, #6d3fe0);
+  background-repeat: no-repeat; background-position: right 12px center, 0 0; background-size: 12px 8px, 100% 100%; }
+#ov-settings .lang-sel option { color: #1d1a2b; background: #fff; }
+#ov-settings .lang-row { grid-template-columns: auto 1fr 50px; }
+#ov-settings .lang-row .lang-sel { grid-column: span 2; justify-self: stretch; min-width: 0; text-overflow: ellipsis; }
+html.rtl #ov-settings .lang-sel { background-position: left 12px center, 0 0; padding: 7px 14px 7px 34px; }
+html.rtl body * { unicode-bidi: plaintext; }
+html[lang=ur] body { font-family: system-ui, -apple-system, 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Segoe UI', 'NotoBn', sans-serif; }
+html[lang=hi] body { font-family: system-ui, -apple-system, 'Noto Sans Devanagari', 'Segoe UI', 'NotoBn', sans-serif; }
+
+/* ---------- v50: one ad at a time, never in the way ---------- */
+/* the game: the board and the players' bars move up above the bottom strip, with a gap */
+body.has-banner #scr-game { padding-bottom: calc(var(--banner-h, 60px) + 14px + var(--safe-b)); }
+body.has-banner .board-wrap { width: min(100%, calc(100vh - 254px - var(--banner-h, 60px) - var(--safe-t) - var(--safe-b))); }
+body.has-banner #scr-game::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: calc(var(--banner-h, 60px) + 6px + var(--safe-b)); height: 1px; background: #ffffff1f; }
+@media (min-aspect-ratio: 4/3) and (min-width: 900px) {
+  body.has-banner .arena { grid-template-columns: 230px min(calc(84vh - var(--banner-h, 60px) - 14px), 760px) 230px; }
+  body.has-banner .board-wrap { width: 100%; }
+}
+/* a sheet never sits behind the strip */
+body.has-banner .overlay { padding-bottom: calc(var(--banner-h, 60px) + 14px + var(--safe-b)); }
+/* the win page: congratulations, the sheet above, the square ad below it with a label and a gap */
+.res-congrats { text-align: center; font-weight: 900; font-size: 26px; margin: -6px 0 -4px; background: linear-gradient(90deg, #ff6b6b, #ffb020, #2ec27e, #3d8bff, #b05cff); -webkit-background-clip: text; background-clip: text; color: transparent; animation: popin .6s var(--spring) both; }
+.mrec-label { display: none; }
+body.has-mrec #ov-result { place-items: start center; padding-top: calc(12px + var(--safe-t)); padding-bottom: calc(var(--banner-h, 250px) + 16px + 30px + var(--safe-b)); }
+body.has-mrec #ov-result .sheet.result { max-height: 100%; overflow-y: auto; gap: 7px; padding: 14px 18px; }
+body.has-mrec #ov-result .trophy-wrap { height: 64px; margin-top: 0; }
+body.has-mrec #ov-result .trophy-wrap .trophy { font-size: 50px; }
+body.has-mrec #ov-result .trophy-wrap .rays { width: 160px; height: 160px; margin: -80px 0 0 -80px; }
+body.has-mrec #ov-result .mrec-label { display: block; position: absolute; left: 0; right: 0; bottom: calc(var(--banner-h, 250px) + 16px + 6px + var(--safe-b)); text-align: center; font-size: 11px; letter-spacing: .08em; color: #ffffffa0; }

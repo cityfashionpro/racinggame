@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=49';
-import { Board, PAL } from '../src/board.js?v=49';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=49';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=50';
+import { Board, PAL } from '../src/board.js?v=50';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=50';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -129,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=49'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=50'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -942,7 +942,7 @@ const CFG_GROUPS = [
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
   { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
-  { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', ic: 'buys', to: '#adm-switches', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
+  { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', ic: 'buys', to: '#adm-switches', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_game_banner_on', 'ad_win_mrec_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
   { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
   { t: 'অ্যাপ আপডেট (নতুন APK এলে অ্যাপে খবর)', ic: 'config', keys: ['app_update_on', 'app_update_store'] },
   { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },

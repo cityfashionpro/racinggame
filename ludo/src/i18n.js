@@ -3,14 +3,19 @@
 // other than Bangla is on, every Bangla phrase that appears on the screen is
 // swapped for its translation and Bangla digits become 0-9.
 // To add a language: make src/lang/xx.js like en.js and add it to LANGS.
-export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=49' } };
+// v50: Hindi and Urdu too. Urdu reads right to left: its text runs that way, the board and buttons stay put.
+export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=50' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=50' }, ur: { name: 'اردو', file: './lang/ur.js?v=50', rtl: true } };
 const KEY = 'ludo:lang';
 let lang = 'bn', dict = null, words = null, rules = [], observer = null;
 
 export function getLang() { return lang; }
 export function savedLang() {
   try { const l = JSON.parse(localStorage.getItem(KEY)); if (LANGS[l]) return l; } catch {}
-  return /^bn\b/i.test(navigator.language || 'bn') || /Dhaka|Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '') ? 'bn' : 'en';
+  const nl = navigator.language || 'bn';
+  if (/^bn\b/i.test(nl) || /Dhaka/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '')) return 'bn';
+  if (/^hi\b/i.test(nl)) return 'hi';
+  if (/^ur\b/i.test(nl)) return 'ur';
+  return /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '') ? 'bn' : 'en';
 }
 
 // a Bangla phrase: Bangla letters (not digits) with the spaces and marks between them
@@ -67,11 +72,12 @@ export async function setLang(l, { save = true } = {}) {
   if (!LANGS[l]) l = 'bn';
   if (save) try { localStorage.setItem(KEY, JSON.stringify(l)); } catch {}
   if (l === lang) return;
-  if (lang !== 'bn' && l === 'bn') { location.reload(); return; }   // going back to Bangla: start fresh from the page's own words
+  if (lang !== 'bn') { location.reload(); return; }   // from one translation to another (or back to Bangla): start fresh from the page's own words
   const mod = await import(LANGS[l].file);
   dict = mod.default; words = mod.words || null; rules = mod.rules || [];
   lang = l;
   document.documentElement.lang = l;
+  document.documentElement.classList.toggle('rtl', !!LANGS[l].rtl);
   walk(document.body);
   document.title = tr(document.title);
   if (!observer) {

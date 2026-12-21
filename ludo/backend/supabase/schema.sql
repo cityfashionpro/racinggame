@@ -1829,5 +1829,14 @@ $$;
 revoke all on function public.admin_push_targets(text, uuid, boolean, uuid, int) from public, anon, authenticated;
 grant execute on function public.admin_push_targets(text, uuid, boolean, uuid, int) to service_role;
 
+-- ---------------------------------------------------------------- v50: one ad in the game, one on the win page
+-- A thin strip under the game (below the players' bars, away from the dice) and one square ad under
+-- the congratulations page. Each can be turned off here; the menu strip is still ad_banner_on.
+insert into public.app_config (key, value, note) values
+  ('ad_game_banner_on', 'true', 'খেলার পাতায় নিচে একটা ছোট ব্যানার (ছক্কা আর ঘুঁটি থেকে দূরে)'),
+  ('ad_win_mrec_on', 'true', 'জিতলে অভিনন্দন পাতায় নিচে একটা চারকোনা বিজ্ঞাপন')
+on conflict (key) do nothing;
+update public.app_config set note = 'নিচের ব্যানার বিজ্ঞাপন (মূল মেনুতে; খেলার পাতারটা আলাদা সুইচে)' where key = 'ad_banner_on';
+
 -- tell the API about new tables and functions straight away
 notify pgrst, 'reload schema';
