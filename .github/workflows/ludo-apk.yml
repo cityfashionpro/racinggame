@@ -1,4 +1,4 @@
-# Ludo Adda (ludo/ folder only): builds a new Android test APK whenever the game changes, puts it on
+# Ludo Adda (ludo/ folder only): after the website is updated, builds a new Android test APK from the same files, puts it on
 # the release "ludo-apk-latest", and writes ludo/app-version.json so the installed app can say
 # "a new version is out". The racing and village games are not touched.
 name: Ludo APK
@@ -34,6 +34,18 @@ jobs:
       APK_NAME: LudoAdda.apk
     steps:
       - uses: actions/checkout@v4
+
+      # The website goes first: the app is built only once the live site serves this same version,
+      # so the APK always holds exactly what the website shows.
+      - name: Wait for the website to show this version
+        run: |
+          V=$(grep -o 'style.css?v=[0-9]*' ludo/index.html | head -1)
+          echo "this version: $V"
+          for i in $(seq 1 60); do
+            if curl -fsSL "https://cityfashionpro.github.io/racinggame/ludo/index.html?nocache=$(date +%s)" | grep -q "$V"; then echo "website shows $V"; exit 0; fi
+            sleep 15
+          done
+          echo "::warning::the website did not show $V within 15 minutes; building the app anyway"
 
       - uses: actions/setup-node@v4
         with:

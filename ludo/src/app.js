@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=53';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=53';
-import { Board, PAL } from './board.js?v=53';
-import { sfx, sound, setSound } from './sound.js?v=53';
-import { chooseMove } from './bot.js?v=53';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=53';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=53';
-import { music } from './music.js?v=53';
-import { VoiceHost, VoiceClient } from './voice.js?v=53';
-import { cloud } from './cloud.js?v=53';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX } from './native.js?v=53';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=53';
-import { CONFIG } from './config.js?v=53';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=53';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=53';
-import { probe, Door } from './match.js?v=53';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=53';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=53';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=53';
+import * as R from './rules.js?v=54';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=54';
+import { Board, PAL } from './board.js?v=54';
+import { sfx, sound, setSound } from './sound.js?v=54';
+import { chooseMove } from './bot.js?v=54';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=54';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=54';
+import { music } from './music.js?v=54';
+import { VoiceHost, VoiceClient } from './voice.js?v=54';
+import { cloud } from './cloud.js?v=54';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX } from './native.js?v=54';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=54';
+import { CONFIG } from './config.js?v=54';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=54';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=54';
+import { probe, Door } from './match.js?v=54';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=54';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=54';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=54';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -58,7 +58,19 @@ function myName() {
   if (v) { store.set('name', v); if (PROFILE.name !== v) { PROFILE.name = v; saveProfile(PROFILE); renderProfile(); } return v; }
   return PROFILE.name || store.get('name') || 'খেলোয়াড়';
 }
-function me() { return { pid: PID, uid: cloud.ready ? cloud.uid : '', name: myName(), avatar: PROFILE.avatar, cc: PROFILE.country || '', sk: mySk() || undefined }; }
+function me() { return { pid: PID, uid: cloud.ready ? cloud.uid : '', name: myName(), avatar: PROFILE.avatar, cc: PROFILE.country || '', sk: mySk() || undefined, ph: myPhoto() || undefined }; }
+// ---------- v54: a player's own photo, or their animal face when there is none ----------
+const photosOn = () => !C.on() || (cloud.cfg('photos_enabled', true) !== false && cloud.cfg('photos_enabled', true) !== 'false');
+function myPhoto() { return C.on() && photosOn() && cloud.profile && cloud.profile.photo || ''; }
+function phUrl(ph) { return photosOn() ? cloud.photoUrl(ph) : ''; }
+// HTML for an avatar spot: the photo when there is one, else the emoji (or the fallback)
+function avHTML(av, ph, fb = '🙂') {
+  const u = phUrl(ph), face = av || fb;
+  return u ? `<img class="av-ph" src="${esc(u)}" alt="" loading="lazy" decoding="async" data-fb="${esc(face)}">` : esc(face);
+}
+function setAv(el, av, ph, fb) { if (el) el.innerHTML = avHTML(av, ph, fb); }
+// a photo that can't load (removed, offline) falls back to the face
+document.addEventListener('error', e => { const t = e.target; if (t && t.classList && t.classList.contains('av-ph')) t.replaceWith(document.createTextNode(t.dataset.fb || '🙂')); }, true);
 
 // ---------- screens ----------
 let curScreen = 'home';
@@ -401,7 +413,7 @@ const game = {
       b.dataset.color = c;
       b.dataset.seat = i;
       const home = st.tokens[c].filter(p => p === R.HOME).length;
-      b.querySelector('.av span').textContent = seat && seat.kind === 'bot' ? (seat.avatar || '🤖') : (seat && seat.avatar) || [...(st.players[i].name || '?')][0];
+      setAv(b.querySelector('.av span'), seat && seat.kind === 'bot' ? (seat.avatar || '🤖') : (seat && seat.avatar) || [...(st.players[i].name || '?')][0], seat && seat.kind === 'human' ? (mine.includes(i) && S.kind !== 'local' ? myPhoto() : seat.ph) : '');
       const cc = seat && seat.kind === 'human' ? (mine.includes(i) && S.kind !== 'local' ? PROFILE.country : seat.cc) : '';
       b.querySelector('.nm').innerHTML = (cc ? '<i class="flag">' + ccFlag(cc) + '</i>' : '') + '<span class="nmt">' + esc((seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '')) + '</span>' + (seat && seat.kind === 'bot' ? AI_BADGE : '');
       let sub = `${COLOR_BN[c]} · ঘরে ${bn(home)}/৪`;
@@ -764,7 +776,7 @@ function seatCard(s, i, mode, extra = {}, where = '') {
   else if (s.kind === 'bot') { nm = esc(s.name || 'AI') + AI_BADGE; sub = extra.botSub || ['', 'সহজ', 'মাঝারি', 'কঠিন'][s.level || 2] || ''; }
   else { nm = esc(s.name || 'খেলোয়াড়'); sub = s.connected === false ? 'সংযোগ নেই' : (extra.humanSub || 'তৈরি'); }
   const me = s.pid === PID ? ' me' : '';
-  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.mic ? ' mic' : ''}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? esc(s.avatar || '🤖') : s.kind === 'human' ? (s.avatar ? esc(s.avatar) : PAWN(s.color)) : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
+  return `<button style="--d:${i * 70}ms" class="seat${pop} ${s.color} ${s.kind}${me}${s.mic ? ' mic' : ''}${s.connected === false && s.kind === 'human' ? ' away' : ''}" data-seat="${i}">${team}<div class="pawn" style="background:${PAL[s.color].main}">${s.kind === 'bot' ? esc(s.avatar || '🤖') : s.kind === 'human' ? (s.avatar || s.ph ? avHTML(s.avatar, s.pid === PID ? myPhoto() : s.ph) : PAWN(s.color)) : ''}</div><div class="nm">${nm}</div><div class="sub">${sub}</div></button>`;
 }
 
 function renderLobby(lb) {
@@ -1361,10 +1373,10 @@ function mmRender() {
   for (let i = 0; i < total; i++) {
     const x = seats[i];
     if (!x || x.kind === 'open') html += `<span class="mm-seat open" style="--d:${i * 150}ms"><i>?</i></span>`;
-    else html += `<span class="mm-seat ${x.kind === 'bot' ? 'bot' : ''}"><i>${esc(x.avatar || '🙂')}</i><small>${esc(x.name || '')}${x.kind === 'bot' ? ' ' + AI_BADGE : ''}</small></span>`;
+    else html += `<span class="mm-seat ${x.kind === 'bot' ? 'bot' : ''}"><i>${x.kind === 'bot' ? esc(x.avatar || '🙂') : avHTML(x.avatar, x.pid === PID || !lb ? myPhoto() : x.ph)}</i><small>${esc(x.name || '')}${x.kind === 'bot' ? ' ' + AI_BADGE : ''}</small></span>`;
   }
   $('#mm-seats').innerHTML = html;
-  $('#mm-me').textContent = PROFILE.avatar || '🙂';
+  setAv($('#mm-me'), PROFILE.avatar, myPhoto());
   const people = mmPeople();
   const full = lb && !lb.seats.some(x => x.kind === 'open');
   let title = 'খেলোয়াড় খুঁজছি…';
@@ -1495,8 +1507,8 @@ function showRulesPage() {
 function rulesGo(d) { const n = rulesPage + d; if (n < 0 || n >= rulesPages.length) return; rulesPage = n; sfx.click(); showRulesPage(); }
 function refreshHome() {
   renderChallenge();
-  const tm = $('#tab-me .ti'); if (tm) tm.textContent = PROFILE.avatar || '🙂';
-  $('#pc-av').textContent = PROFILE.avatar;
+  const tm = $('#tab-me .ti'); if (tm) setAv(tm, PROFILE.avatar, myPhoto());
+  setAv($('#pc-av'), PROFILE.avatar, myPhoto());
   setFrame($('#pc-av'), C.on() && myEquip().frame);
   $('#pc-name').textContent = PROFILE.name || 'নাম দাও';
   const lv = levelOf(PROFILE);
@@ -1514,9 +1526,11 @@ function renderProfile() {
   refreshHome();
   const st = PROFILE.stats;
   const lv = levelOf(PROFILE);
-  $('#prof-stats').innerHTML = `<span><b>লেভেল ${bn(lv.level)}</b> (${bn(lv.into)}/${bn(lv.need)})</span>` + (st.played
-    ? `<span><b>${bn(st.played)}</b> খেলা</span><span><b>${bn(st.won)}</b> জয়</span><span><b>${bn(st.captures)}</b> কাটা</span><span><b>${bn(st.best)}</b> টানা জয়</span>`
-    : '<span>প্রথম খেলাটা খেলো, এখানে তোমার হিসাব জমবে</span>');
+  // v54: four tiles; a new player sees zeros and a nudge instead of an empty space
+  const tile = (ic, n, t, d) => `<span style="--d:${d}ms"><i>${ic}</i><b>${bn(n || 0)}</b><small>${t}</small></span>`;
+  $('#prof-stats').innerHTML = tile('🎲', st.played, 'খেলা', 0) + tile('🏆', st.won, 'জয়', 60) + tile('⚔️', st.captures, 'কাটা', 120) + tile('🔥', st.best, 'টানা জয়', 180)
+    + (st.played ? '' : '<p class="pf-nudge">প্রথম খেলাটা খেলো, এখানে তোমার হিসাব জমবে</p>');
+  renderProfileHero();
   renderAccountCard();
   renderCountry();
   const acc = PROFILE.account;
@@ -1527,16 +1541,114 @@ function renderProfile() {
   pg.title = acc ? `Play Games: ${acc.name || 'লগইন করা'}` : 'Google Play Games দিয়ে লগইন';
 }
 function openProfile() {
-  const g = $('#avatar-grid');
-  g.innerHTML = AVATARS.map(a => `<button class="${a === PROFILE.avatar ? 'on' : ''}">${a}</button>`).join('');
-  g.querySelectorAll('button').forEach(b => b.onclick = () => {
-    sfx.click();
-    PROFILE.avatar = b.textContent; saveProfile(PROFILE); renderProfile();
-    g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  });
   renderProfile();
   $('#btn-closet-prof').classList.toggle('hidden', !czOn());
+  const sh = $('#ov-profile .profile-sheet'); sh.classList.remove('in'); void sh.offsetWidth; sh.classList.add('in');
   overlay('profile', true);
+}
+// the big picture, the level bar and the photo buttons in the profile sheet
+function renderProfileHero() {
+  const ph = myPhoto(), lv = levelOf(PROFILE);
+  setAv($('#pf-av'), PROFILE.avatar, ph);
+  setFrame($('#pf-av'), C.on() && myEquip().frame);
+  $('#pf-lv').textContent = `লেভেল ${bn(lv.level)}`;
+  $('#pf-bar').style.width = Math.round(lv.frac * 100) + '%';
+  $('#pf-xp').textContent = `${bn(lv.into)}/${bn(lv.need)}`;
+  const can = C.on() && photosOn() && !(cloud.profile && cloud.profile.photo_off);
+  $('#pf-photo-acts').classList.toggle('hidden', !can);
+  $('#pf-cam').classList.toggle('hidden', !can);
+  $('#pf-pick').innerHTML = ph ? '📷 ছবি বদলাও' : '📷 নিজের ছবি দাও';
+  $('#pf-del').classList.toggle('hidden', !ph);
+}
+// ---------- v54: picking, framing and saving the photo ----------
+const PH = { img: null, z: 1, x: 0, y: 0, busy: false };
+function pickPhoto() {
+  if (!C.on()) { message('ছবি দিতে অনলাইনে থাকতে হবে।'); return; }
+  if (cloud.profile && cloud.profile.photo_off) { message('এডমিন তোমার ছবি দেওয়া বন্ধ রেখেছে।'); return; }
+  if (!photosOn()) { message('ছবি দেওয়া এখন বন্ধ আছে।'); return; }
+  sfx.click();
+  const f = $('#pf-file'); f.value = ''; f.click();
+}
+function photoFile(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type || 'image/')) { message('এটা ছবি না। একটা ছবি বাছো।'); return; }
+  if (file.size > 25e6) { message('ছবিটা খুব বড়। একটা ছোট ছবি বাছো।'); return; }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => { PH.img = img; PH.z = 1; PH.x = 0; PH.y = 0; $('#ph-zoom').value = 1; $('#ph-err').textContent = ''; drawPhoto(); overlay('photo', true); };
+  img.onerror = () => { URL.revokeObjectURL(url); message('এই ছবিটা খোলা গেল না। অন্য একটা বাছো।'); };
+  img.src = url;
+}
+function photoClamp() {
+  const im = PH.img, W = 560, s = Math.max(W / im.naturalWidth, W / im.naturalHeight) * PH.z;
+  const mx = Math.max(0, (im.naturalWidth * s - W) / 2), my = Math.max(0, (im.naturalHeight * s - W) / 2);
+  PH.x = Math.max(-mx, Math.min(mx, PH.x)); PH.y = Math.max(-my, Math.min(my, PH.y));
+  return s;
+}
+function drawPhoto() {
+  const im = PH.img; if (!im) return;
+  const cv = $('#ph-cv'), g = cv.getContext('2d'), W = cv.width, s = photoClamp();
+  const w = im.naturalWidth * s, h = im.naturalHeight * s;
+  g.clearRect(0, 0, W, W); g.fillStyle = '#fff'; g.fillRect(0, 0, W, W);
+  g.drawImage(im, (W - w) / 2 + PH.x, (W - h) / 2 + PH.y, w, h);
+}
+function photoBlob() {
+  const out = document.createElement('canvas'); out.width = out.height = 256;
+  out.getContext('2d').drawImage($('#ph-cv'), 0, 0, 256, 256);
+  const as = (t, q) => new Promise(res => out.toBlob(b => res(b), t, q));
+  return as('image/webp', 0.86).then(b => b && b.type === 'image/webp' ? b : as('image/jpeg', 0.86));
+}
+async function savePhoto() {
+  if (PH.busy || !PH.img) return;
+  PH.busy = true; const btn = $('#ph-save'); btn.disabled = true; btn.textContent = 'রাখছি…'; $('#ph-err').textContent = '';
+  try {
+    const blob = await photoBlob();
+    if (!blob || blob.size > 200 * 1024) throw new Error('size');
+    await cloud.uploadPhoto(blob);
+    overlay('photo', false); sfx.coin();
+    renderProfile(); refreshHome();
+    netbar('ছবি রাখা হয়েছে, সবাই এখন তোমার ছবি দেখবে', true, 3000);
+  } catch (e) {
+    const c = e && (e.code || e.message) || '';
+    $('#ph-err').textContent = c === 'photo_off' ? 'এডমিন তোমার ছবি দেওয়া বন্ধ রেখেছে।' : c === 'limit' ? 'অনেকবার বদলানো হয়েছে, একটু পরে চেষ্টা করো।'
+      : c === 'off' ? 'ছবি দেওয়া এখন বন্ধ আছে।' : c === 'size' ? 'ছবিটা বেশি ভারী হয়ে গেল, আরেকটু বড় করে কাটো।' : 'ছবি রাখা গেল না, ইন্টারনেট দেখে আবার চেষ্টা করো।';
+  } finally { PH.busy = false; btn.disabled = false; btn.textContent = '✓ এই ছবি রাখো'; }
+}
+function wirePhoto() {
+  $('#pf-cam').onclick = pickPhoto;
+  $('#pf-pick').onclick = pickPhoto;
+  $('#pf-file').onchange = e => photoFile(e.target.files && e.target.files[0]);
+  $('#pf-del').onclick = async () => {
+    if (!confirm('ছবিটা সরিয়ে দেবে? তখন আবার প্রাণীর মুখটা দেখাবে।')) return;
+    try { await cloud.clearPhoto(); renderProfile(); refreshHome(); } catch { netbar('সরানো গেল না, আবার চেষ্টা করো', false, 2500); }
+  };
+  $('#ph-cancel').onclick = () => { overlay('photo', false); PH.img = null; };
+  $('#ph-save').onclick = savePhoto;
+  $('#ph-zoom').oninput = e => { PH.z = +e.target.value || 1; drawPhoto(); };
+  // drag to move, two fingers to zoom
+  const st = $('#ph-stage'), pts = new Map(); let pinch = 0;
+  st.onpointerdown = e => { st.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]) / PH.z; } };
+  st.onpointermove = e => {
+    const was = pts.get(e.pointerId); if (!was || !PH.img) return;
+    const k = $('#ph-cv').width / st.getBoundingClientRect().width;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; PH.z = Math.max(1, Math.min(4, Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch)); $('#ph-zoom').value = PH.z; }
+    else { PH.x += (e.clientX - was[0]) * k; PH.y += (e.clientY - was[1]) * k; }
+    drawPhoto();
+  };
+  st.onpointerup = st.onpointercancel = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+  st.onwheel = e => { e.preventDefault(); PH.z = Math.max(1, Math.min(4, PH.z * (e.deltaY < 0 ? 1.08 : 0.93))); $('#ph-zoom').value = PH.z; drawPhoto(); };
+  $('#pcd-rep-photo').onclick = async () => {
+    const t = $('#pcd-rep-photo').dataset.uid; if (!t || !C.on()) return;
+    if (!confirm('এই খেলোয়াড়ের ছবিটা খারাপ বা অশ্লীল? রিপোর্ট করলে এডমিন দেখে সরিয়ে দেবে।')) return;
+    try { const r = await cloud.reportPhoto(t); netbar(r && r.ok ? 'রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ' : r && r.reason === 'limit' ? 'অনেক রিপোর্ট পাঠিয়েছ, পরে আবার করো' : 'রিপোর্ট পাঠানো গেল না', !!(r && r.ok), 3000); $('#pcd-rep-photo').classList.add('hidden'); }
+    catch { netbar('রিপোর্ট পাঠানো গেল না', false, 2500); }
+  };
+}
+// the card of someone with a photo offers to report it (Google Play: what players share can be reported)
+function photoReport(uid, ph) {
+  const b = $('#pcd-rep-photo'); if (!b) return;
+  const on = !!(uid && C.on() && phUrl(ph) && uid !== cloud.uid);
+  b.classList.toggle('hidden', !on); b.dataset.uid = on ? uid : '';
 }
 // ---------- country ----------
 function renderCountry() {
@@ -1566,7 +1678,8 @@ async function openPlayerCard(i) {
   game.cardAt = Date.now();
   const name = seat.name || (st.players[i] && st.players[i].name) || 'খেলোয়াড়';
   const cc = mine ? PROFILE.country : seat.cc;
-  $('#pcd-av').textContent = seat.kind === 'bot' ? (seat.avatar || '🤖') : seat.avatar || [...name][0];
+  setAv($('#pcd-av'), seat.kind === 'bot' ? (seat.avatar || '🤖') : seat.avatar || [...name][0], seat.kind === 'human' ? (mine ? myPhoto() : seat.ph) : '');
+  photoReport(seat.kind === 'human' && !mine ? cardSeat.uid : '', seat.kind === 'human' && !mine ? seat.ph : '');
   setFrame($('#pcd-av'), seat.kind === 'human' ? (mine ? myEquip().frame : seat.sk && seat.sk.f) : '');
   $('#pcd-gift').classList.add('hidden');
   $('#ov-pcard .pcard-sheet').style.setProperty('--pc', PAL[st.colors[i]].main);
@@ -1588,6 +1701,7 @@ async function openPlayerCard(i) {
       const r = await cloud.playerCard(cardSeat.uid);
       if (!r || !r.ok || !cardSeat || cardSeat.i !== i) { if (r && !r.ok) showCardStats(null, 'এই খেলোয়াড়ের হিসাব পাওয়া গেল না।'); return; }
       if (r.country && !cc) $('#pcd-cc').textContent = `${ccFlag(r.country)} ${countryName(r.country, LANG())}`;
+      if (r.photo && !mine) { setAv($('#pcd-av'), seat.avatar, r.photo); photoReport(cardSeat.uid, r.photo); }
       showCardStats({ played: r.played, won: r.won, xp: r.xp }, '');
       const fr = { none: ['বন্ধু হিসেবে যোগ করো', false], sent: ['অনুরোধ পাঠানো আছে', true], incoming: ['অনুরোধ মেনে নাও', false], yes: ['✓ তোমার বন্ধু', true] }[r.friend];
       if (fr) { fb.classList.remove('hidden'); fb.textContent = fr[0]; fb.disabled = fr[1]; }
@@ -1650,7 +1764,8 @@ async function openFriendCard(f) {
   overlay('friends', false);
   const sheet = $('#ov-pcard .pcard-sheet');
   sheet.style.setProperty('--pc', '#8b5cf6');
-  $('#pcd-av').textContent = f.avatar || '🙂';
+  setAv($('#pcd-av'), f.avatar, f.photo);
+  photoReport(f.id, f.photo);
   setFrame($('#pcd-av'), f.frame);
   $('#pcd-name').textContent = f.name || 'বন্ধু';
   $('#pcd-gift').classList.toggle('hidden', !(f.status === 'accepted' && czOn() && cloud.cfg('gifts_enabled', true) !== false));
@@ -1960,7 +2075,7 @@ async function openCloset(opt = {}) {
   $('#cz-sub').textContent = f ? 'তোমার কয়েনে কেনা জিনিস সোজা বন্ধুর কাছে যাবে' : 'ছক্কা, ঘুটি আর ফ্রেম দিয়ে নিজেকে সাজাও';
   const to = $('#cz-to');
   to.classList.toggle('hidden', !f);
-  if (f) { to.textContent = f.avatar || '🙂'; setFrame(to, f.frame); }
+  if (f) { setAv(to, f.avatar, f.photo); setFrame(to, f.frame); }
   $('#cz-bal').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
   $('#ov-closet .closet-sheet').classList.toggle('gift-mode', !!f);
   overlay('closet', true);
@@ -2156,7 +2271,7 @@ function renderChatTabs() {
   if (CHAT.tab >= 0 && !ppl.some(p => p.i === CHAT.tab)) CHAT.tab = -1;
   const st = stateOf();
   $('#ch-tabs').innerHTML = `<button data-t="-1" class="${CHAT.tab === -1 ? 'on' : ''}">👥 সবাই${CHAT.unread[-1] ? `<i>${bn(CHAT.unread[-1])}</i>` : ''}</button>`
-    + ppl.map(({ s, i }) => `<button data-t="${i}" class="${CHAT.tab === i ? 'on' : ''}${isMuted(s) ? ' muted' : ''}" style="--pc:${st ? PAL[st.colors[i]].main : '#8b5cf6'}"><span class="ch-av">${esc(s.avatar || '🙂')}</span>${esc([...(s.name || '')].slice(0, 8).join(''))}${CHAT.unread[i] ? `<i>${bn(CHAT.unread[i])}</i>` : ''}</button>`).join('');
+    + ppl.map(({ s, i }) => `<button data-t="${i}" class="${CHAT.tab === i ? 'on' : ''}${isMuted(s) ? ' muted' : ''}" style="--pc:${st ? PAL[st.colors[i]].main : '#8b5cf6'}"><span class="ch-av">${avHTML(s.avatar, s.pid === PID ? myPhoto() : s.ph)}</span>${esc([...(s.name || '')].slice(0, 8).join(''))}${CHAT.unread[i] ? `<i>${bn(CHAT.unread[i])}</i>` : ''}</button>`).join('');
   $$('#ch-tabs button').forEach(b => b.onclick = () => { sfx.click(); CHAT.tab = +b.dataset.t; renderChat(); });
 }
 function renderChat() {
@@ -2178,7 +2293,7 @@ function renderChat() {
   const list = CHAT.msgs.filter(m => m.tab === t);
   $('#ch-list').innerHTML = list.length ? list.map(m => {
     const c = st && st.colors[m.from] ? PAL[st.colors[m.from]].main : '#8b5cf6', s = lb && lb.seats[m.from];
-    return `<div class="ch-msg${m.mine ? ' me' : ''}" style="--pc:${c}">${m.mine ? '' : `<button class="ch-from" data-s="${m.from}"><span class="ch-av">${esc((s && s.avatar) || '🙂')}</span>${esc(chatSeatName(m.from))}</button>`}<p>${esc(m.text)}</p>${m.mine ? '' : `<button class="ch-flag" data-id="${m.id}" aria-label="এই বার্তা রিপোর্ট করো">🚩</button>`}</div>`;
+    return `<div class="ch-msg${m.mine ? ' me' : ''}" style="--pc:${c}">${m.mine ? '' : `<button class="ch-from" data-s="${m.from}"><span class="ch-av">${avHTML(s && s.avatar, s && s.ph)}</span>${esc(chatSeatName(m.from))}</button>`}<p>${esc(m.text)}</p>${m.mine ? '' : `<button class="ch-flag" data-id="${m.id}" aria-label="এই বার্তা রিপোর্ট করো">🚩</button>`}</div>`;
   }).join('') : `<p class="ch-empty">${t < 0 ? 'টেবিলের সবাইকে কিছু বলো 👋' : 'এখানে যা লিখবে, শুধু তোমরা দুজন দেখবে।'}</p>`;
   $$('#ch-list .ch-flag').forEach(b => b.onclick = () => {   // report one message (Google Play: content and users can both be reported)
     const m = CHAT.msgs.find(x => String(x.id) === b.dataset.id && !x.mine);
@@ -2251,8 +2366,8 @@ function openChallenge(f) {
   if (!f || !C.on()) return;
   const t = tableCfg();
   chalPick = { f, v: 'classic', e: 0 };
-  $('#chal-me').textContent = PROFILE.avatar || '🦊';
-  $('#chal-av').textContent = f.avatar || '🙂';
+  setAv($('#chal-me'), PROFILE.avatar, myPhoto(), '🦊');
+  setAv($('#chal-av'), f.avatar, f.photo);
   $('#chal-title').textContent = `${f.name}-কে চ্যালেঞ্জ`;
   $('#chal-var-grp').classList.toggle('hidden', !quickOn());
   $('#chal-ent-grp').classList.toggle('hidden', !t.on);
@@ -2350,7 +2465,7 @@ async function renderFriends() {
   }
   if (!fs.length) { list.innerHTML = `<li class="empty">${friendsMode ? 'এখনো কোনো বন্ধু নেই। মূল মেনুর "বন্ধু" থেকে কোড দিয়ে যোগ করো।' : 'বন্ধুর কোড লিখে যোগ করো, বা তোমার কোডটা বন্ধুকে পাঠাও।'}</li>`; return; }
   list.innerHTML = fs.map(f => `<li data-id="${esc(f.id)}">
-      <span class="fr-av"${f.frame && /^fr_[a-z]+$/.test(f.frame) ? ` data-fr="${f.frame}"` : ''}>${esc(f.avatar)}<i class="${f.online ? 'on' : ''}"></i></span>
+      <span class="fr-av"${f.frame && /^fr_[a-z]+$/.test(f.frame) ? ` data-fr="${f.frame}"` : ''}>${avHTML(f.avatar, f.photo)}<i class="${f.online ? 'on' : ''}"></i></span>
       <span class="fr-tx"><b>${esc(f.name)}</b><small>${f.status === 'pending' ? (f.incoming ? 'তোমাকে বন্ধু হতে বলেছে' : 'অনুরোধ পাঠানো হয়েছে') : (f.online ? 'অনলাইনে আছে' : timeAgo(f.last_seen) + ' দেখা গেছে')}</small></span>
       ${f.incoming ? '<button class="fr-yes">নাও</button><button class="fr-no">না</button>'
         : friendsMode ? '<button class="fr-inv">ডাকো</button>'
@@ -2684,7 +2799,7 @@ function openAuth(view = 'main', opt = {}) {
     // and is both sign-up and log-in: a new Google user gets an account on the spot.
     const none = !google && !phone;
     const lv = levelOf(PROFILE);
-    authSheet(`<div class="au-top"><span class="au-av">${esc(PROFILE.avatar || '🙂')}<i>${bn(lv.level)}</i></span>
+    authSheet(`<div class="au-top"><span class="au-av">${avHTML(PROFILE.avatar, myPhoto())}<i>${bn(lv.level)}</i></span>
         <h3>${guest ? 'তোমার খেলা সেভ করো' : 'তুমি লগইন করা আছো'}</h3>
         <p class="lead">${none ? 'এখানে লগইন এখনো চালু হয়নি। ততক্ষণ এই ফোনে খেলা চালিয়ে যাও, কিছু হারাবে না।' : guest ? 'এক চাপে খাতা খোলা আর লগইন, দুটোই।' : 'অন্য খাতায় যেতে চাইলে নিচে বাছো।'}</p></div>
       ${guest && !none ? `<div class="au-perks"><span><i>🪙</i>কয়েন সেভ</span><span><i>📱</i>যেকোনো ফোনে</span><span><i>👥</i>বন্ধুরা থাকবে</span></div>` : ''}
@@ -3028,7 +3143,7 @@ async function adBreak() {
   try { await ads.interstitial(gap); } finally { playMusic(); }
 }
 function roomPlayers() {
-  return S.host.seats.filter(s => s.kind !== 'open').map(s => ({ uid: s.uid || '', name: s.name, avatar: s.avatar || '', color: s.color, kind: s.kind, connected: !!s.connected }));
+  return S.host.seats.filter(s => s.kind !== 'open').map(s => ({ uid: s.uid || '', name: s.name, avatar: s.avatar || '', ph: s.ph || '', color: s.color, kind: s.kind, connected: !!s.connected }));
 }
 function syncRoom() {
   if (!S || S.kind !== 'host' || !C.on()) return;
@@ -3040,6 +3155,7 @@ function syncRoom() {
 function wire() {
   $('#in-name').value = PROFILE.name || store.get('name') || '';
   $('#btn-profile').onclick = () => { sfx.unlock(); sfx.click(); openProfile(); };
+  $('#btn-me-pill').onclick = () => $('#btn-profile').click();   // v54: the name pill opens the profile too
   $('#btn-profile-ok').onclick = () => closeProfile();
   $('#ov-profile').onclick = e => { if (e.target.id === 'ov-profile') closeProfile(); };
   $('#in-name').addEventListener('keydown', e => { if (e.key === 'Enter') closeProfile(); });
@@ -3159,6 +3275,7 @@ function wire() {
     catch { $('#tog-push').classList.toggle('on', !on); netbar('বদলানো গেল না, আবার চেষ্টা করো', false, 2500); }
   };
   chatWire();   // v43
+  wirePhoto();   // v54
   $('#btn-closet-shop').onclick = () => { sfx.click(); overlay('shop', false); openCloset({ back: () => openShop() }); };
   $('#btn-closet-prof').onclick = () => { sfx.click(); closeProfile(); openCloset({ back: () => openProfile() }); };
   $('#ov-pcard').addEventListener('click', e => { if (e.target.id === 'ov-pcard') { cardSeat = null; overlay('pcard', false); } });

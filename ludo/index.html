@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
 <div id="splash" aria-hidden="true">
@@ -26,12 +26,10 @@
   <!-- home -->
   <section id="scr-home" class="screen home v37">
     <div class="hbar">
-      <button class="pchip" id="btn-profile" aria-label="প্রোফাইল">
-        <span class="pc-ring" id="pc-ring"><svg class="pc-arc" viewBox="0 0 50 50"><circle class="tr" cx="25" cy="25" r="22.5"/><circle class="pg" cx="25" cy="25" r="22.5"/></svg><span class="pc-av" id="pc-av">🐯</span><i class="pc-lv" id="pc-lvl">১</i></span>
-        <span class="pc-info"><b id="pc-name">খেলোয়াড়</b><small class="pc-sub"><span id="pc-sub">লেভেল ১</span><em class="pc-acc hidden" id="pc-acc"></em></small><span class="pc-xp"><i id="pc-xp"></i></span></span>
-      </button>
+      <button class="round-btn hb-av" id="btn-profile" aria-label="প্রোফাইল"><span class="pc-ring" id="pc-ring"><span class="pc-av" id="pc-av">🐯</span></span><i class="pc-lv" id="pc-lvl">১</i></button>
+      <button class="hb-pill hb-me" id="btn-me-pill" aria-label="প্রোফাইল"><span class="pc-info"><b id="pc-name">খেলোয়াড়</b><small class="pc-sub"><span id="pc-sub">লেভেল ১</span><em class="pc-acc hidden" id="pc-acc"></em></small></span><span class="pc-xp"><i id="pc-xp"></i></span></button>
       <span class="hb-gap"></span>
-      <button class="coins" id="pc-coins" aria-label="কয়েন কেনো"><span class="coin"></span><b>৫০০</b><i class="c-plus">+</i></button>
+      <button class="coins hb-pill" id="pc-coins" aria-label="কয়েন কেনো"><span class="coin"></span><b>৫০০</b><i class="c-plus">+</i></button>
       <button class="round-btn hb-set" id="btn-settings" aria-label="সেটিংস"><svg class="ic-gear" viewBox="0 0 24 24"><path d="M10.3 2.6h3.4l.5 2.4c.7.3 1.3.6 1.9 1.1l2.3-.8 1.7 2.9-1.8 1.6c.1.8.1 1.5 0 2.3l1.8 1.6-1.7 2.9-2.3-.8c-.6.5-1.2.8-1.9 1.1l-.5 2.4h-3.4l-.5-2.4c-.7-.3-1.3-.6-1.9-1.1l-2.3.8-1.7-2.9 1.8-1.6a8 8 0 0 1 0-2.3L3.9 8.2l1.7-2.9 2.3.8c.6-.5 1.2-.8 1.9-1.1z"/><circle cx="12" cy="12" r="3"/></svg></button>
     </div>
     <div class="h-main" id="h-main">
@@ -222,15 +220,31 @@
     <div class="mrec-label" aria-hidden="true">বিজ্ঞাপন</div>
   </div>
   <div class="overlay hidden" id="ov-profile">
-    <div class="sheet profile-sheet">
-      <h3>তোমার প্রোফাইল</h3>
-      <div class="acc-card hidden" id="acc-card"></div>
-      <input id="in-name" maxlength="16" autocomplete="nickname" placeholder="তোমার নাম লেখো" aria-label="তোমার নাম">
-      <div class="avatar-grid" id="avatar-grid"></div>
-      <label class="cc-row"><span id="cc-flag" hidden>🏳️</span><select id="in-country" aria-label="তোমার দেশ"></select></label>
+    <div class="sheet profile-sheet pf54">
+      <div class="pf-hero">
+        <i class="pf-glow"></i>
+        <div class="pf-ring" id="pf-ring"><span class="pf-av" id="pf-av">🐯</span><button class="pf-cam" id="pf-cam" aria-label="ছবি বদলাও">📷</button></div>
+        <input id="in-name" maxlength="16" autocomplete="nickname" placeholder="তোমার নাম লেখো" aria-label="তোমার নাম">
+        <div class="pf-lv"><span id="pf-lv">লেভেল ১</span><span class="pf-bar"><i id="pf-bar"></i></span><small id="pf-xp"></small></div>
+      </div>
+      <div class="pf-photo-acts" id="pf-photo-acts"><button class="pf-btn" id="pf-pick">📷 নিজের ছবি দাও</button><button class="pf-btn ghost hidden" id="pf-del">ছবি সরাও</button></div>
+      <input type="file" id="pf-file" accept="image/*" hidden>
       <div class="pf-stats" id="prof-stats"></div>
+      <label class="cc-row"><span id="cc-flag" hidden>🏳️</span><select id="in-country" aria-label="তোমার দেশ"></select></label>
+      <div class="acc-card hidden" id="acc-card"></div>
       <button class="cz-open cloud-only" id="btn-closet-prof">🎨 সাজঘর<small>ছক্কা, ঘুটি, ফ্রেম</small></button>
       <button class="primary" id="btn-profile-ok">ঠিক আছে</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-photo" role="dialog" aria-label="ছবি ঠিক করো">
+    <div class="sheet photo-sheet">
+      <h3>ছবি ঠিক করো</h3>
+      <div class="ph-stage" id="ph-stage"><canvas id="ph-cv" width="560" height="560"></canvas><i class="ph-mask"></i></div>
+      <label class="ph-zoom"><span>🔍</span><input type="range" id="ph-zoom" min="1" max="4" step="0.01" value="1" aria-label="বড় ছোট"></label>
+      <p class="ph-rule">টেনে সরাও, দাগ টেনে বড় করো। ছবিটা অন্য খেলোয়াড়রাও দেখবে, তাই নিজের বা ভদ্র ছবি দাও। অশ্লীল, ভয়ের বা অন্যের ছবি দিলে সরিয়ে দেওয়া হবে।</p>
+      <p class="auth-err" id="ph-err"></p>
+      <button class="primary" id="ph-save">✓ এই ছবি রাখো</button>
+      <button id="ph-cancel">বাতিল</button>
     </div>
   </div>
   <div class="overlay hidden" id="ov-chal" role="dialog" aria-label="বন্ধুকে চ্যালেঞ্জ">
@@ -257,6 +271,7 @@
         <div class="pcd-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" class="bg"/><circle cx="18" cy="18" r="15.5" class="fg" id="pcd-arc"/></svg><b id="pcd-pct">০%</b><small>জয়</small></div>
       </div>
       <p class="pc-note" id="pcd-note"></p>
+      <button class="pcd-rep hidden" id="pcd-rep-photo">🚩 ছবি রিপোর্ট করো</button>
       <div class="pcd-throws hidden" id="pcd-throws">
         <div class="pt-tabs" role="tablist"></div>
         <div class="pt-row"></div>
@@ -411,6 +426,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=53"></script>
+<script type="module" src="src/app.js?v=54"></script>
 </body>
 </html>

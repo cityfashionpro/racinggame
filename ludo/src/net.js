@@ -2,13 +2,15 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=53';
-import { chooseMove } from './bot.js?v=53';
-import { DEFAULT_AI, pickLine } from './ai.js?v=53';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=53';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=53';
+import * as R from './rules.js?v=54';
+import { chooseMove } from './bot.js?v=54';
+import { DEFAULT_AI, pickLine } from './ai.js?v=54';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=54';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=54';
 
 export const PROTO = 1;
+// v54: a player's photo travels as its storage path, and only one in their own folder counts
+const cleanPh = (ph, uid) => typeof ph === 'string' && uid && /^[0-9a-f-]{36}\/[a-z0-9]{6,24}\.(webp|jpg)$/.test(ph) && ph.startsWith(uid + '/') ? ph : '';
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
 
 export const DEFAULT_TIMING = {
@@ -49,7 +51,7 @@ export function makeCode(n = 5) {
 export function makeSeats(mode, old = []) {
   return SEAT_COLORS[mode].map((color, i) => {
     const o = old[i];
-    return o && o.kind !== 'open' ? { ...o, color } : { color, kind: 'open', pid: null, name: '', avatar: '', connected: false };
+    return o && o.kind !== 'open' ? { ...o, color } : { color, kind: 'open', pid: null, name: '', avatar: '', ph: '', connected: false };
   });
 }
 
@@ -102,7 +104,7 @@ export class HostCore {
     } else {
       this.mode = mode;
       this.seats = makeSeats(mode);
-      this.seats[0] = { ...this.seats[0], kind: 'human', pid: me.pid, uid: me.uid || '', cc: me.cc || '', name: me.name, avatar: me.avatar || '', sk: cleanSkins(me.sk), connected: true };
+      this.seats[0] = { ...this.seats[0], kind: 'human', pid: me.pid, uid: me.uid || '', cc: me.cc || '', name: me.name, avatar: me.avatar || '', ph: cleanPh(me.ph, me.uid), sk: cleanSkins(me.sk), connected: true };
       this.state = null;
     }
   }
@@ -111,7 +113,7 @@ export class HostCore {
   setVariant(v) { if (this.state || !R.VARIANTS[v] || v === this.variant) return; this.variant = v; this.publish(); }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant };
   }
 
   stateMsg() {
@@ -146,7 +148,7 @@ export class HostCore {
     if (kind === 'bot' && this.entry > 0) return;
     if (kind === 'bot') this.seats[i] = { ...s, ...this.persona(i, which), kind: 'bot', pid: null, connected: true };
     else if (kind === 'local') this.seats[i] = { ...s, kind: 'human', pid: '__local' + i, name: 'খেলোয়াড় ' + (i + 1), connected: true };
-    else this.seats[i] = { ...s, kind: 'open', pid: null, uid: '', name: '', avatar: '', connected: false };
+    else this.seats[i] = { ...s, kind: 'open', pid: null, uid: '', name: '', avatar: '', ph: '', connected: false };
     this.publish(false);
   }
 
@@ -193,10 +195,11 @@ export class HostCore {
     }
   }
 
-  join(pid, name, avatar = '', uid = '', cc = '', sk = null) {
+  join(pid, name, avatar = '', uid = '', cc = '', sk = null, ph = '') {
     sk = cleanSkins(sk);   // v42: what they wear (dice, token badge, frame), looks only
     uid = /^[0-9a-f-]{36}$/i.test(uid || '') ? uid : '';
     cc = /^[A-Z]{2}$/.test(cc || '') ? cc : '';
+    ph = cleanPh(ph, uid);
     const existing = this.seats.findIndex(s => s.pid === pid);
     if (existing >= 0) {
       this.seats[existing].connected = true;
@@ -205,6 +208,7 @@ export class HostCore {
       if (cc) this.seats[existing].cc = cc;
       if (name) this.seats[existing].name = name;
       if (avatar) this.seats[existing].avatar = avatar;
+      this.seats[existing].ph = ph;
       if (sk) this.seats[existing].sk = sk;
       this.send(pid, { t: 'welcome', proto: PROTO, seat: existing });
       this.publish();
@@ -215,7 +219,7 @@ export class HostCore {
     const order = this.seats.map((_, i) => i);
     const free = order.find(i => this.seats[i].kind === 'open');
     if (free == null) { this.send(pid, { t: 'full' }); return -1; }
-    this.seats[free] = { ...this.seats[free], kind: 'human', pid, uid, cc, name: name || 'বন্ধু', avatar, sk, connected: true };
+    this.seats[free] = { ...this.seats[free], kind: 'human', pid, uid, cc, name: name || 'বন্ধু', avatar, ph, sk, connected: true };
     this.send(pid, { t: 'welcome', proto: PROTO, seat: free });
     this.publish();
     return free;
@@ -225,7 +229,7 @@ export class HostCore {
   leave(pid, quit = false) {
     const i = this.seats.findIndex(s => s.pid === pid);
     if (i < 0) return;
-    if (!this.state) this.seats[i] = { ...this.seats[i], kind: 'open', pid: null, uid: '', name: '', avatar: '', connected: false };
+    if (!this.state) this.seats[i] = { ...this.seats[i], kind: 'open', pid: null, uid: '', name: '', avatar: '', ph: '', connected: false };
     else {
       this.seats[i].connected = false; this.seats[i].mic = false;
       if (this.state.phase !== 'over' && !this.local) {
@@ -268,7 +272,7 @@ export class HostCore {
     const to = this.seats[seat];
     if (from < 0 || !to || to.kind !== 'open') return;
     this.seats[seat] = { ...this.seats[from], color: to.color };
-    this.seats[from] = { color: this.seats[from].color, kind: 'open', pid: null, name: '', avatar: '', connected: false };
+    this.seats[from] = { color: this.seats[from].color, kind: 'open', pid: null, name: '', avatar: '', ph: '', connected: false };
     this.publish(false);
   }
 
@@ -293,7 +297,7 @@ export class HostCore {
     clearTimeout(this.timer);
     this.turnDeadline = 0;
     this.seats.forEach((s, i) => { this.stopRejoin(i); delete s.gone; });
-    for (const s of this.seats) if (s.kind === 'human' && !s.connected) Object.assign(s, { kind: 'open', pid: null, uid: '', name: '', avatar: '' });
+    for (const s of this.seats) if (s.kind === 'human' && !s.connected) Object.assign(s, { kind: 'open', pid: null, uid: '', name: '', avatar: '', ph: '' });
     this.publish(false);
     this.broadcastRaw({ t: 'rematch' });
   }
@@ -436,7 +440,7 @@ export class HostCore {
   handle(pid, msg) {
     if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {
-      case 'hello': this.join(pid, String(msg.name || '').slice(0, 16), [...String(msg.avatar || '')].slice(0, 2).join(''), String(msg.uid || '').slice(0, 36), String(msg.cc || '').toUpperCase().slice(0, 2), msg.sk); break;
+      case 'hello': this.join(pid, String(msg.name || '').slice(0, 16), [...String(msg.avatar || '')].slice(0, 2).join(''), String(msg.uid || '').slice(0, 36), String(msg.cc || '').toUpperCase().slice(0, 2), msg.sk, String(msg.ph || '').slice(0, 80)); break;
       case 'roll': this.act(pid, { type: 'roll' }); break;
       case 'move': this.act(pid, { type: 'move', color: msg.color, token: msg.token | 0 }); break;
       case 'sit': this.sit(pid, msg.seat | 0); break;
@@ -469,7 +473,7 @@ export class ClientCore {
     this.seat = -1;
     this.deadline = 0;
   }
-  hello() { this.sendRaw({ t: 'hello', proto: PROTO, name: this.me.name, avatar: this.me.avatar || '', pid: this.me.pid, uid: this.me.uid || '', cc: this.me.cc || '', sk: this.me.sk || undefined }); }
+  hello() { this.sendRaw({ t: 'hello', proto: PROTO, name: this.me.name, avatar: this.me.avatar || '', pid: this.me.pid, uid: this.me.uid || '', cc: this.me.cc || '', sk: this.me.sk || undefined, ph: this.me.ph || undefined }); }
   handle(msg) {
     if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {

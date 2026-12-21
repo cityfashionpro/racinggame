@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=53';
-import { Board, PAL } from '../src/board.js?v=53';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=53';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=54';
+import { Board, PAL } from '../src/board.js?v=54';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=54';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -129,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=53'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=54'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -623,25 +623,31 @@ async function loadAudit() {
 LOAD.audit = loadAudit;
 
 // ---------------------------------------------------------------- v43: chat reports
-const RREASON = { abuse: 'গালি দিচ্ছে', annoy: 'বিরক্ত করছে', other: 'অন্য কিছু' };
+const RREASON = { abuse: 'গালি দিচ্ছে', annoy: 'বিরক্ত করছে', other: 'অন্য কিছু', photo: 'খারাপ ছবি' };
+// v54: a player's photo, from its path in the avatars bucket
+const PH_RX = /^[0-9a-f-]{36}\/[a-z0-9]{6,24}\.(webp|jpg)$/;
+const phSrc = ph => PH_RX.test(ph || '') ? CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/public/avatars/' + ph : '';
 let reportView = 'open';
 async function loadReports() {
   const r = await rpc('admin_chat_reports', { p_status: reportView, p_limit: 120 });
   const b = $('#badge-reports'); if (b) { b.textContent = r.open ? num(r.open) : ''; b.classList.toggle('hidden', !r.open); }
   $$('#rep-seg button').forEach(x => x.classList.toggle('on', x.dataset.v === reportView));
   $('#rep-list').innerHTML = (r.list || []).length ? r.list.map(x => `<div class="item rep" data-id="${x.id}" data-user="${esc(x.reported)}">
-      <span class="em">${esc(x.reported_avatar || '🙂')}</span>
+      <span class="em">${x.reason === 'photo' && phSrc(x.reported_photo || (x.lines || [])[0]) ? `<img class="rep-ph" src="${esc(phSrc(x.reported_photo || x.lines[0]))}" alt="">` : esc(x.reported_avatar || '🙂')}</span>
       <span class="tx"><b>${esc(x.reported_name)} <small class="code">${esc(x.reported_code || '')}</small>${x.chat_off ? ' <i class="tag bad">চ্যাট বন্ধ</i>' : ''}${x.banned ? ' <i class="tag bad">নিষেধ</i>' : ''}</b>
         <small>${esc(RREASON[x.reason] || x.reason)} · রিপোর্ট করেছে ${esc(x.reporter_name || 'মুছে ফেলা একাউন্ট')} · ${when(x.created_at)}${x.room ? ' · রুম ' + esc(x.room) : ''}</small>
         <small>মোট ${num(x.times)}টা রিপোর্ট, ${num(x.people)} জন খেলোয়াড়ের থেকে</small>
-        ${(x.lines || []).length ? `<span class="lines">${x.lines.map(l => `<q>${esc(l)}</q>`).join('')}</span>` : '<small class="hint">কোনো লাইন পাঠানো হয়নি</small>'}
+        ${x.reason === 'photo' ? `<small>${x.reported_photo ? 'ছবিটা এখনো দেখা যাচ্ছে' : 'ছবিটা এখন লুকানো (নিজে থেকে বা সরানো হয়েছে)'}${x.photo_off ? ' · ছবি দেওয়া বন্ধ' : ''}</small>` : (x.lines || []).length ? `<span class="lines">${x.lines.map(l => `<q>${esc(l)}</q>`).join('')}</span>` : '<small class="hint">কোনো লাইন পাঠানো হয়নি</small>'}
       </span>
-      <span class="acts">${x.status === 'open' ? '<button class="done">দেখা হয়েছে</button>' : '<i class="tag">দেখা হয়েছে</i>'}<button class="${x.chat_off ? '' : 'danger'} coff">${x.chat_off ? 'চ্যাট চালু করো' : 'চ্যাট বন্ধ করো'}</button></span>
+      <span class="acts">${x.status === 'open' ? '<button class="done">দেখা হয়েছে</button>' : '<i class="tag">দেখা হয়েছে</i>'}${x.reason === 'photo' ? `${x.reported_photo ? '<button class="danger prm">ছবি সরাও</button>' : ''}<button class="${x.photo_off ? '' : 'danger'} poff">${x.photo_off ? 'ছবি দেওয়া চালু করো' : 'ছবি দেওয়া বন্ধ করো'}</button>` : `<button class="${x.chat_off ? '' : 'danger'} coff">${x.chat_off ? 'চ্যাট চালু করো' : 'চ্যাট বন্ধ করো'}</button>`}</span>
     </div>`).join('') : `<p class="hint">${reportView === 'open' ? 'নতুন কোনো রিপোর্ট নেই ✓' : 'কোনো রিপোর্ট নেই।'}</p>`;
   $$('#rep-list .rep').forEach(row => {
     const done = row.querySelector('.done'), off = row.querySelector('.coff');
     if (done) done.onclick = async () => { await rpc('admin_report_done', { p_id: +row.dataset.id }); toast('দেখা হয়েছে'); loadReports(); };
-    off.onclick = async () => { const turnOff = off.classList.contains('danger'); await rpc('admin_chat_off', { p_user: row.dataset.user, p_off: turnOff }); toast(turnOff ? 'এই খেলোয়াড়ের চ্যাট বন্ধ' : 'চ্যাট আবার চালু'); loadReports(); };
+    if (off) off.onclick = async () => { const turnOff = off.classList.contains('danger'); await rpc('admin_chat_off', { p_user: row.dataset.user, p_off: turnOff }); toast(turnOff ? 'এই খেলোয়াড়ের চ্যাট বন্ধ' : 'চ্যাট আবার চালু'); loadReports(); };
+    const prm = row.querySelector('.prm'), poff = row.querySelector('.poff');   // v54: photos
+    if (prm) prm.onclick = async () => { if (!confirm('এই ছবিটা সরিয়ে দেবে? খেলোয়াড়ের প্রাণীর মুখ দেখাবে।')) return; await rpc('admin_remove_photo', { p_user: row.dataset.user, p_block: false }); toast('ছবি সরানো হয়েছে'); loadReports(); };
+    if (poff) poff.onclick = async () => { const turnOff = poff.classList.contains('danger'); if (turnOff) await rpc('admin_remove_photo', { p_user: row.dataset.user, p_block: true }); else await rpc('admin_photo_off', { p_user: row.dataset.user, p_off: false }); toast(turnOff ? 'ছবি সরানো হলো, নতুন ছবিও দিতে পারবে না' : 'আবার ছবি দিতে পারবে'); loadReports(); };
   });
 }
 $$('#rep-seg button').forEach(x => x.onclick = () => { reportView = x.dataset.v; loadReports(); });
@@ -938,6 +944,7 @@ const CFG_GROUPS = [
   { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
   { t: 'লগইন', ic: 'players', keys: ['google_client_id', 'google_auto_login', 'phone_login_enabled', 'old_email_login_enabled'] },
   { t: 'অনলাইন খেলার চ্যাট', ic: 'reports', keys: ['chat_enabled', 'chat_free_text', 'chat_auto_off'] },
+  { t: 'খেলোয়াড়ের নিজের ছবি', ic: 'players', keys: ['photos_enabled', 'photo_auto_hide'] },
   { t: 'সাজঘর আর বন্ধুকে উপহার', ic: 'buys', keys: ['cosmetics_enabled', 'gifts_enabled', 'gift_daily_max'] },
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },

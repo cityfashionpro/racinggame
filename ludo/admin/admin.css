@@ -500,3 +500,4 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 /* v53: a text setting (the Google client id) takes the full row width under its label */
 .cfg-row:has(.cfg-text) { flex-wrap: wrap; }
 .cfg-row .cfg-text { flex: 1 1 100%; min-width: 0; font-family: ui-monospace, monospace; font-size: 12.5px; }
+.rep .em img.rep-ph { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; display: block; }

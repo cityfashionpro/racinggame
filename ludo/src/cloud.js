@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=53';
-import { nativeAuth } from './native.js?v=53';
+import { CONFIG, cloudConfigured } from './config.js?v=54';
+import { nativeAuth } from './native.js?v=54';
 const NATIVE_BACK = 'com.ludoadda.game://auth';
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=53', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=54', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -154,6 +154,32 @@ export const cloud = {
     const code = q.get('code');
     if (code) await this.authCall(this.sb.auth.exchangeCodeForSession(code));
   },
+  // ---------- v54: the player's own photo ----------
+  // a small square picture in the public 'avatars' bucket, in the player's own folder
+  photoUrl(path) {
+    return path && /^[0-9a-f-]{36}\/[a-z0-9]{6,24}\.(webp|jpg)$/.test(path) && CONFIG.SUPABASE_URL ? CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/public/avatars/' + path : '';
+  },
+  async uploadPhoto(blob) {
+    if (!this.sb || !this.uid) throw new Error('offline');
+    const ext = blob.type === 'image/jpeg' ? 'jpg' : 'webp';
+    const name = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
+    const path = `${this.uid}/${name}.${ext}`;
+    const old = this.profile && this.profile.photo;
+    const up = await this.sb.storage.from('avatars').upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+    if (up && up.error) throw up.error;
+    const r = await this.rpc('set_photo', { p_path: path });
+    if (!r || !r.ok) { this.sb.storage.from('avatars').remove([path]).catch(() => {}); const e = new Error((r && r.reason) || 'photo'); e.code = r && r.reason; throw e; }
+    this.setProfile(r.profile);
+    if (old && old !== path) this.sb.storage.from('avatars').remove([old]).catch(() => {});
+    return path;
+  },
+  async clearPhoto() {
+    const old = this.profile && this.profile.photo;
+    const r = await this.rpc('set_photo', { p_path: null });
+    if (r && r.profile) this.setProfile(r.profile);
+    if (old) this.sb.storage.from('avatars').remove([old]).catch(() => {});
+  },
+  async reportPhoto(uid) { return this.rpc('report_photo', { p_user: uid }); },
   // ---------- phone number: a code by SMS ----------
   // a guest (or a signed-in player) adds a number to the same account, so coins stay
   async addPhone(phone) { return this.authCall(this.sb.auth.updateUser({ phone })); },
@@ -179,6 +205,8 @@ export const cloud = {
     return d;
   },
   async deleteAccount() {
+    const ph = this.profile && this.profile.photo;   // v54: the photo goes with the account
+    if (ph) await this.sb.storage.from('avatars').remove([ph]).catch(() => {});
     await this.rpc('delete_my_account');
     await this.sb.auth.signOut().catch(() => {});
     try { localStorage.removeItem('ludo:profile'); } catch {}

@@ -1848,5 +1848,156 @@ insert into public.app_config (key, value, note) values
 on conflict (key) do nothing;
 update public.app_config set note = 'ফোন নম্বর আর SMS কোডে লগইন। আগে নিচের SMS কার্ডে API key বসিয়ে পরীক্ষা SMS পাঠাও, তারপর চালু করো। বন্ধ থাকলে খেলোয়াড়রা ফোন নম্বরের বোতাম দেখে না।' where key = 'phone_login_enabled';
 
+-- ---------------------------------------------------------------- v54: the player's own photo
+-- A small square picture (256 px, webp or jpeg, under 200 KB) in the public 'avatars' bucket, in a folder named
+-- after the player's id; profiles.photo keeps only its path. Other players see it, so it can be reported,
+-- several reports hide it by themselves, and the admin can remove it and stop that player adding another.
+alter table public.profiles add column if not exists photo text;
+alter table public.profiles add column if not exists photo_off boolean not null default false;
+do $$ begin
+  alter table public.profiles add constraint profiles_photo_path check (photo is null or photo ~ ('^' || id::text || '/[a-z0-9]{6,24}\.(webp|jpg)$'));
+exception when duplicate_object then null; end $$;
+alter table public.chat_reports drop constraint if exists chat_reports_reason_check;
+alter table public.chat_reports add constraint chat_reports_reason_check check (reason in ('abuse', 'annoy', 'other', 'photo'));
+
+insert into public.app_config (key, value, note) values
+  ('photos_enabled', 'true', 'খেলোয়াড়রা নিজের ছবি দিতে পারে (বন্ধ করলে সবার ছবি লুকায়, প্রাণীর মুখ দেখায়)'),
+  ('photo_auto_hide', '3', 'সপ্তাহে কতজন আলাদা খেলোয়াড় রিপোর্ট করলে ছবি নিজে থেকে লুকাবে (০ = কখনো না)')
+on conflict (key) do nothing;
+
+-- the storage bucket and who may write where (only on Supabase, where the storage schema exists)
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'storage') then
+    execute $q$insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+      values ('avatars', 'avatars', true, 204800, array['image/webp', 'image/jpeg'])
+      on conflict (id) do update set public = true, file_size_limit = 204800, allowed_mime_types = array['image/webp', 'image/jpeg']$q$;
+    execute 'drop policy if exists "avatars own insert" on storage.objects';
+    execute 'drop policy if exists "avatars own update" on storage.objects';
+    execute 'drop policy if exists "avatars own delete" on storage.objects';
+    execute $q$create policy "avatars own insert" on storage.objects for insert to authenticated
+      with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text
+        and not exists (select 1 from public.profiles p where p.id = auth.uid() and (p.photo_off or p.banned)))$q$;
+    execute $q$create policy "avatars own update" on storage.objects for update to authenticated
+      using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text)$q$;
+    execute $q$create policy "avatars own delete" on storage.objects for delete to authenticated
+      using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text)$q$;
+  end if;
+end $$;
+
+create or replace function public.profile_json(p public.profiles) returns jsonb
+language sql stable as $$
+  select jsonb_build_object('id', p.id, 'code', p.code, 'name', p.name, 'avatar', p.avatar, 'coins', p.coins, 'xp', p.xp,
+    'played', p.played, 'won', p.won, 'daily_last', p.daily_last, 'daily_streak', p.daily_streak, 'banned', p.banned,
+    'daily_ready', p.daily_last is distinct from public.today_bd(), 'country', p.country, 'lang', p.lang,
+    'win_streak', p.win_streak, 'cday_wins', case when p.cday = public.today_bd() then p.cday_wins else 0 end,
+    'equip', coalesce(p.equip, '{}'), 'chat_off', p.chat_off, 'chat_terms', p.chat_terms_at is not null, 'push_offers', p.push_offers,
+    'photo', p.photo, 'photo_off', p.photo_off,
+    'inv', (select coalesce(jsonb_agg(i.item order by i.created_at), '[]') from public.inventory i where i.user_id = p.id));
+$$;
+
+-- the player sets (or clears) their photo after uploading it to their own folder
+create or replace function public.set_photo(p_path text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; path text := nullif(trim(coalesce(p_path, '')), '');
+begin
+  p := public.me_checked();
+  if path is not null then
+    if p.photo_off then return jsonb_build_object('ok', false, 'reason', 'photo_off'); end if;
+    if not public.cfgb('photos_enabled', true) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+    if path !~ ('^' || p.id::text || '/[a-z0-9]{6,24}\.(webp|jpg)$') then return jsonb_build_object('ok', false, 'reason', 'bad_path'); end if;
+    if not public.rate_ok(p.id, 'set_photo', 10, interval '1 hour') then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+  end if;
+  update public.profiles set photo = path where id = p.id returning * into p;
+  return jsonb_build_object('ok', true, 'profile', public.profile_json(p));
+end $$;
+
+-- another player reports a photo; several people in a week hide it until the admin looks
+create or replace function public.report_photo(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; o public.profiles; n int; lim int;
+begin
+  p := public.me_checked();
+  if p_user is null or p_user = p.id then return jsonb_build_object('ok', false, 'reason', 'self'); end if;
+  select * into o from public.profiles where id = p_user;
+  if o.id is null or o.photo is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  if not public.rate_ok(p.id, 'photo_report', 10, interval '1 hour') then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
+  insert into public.chat_reports (reporter, reported, room, reason, lines) values (p.id, o.id, '', 'photo', jsonb_build_array(o.photo));
+  lim := public.cfgn('photo_auto_hide', 3)::int;
+  select count(distinct reporter) into n from public.chat_reports where reported = o.id and reason = 'photo' and created_at > now() - interval '7 days';
+  if lim > 0 and n >= lim then
+    update public.profiles set photo = null where id = o.id;
+    insert into public.admin_log (admin_id, action, target, detail) values (null, 'photo_auto_hide', o.id, jsonb_build_object('reports', n));
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- admin: take a photo down, and optionally stop that player adding another
+create or replace function public.admin_remove_photo(p_user uuid, p_block boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  update public.profiles set photo = null, photo_off = coalesce(p_block, false) or photo_off where id = p_user;
+  if not found then return jsonb_build_object('ok', false); end if;
+  perform public.admin_note('remove_photo', p_user, jsonb_build_object('block', p_block));
+  return jsonb_build_object('ok', true);
+end $$;
+create or replace function public.admin_photo_off(p_user uuid, p_off boolean) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  update public.profiles set photo_off = coalesce(p_off, false) where id = p_user;
+  if not found then return jsonb_build_object('ok', false); end if;
+  perform public.admin_note('photo_off', p_user, jsonb_build_object('off', p_off));
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_chat_reports(p_status text default 'open', p_limit int default 80) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'open', (select count(*) from public.chat_reports where status = 'open'),
+    'list', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+      select r.id, r.created_at, r.reason, r.lines, r.room, r.status,
+        r.reported, o.name as reported_name, o.avatar as reported_avatar, o.code as reported_code, o.chat_off, o.banned,
+        o.photo as reported_photo, o.photo_off,
+        a.name as reporter_name,
+        (select count(*) from public.chat_reports z where z.reported = r.reported) as times,
+        (select count(distinct reporter) from public.chat_reports z where z.reported = r.reported) as people
+      from public.chat_reports r join public.profiles o on o.id = r.reported left join public.profiles a on a.id = r.reporter
+      where p_status = 'all' or r.status = p_status
+      order by r.created_at desc limit greatest(1, least(p_limit, 300))) x));
+end $$;
+
+-- friends and player cards carry the photo (hidden everywhere when the admin turns photos off)
+create or replace function public.list_friends() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'avatar', o.avatar, 'code', o.code, 'status', f.status,
+           'incoming', f.status = 'pending' and f.addressee = auth.uid(),
+           'online', o.last_seen > now() - interval '2 minutes', 'last_seen', o.last_seen, 'frame', o.equip ->> 'frame',
+           'photo', case when public.cfgb('photos_enabled', true) then o.photo end)
+         order by (f.status = 'pending' and f.addressee = auth.uid()) desc, o.last_seen desc), '[]')
+  from public.friendships f
+  join public.profiles o on o.id = case when f.requester = auth.uid() then f.addressee else f.requester end
+  where auth.uid() in (f.requester, f.addressee);
+$$;
+
+create or replace function public.player_card(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare o public.profiles; f public.friendships;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select * into o from public.profiles where id = p_user;
+  if o.id is null then return jsonb_build_object('ok', false); end if;
+  select * into f from public.friendships where least(requester, addressee) = least(auth.uid(), o.id) and greatest(requester, addressee) = greatest(auth.uid(), o.id);
+  return jsonb_build_object('ok', true, 'id', o.id, 'name', o.name, 'avatar', o.avatar, 'country', o.country, 'xp', o.xp,
+    'played', o.played, 'won', o.won, 'code', case when o.id = auth.uid() or f.status = 'accepted' then o.code end,
+    'friend', case when o.id = auth.uid() then 'me' when f.id is null then 'none' when f.status = 'accepted' then 'yes'
+                   when f.requester = auth.uid() then 'sent' else 'incoming' end,
+    'since', o.created_at, 'frame', o.equip ->> 'frame',
+    'photo', case when public.cfgb('photos_enabled', true) then o.photo end,
+    'items', (select count(*) from public.inventory where user_id = o.id));
+end $$;
+
 -- tell the API about new tables and functions straight away
 notify pgrst, 'reload schema';
