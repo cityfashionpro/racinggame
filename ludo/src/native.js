@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=58';
+import { CONFIG } from './config.js?v=59';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -127,7 +127,9 @@ export const ads = {
         this.privacyNeeded = info.privacyOptionsRequirementStatus === 'REQUIRED';
       } catch { this.canShow = true; }
       try {
-        ad.addListener('bannerAdSizeChanged', s => this.bannerKind === 'mrec' || document.documentElement.style.setProperty('--banner-h', Math.max(0, Math.round((s && s.height) || 0)) + 'px'));
+        // v59: the strip's slot is fixed; a real size only ever makes it a little taller, once, and is
+        // remembered so the next launch starts at the exact height. A refresh, a failed load or a 0 never moves anything.
+        ad.addListener('bannerAdSizeChanged', s => { if (this.bannerKind !== 'mrec') this.grow(Math.round((s && s.height) || 0)); });
         ad.addListener('interstitialAdDismissed', () => { this.interReady = false; this.lastFull = Date.now(); this.prepareInter(); });
         ad.addListener('interstitialAdFailedToShow', () => { this.interReady = false; });
       } catch {}
@@ -140,6 +142,30 @@ export const ads = {
   // 'mrec' (one square ad under the win screen) or 'none'. Calls queue so a quick screen change can't
   // leave two ads or a stale one behind.
   bannerKind: 'none',
+  // v59: a fixed slot for the top strip, set the moment a screen wants it and kept whether the ad loads,
+  // fails or refreshes, so the page never jumps. Google's adaptive strip is about width/320*50 tall (50 to 90).
+  slotH() {
+    let h = 0; try { h = +localStorage.getItem('ludo:banner-h') || 0; } catch {}
+    if (h >= 32 && h <= 120) return h;
+    const w = Math.min(screen.width || innerWidth, innerWidth || 9999);
+    return Math.max(50, Math.min(90, Math.round(w / 320 * 50), Math.round((innerHeight || 800) * 0.15)));
+  },
+  slotOn: false,
+  reserve(on) {
+    const root = document.documentElement.style, body = document.body.classList;
+    try { localStorage.setItem('ludo:ad-slot', on ? '1' : '0'); } catch {}
+    if (on === this.slotOn && (!on || root.getPropertyValue('--banner-h'))) return;
+    this.slotOn = on;
+    if (on) { if (!root.getPropertyValue('--banner-h')) root.setProperty('--banner-h', this.slotH() + 'px'); body.add('has-banner'); }
+    else body.remove('has-banner');
+  },
+  grow(h) {
+    if (!(h > 0)) return;
+    try { localStorage.setItem('ludo:banner-h', String(h)); } catch {}
+    const root = document.documentElement.style, cur = parseInt(root.getPropertyValue('--banner-h')) || 0;
+    if (h > cur) root.setProperty('--banner-h', h + 'px');
+  },
+  slotRemembered() { try { return localStorage.getItem('ludo:ad-slot') === '1'; } catch { return false; } },
   _q: Promise.resolve(),
   place(kind) {
     this._q = this._q.then(() => this._place(kind)).catch(() => {});
@@ -155,18 +181,18 @@ export const ads = {
       if (this.bannerKind !== 'none') {
         await ad.removeBanner();
         this.bannerOn = false; this.bannerKind = 'none';
-        body.remove('has-banner', 'has-mrec'); root.removeProperty('--banner-h');
+        body.remove('has-mrec'); root.removeProperty('--mrec-h');
       }
       if (kind === 'banner') {
         // v58: at the top, just under the status bar (the plugin adds the bar's height), away from every button
+        this.reserve(true);
         await ad.showBanner({ adId: this.units.banner, adSize: 'ADAPTIVE_BANNER', position: 'TOP_CENTER', margin: 0, isTesting: this.testing });
-        body.add('has-banner');
       } else if (kind === 'mrec') {
         await ad.showBanner({ adId: this.units.banner, adSize: 'MEDIUM_RECTANGLE', position: 'BOTTOM_CENTER', margin: 16, isTesting: this.testing });
-        body.add('has-mrec'); root.setProperty('--banner-h', '250px');
+        body.add('has-mrec'); root.setProperty('--mrec-h', '250px');
       }
       if (kind !== 'none') { this.bannerOn = true; this.bannerKind = kind; }
-    } catch (e) { console.warn('banner', e); this.bannerOn = false; this.bannerKind = 'none'; body.remove('has-banner', 'has-mrec'); }
+    } catch (e) { console.warn('banner', e); this.bannerOn = false; this.bannerKind = 'none'; body.remove('has-mrec'); }
   },
   banner(on) { return this.place(on ? 'banner' : 'none'); },
   // loaded ahead, so it shows at once at the break instead of popping up late over the next screen

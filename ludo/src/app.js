@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=58';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=58';
-import { Board, PAL } from './board.js?v=58';
-import { sfx, sound, setSound } from './sound.js?v=58';
-import { chooseMove } from './bot.js?v=58';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=58';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=58';
-import { music } from './music.js?v=58';
-import { VoiceHost, VoiceClient } from './voice.js?v=58';
-import { cloud } from './cloud.js?v=58';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=58';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=58';
-import { CONFIG } from './config.js?v=58';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=58';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=58';
-import { probe, Door } from './match.js?v=58';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=58';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=58';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=58';
+import * as R from './rules.js?v=59';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=59';
+import { Board, PAL } from './board.js?v=59';
+import { sfx, sound, setSound } from './sound.js?v=59';
+import { chooseMove } from './bot.js?v=59';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=59';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=59';
+import { music } from './music.js?v=59';
+import { VoiceHost, VoiceClient } from './voice.js?v=59';
+import { cloud } from './cloud.js?v=59';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=59';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=59';
+import { CONFIG } from './config.js?v=59';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=59';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=59';
+import { probe, Door } from './match.js?v=59';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=59';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=59';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=59';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -3163,7 +3163,7 @@ async function startAds() {
   await appInfo.get();
   if (!buildSent) { buildSent = true; const i = appInfo.info; cloud.rpcSoon('app_build_seen', { p_version: i.version || '', p_build: i.build | 0, p_admob_app: i.admobAppId || '', p_debug: !!i.debug }).catch(() => {}); }
   ads.configure((k, d) => cloud.cfg(k, d));
-  if (adsOff()) { if (ads.started) ads.place('none'); return; }
+  if (adsOff()) { ads.reserve(false); if (ads.started) ads.place('none'); return; }
   if (await ads.start()) { placeAds(); ads.prepareInter(); }
 }
 // v50: one ad on screen at most. A thin strip at the bottom of the menu, and of the game below the
@@ -3172,11 +3172,15 @@ async function startAds() {
 const cfgOn = k => { const v = cloud.cfg(k, true); return v !== false && v !== 'false'; };
 let mrecWanted = false;
 function placeAds() {
-  if (!ads.started) return;
-  if (adsOff()) { ads.place('none'); return; }
-  if (!$('#ov-result').classList.contains('hidden') && mrecWanted) { ads.place('mrec'); return; }
-  if (curScreen === 'home' || (curScreen === 'game' && cfgOn('ad_game_banner_on'))) { ads.place('banner'); return; }
-  ads.place('none');
+  // v59: the top strip's slot follows the screen, not the ad, so nothing jumps when the ad loads, fails
+  // or refreshes. Before the ad service is up, the slot from last time is kept ready.
+  const mrec = !$('#ov-result').classList.contains('hidden') && mrecWanted;
+  const strip = curScreen === 'home' || (curScreen === 'game' && cfgOn('ad_game_banner_on'));
+  if (!ads.started) { if (ads.available && ads.available()) ads.reserve(strip && !mrec && ads.slotRemembered() && !adsOff()); return; }
+  if (adsOff() || !ads.on.banner || !ads.units.banner || !ads.canShow) { ads.reserve(false); ads.place('none'); return; }
+  if (mrec) { ads.reserve(false); ads.place('mrec'); return; }
+  ads.reserve(strip);
+  ads.place(strip ? 'banner' : 'none');
 }
 // a full-screen ad comes only at a break the player picks (leaving the results), every few games,
 // never in a game, never right after another full-screen ad

@@ -1724,12 +1724,12 @@ body.has-banner .overlay { padding-top: calc(var(--banner-h, 60px) + 16px + var(
 /* the win page: congratulations, the sheet above, the square ad below it with a label and a gap */
 .res-congrats { text-align: center; font-weight: 900; font-size: 26px; margin: -6px 0 -4px; background: linear-gradient(90deg, #ff6b6b, #ffb020, #2ec27e, #3d8bff, #b05cff); -webkit-background-clip: text; background-clip: text; color: transparent; animation: popin .6s var(--spring) both; }
 .mrec-label { display: none; }
-body.has-mrec #ov-result { place-items: start center; padding-top: calc(12px + var(--safe-t)); padding-bottom: calc(var(--banner-h, 250px) + 16px + 30px + var(--safe-b)); }
+body.has-mrec #ov-result { place-items: start center; padding-top: calc(12px + var(--safe-t)); padding-bottom: calc(var(--mrec-h, 250px) + 16px + 30px + var(--safe-b)); }
 body.has-mrec #ov-result .sheet.result { max-height: 100%; overflow-y: auto; gap: 7px; padding: 14px 18px; }
 body.has-mrec #ov-result .trophy-wrap { height: 64px; margin-top: 0; }
 body.has-mrec #ov-result .trophy-wrap .trophy { font-size: 50px; }
 body.has-mrec #ov-result .trophy-wrap .rays { width: 160px; height: 160px; margin: -80px 0 0 -80px; }
-body.has-mrec #ov-result .mrec-label { display: block; position: absolute; left: 0; right: 0; bottom: calc(var(--banner-h, 250px) + 16px + 6px + var(--safe-b)); text-align: center; font-size: 11px; letter-spacing: .08em; color: #ffffffa0; }
+body.has-mrec #ov-result .mrec-label { display: block; position: absolute; left: 0; right: 0; bottom: calc(var(--mrec-h, 250px) + 16px + 6px + var(--safe-b)); text-align: center; font-size: 11px; letter-spacing: .08em; color: #ffffffa0; }
 
 select, option, optgroup { font-family: inherit; }
 
