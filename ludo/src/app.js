@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=55';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=55';
-import { Board, PAL } from './board.js?v=55';
-import { sfx, sound, setSound } from './sound.js?v=55';
-import { chooseMove } from './bot.js?v=55';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=55';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=55';
-import { music } from './music.js?v=55';
-import { VoiceHost, VoiceClient } from './voice.js?v=55';
-import { cloud } from './cloud.js?v=55';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX } from './native.js?v=55';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=55';
-import { CONFIG } from './config.js?v=55';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=55';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=55';
-import { probe, Door } from './match.js?v=55';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=55';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=55';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=55';
+import * as R from './rules.js?v=56';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=56';
+import { Board, PAL } from './board.js?v=56';
+import { sfx, sound, setSound } from './sound.js?v=56';
+import { chooseMove } from './bot.js?v=56';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=56';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=56';
+import { music } from './music.js?v=56';
+import { VoiceHost, VoiceClient } from './voice.js?v=56';
+import { cloud } from './cloud.js?v=56';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=56';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=56';
+import { CONFIG } from './config.js?v=56';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=56';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=56';
+import { probe, Door } from './match.js?v=56';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=56';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=56';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=56';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -84,6 +84,7 @@ function show(id) {
   });
   $('#emoji-pop').classList.add('hidden');
   curScreen = id;
+  keepAwake(id === 'game' || id === 'lobby');   // v56: the screen stays on while a game or its lobby is open
   playMusic();
   if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); if (updWaiting) showUpdate(); startPush(); setTimeout(autoGoogle, 1500); }
   else googleOneTap.webCancel();
@@ -674,7 +675,7 @@ const game = {
     setTimeout(() => el.remove(), ms);
     if (settings.aiVoice && settings.sfxOn) {
       const [pitch, rate] = seat.voice || [1, 1];
-      if (!speak(msg.text, { pitch, rate, volume: settings.sfxVol })) sfx.emoji();
+      if (!speak(tr(msg.text), { pitch, rate, volume: settings.sfxVol })) sfx.emoji();   // v56: in the player's own language
     } else sfx.emoji();
   },
 
@@ -697,6 +698,7 @@ const game = {
     b.classList.remove('wiggle'); void b.offsetWidth; b.classList.add('wiggle');
     const el = document.createElement('div');
     el.className = 'bubble' + ([...msg.e].length > 14 ? ' say' : '');
+    if (msg.raw) el.setAttribute('data-no-tr', '');   // v56: a player's own chat words stay as they wrote them
     el.textContent = msg.e;
     b.appendChild(el);
     sfx.emoji();
@@ -962,7 +964,7 @@ class PeerHostNet {
       if (!pid) return;
       this.seen.set(pid, Date.now());
       if (m.t === 'pong') return;
-      this.cb.onData(pid, m);
+      try { this.cb.onData(pid, m); } catch (e) { console.error('host data', m && m.t, e); }   // v56: a mistake while showing it never breaks the room
     });
     conn.on('close', () => { if (pid && this.conns.get(pid) === conn) { this.conns.delete(pid); this.cb.onClose(pid); } });
     conn.on('error', () => {});
@@ -970,13 +972,29 @@ class PeerHostNet {
   heartbeat() {
     const now = Date.now();
     for (const [pid, conn] of this.conns) {
-      if (now - (this.seen.get(pid) || now) > 15000) { this.conns.delete(pid); try { conn.close(); } catch {} this.cb.onClose(pid); continue; }
+      if (now - (this.seen.get(pid) || now) > 25000) { this.conns.delete(pid); try { conn.close(); } catch {} this.cb.onClose(pid); continue; }
       this.send(pid, { t: 'ping' });
     }
   }
   send(pid, m) { const c = this.conns.get(pid); if (c && c.open) try { c.send(m); } catch {} }
   broadcast(m) { for (const pid of this.conns.keys()) this.send(pid, m); }
   destroy() { this.dead = true; clearInterval(this.ping); this.broadcast({ t: 'closed' }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 300); }
+}
+
+// v56: after the phone sleeps or the app comes back from the background, the game picks up again at once
+function wakeUp() {
+  if (!S || !S.net || S.kind === 'local') return;
+  const n = S.net;
+  try {
+    if (n.peer && n.peer.disconnected && !n.peer.destroyed) n.peer.reconnect();
+  } catch {}
+  if (S.kind === 'client') {
+    if (n.conn && n.conn.open) n.send({ t: 'sync' });
+    else if (!n.dead) { clearTimeout(n.retryT); n.retryT = null; n.tries = 0; n.connect(); }
+  } else if (S.host && n.conns) {
+    if (n.peer && n.peer.destroyed && !n.dead) { try { n.open(); } catch {} }
+    for (const pid of n.conns.keys()) { n.seen.set(pid, Date.now()); try { S.host.handle(pid, { t: 'sync' }); } catch {} }
+  }
 }
 
 class PeerClientNet {
@@ -992,7 +1010,7 @@ class PeerClientNet {
       else this.cb.onStatus('error', e.type);
     });
     this.watch = setInterval(() => {
-      if (this.conn && this.conn.open && Date.now() - this.last > 15000) { try { this.conn.close(); } catch {} }
+      if (this.conn && this.conn.open && Date.now() - this.last > 25000) { try { this.conn.close(); } catch {} }
     }, 3000);
   }
   connect() {
@@ -1007,7 +1025,7 @@ class PeerClientNet {
       this.last = Date.now();
       if (m && m.t === 'ping') { try { conn.send({ t: 'pong' }); } catch {} return; }
       if (m && m.t === 'closed') { this.cb.onStatus('closed'); return; }
-      this.cb.onData(m);
+      try { this.cb.onData(m); } catch (e) { console.error('client data', m && m.t, e); }   // v56: same on the guest's side
     });
     conn.on('close', () => { clearTimeout(to); if (this.conn === conn && !this.dead) { this.cb.onStatus('lost'); this.retry(); } });
     conn.on('error', () => {});
@@ -1837,6 +1855,7 @@ function wireSettings() {
     const l = $('#sel-lang').value;
     if (C.on()) cloud.setCountry(null, l);
     await setLang(l);
+    setVoiceLang(getLang());
     renderLang();
   };
   $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
@@ -1845,7 +1864,7 @@ function wireSettings() {
   $('#ov-sound').onclick = e => { if (e.target.id === 'ov-sound') overlay('sound', false); };
   $('#snd-sfx').onclick = () => { setSetting('sfxOn', !settings.sfxOn); renderSound(); sfx.click(); };
   $('#snd-gmusic').onclick = () => { audioCtx(); const on = !(settings.gameMusic && settings.musicOn); setSetting('gameMusic', on); if (on && !settings.musicOn) setSetting('musicOn', true); renderSound(); playMusic(); };
-  $('#snd-ai').onclick = () => { setSetting('aiVoice', !settings.aiVoice); renderSound(); if (settings.aiVoice) speak('আমি তৈরি!', { volume: settings.sfxVol }); };
+  $('#snd-ai').onclick = () => { setSetting('aiVoice', !settings.aiVoice); renderSound(); if (settings.aiVoice) speak(tr('আমি তৈরি!'), { volume: settings.sfxVol }); };
   $('#snd-mic').onclick = async () => { await toggleMic(); renderSound(); };
   $('#snd-spk').onclick = () => { toggleSpk(); renderSound(); };
   $('#btn-settings2').onclick = () => { overlay('menu', false); renderSettings(); overlay('settings', true); };
@@ -1853,7 +1872,7 @@ function wireSettings() {
   $('#ov-settings').onclick = e => { if (e.target.id === 'ov-settings') overlay('settings', false); };
   $('#tog-music').onclick = () => { audioCtx(); setSetting('musicOn', !settings.musicOn); renderSettings(); };
   $('#tog-sfx').onclick = () => { setSetting('sfxOn', !settings.sfxOn); renderSettings(); sfx.click(); };
-  $('#tog-aivoice').onclick = () => { setSetting('aiVoice', !settings.aiVoice); renderSettings(); if (settings.aiVoice) speak('আমি তৈরি!', { volume: settings.sfxVol }); };
+  $('#tog-aivoice').onclick = () => { setSetting('aiVoice', !settings.aiVoice); renderSettings(); if (settings.aiVoice) speak(tr('আমি তৈরি!'), { volume: settings.sfxVol }); };
   $('#tog-gmusic').onclick = () => { audioCtx(); setSetting('gameMusic', !settings.gameMusic); renderSettings(); playMusic(); };
   $('#vol-music').oninput = e => setSetting('musicVol', +e.target.value);
   $('#vol-sfx').oninput = e => setSetting('sfxVol', +e.target.value);
@@ -2213,7 +2232,7 @@ function showGift(n) {
 // ---------- v43: chat in online games: everyone at the table, or one player alone ----------
 // Messages go through the host, which cleans them (no swear words, numbers or links) and passes a
 // private one only to the two players. Anyone can silence a player, and report them if signed in.
-let CHAT = { code: null, msgs: [], tab: -1, unread: {}, last: 0, warned: false, flag: null };
+let CHAT = { code: null, msgs: [], tab: -1, unread: {}, last: 0, warned: false, flag: null, queue: [], sent: [] };
 // Google Play asks every app with player chat to have its rules accepted first; this can't be skipped
 const chatTermsOk = () => !!store.get('chat_terms') || !!(cloud.profile && cloud.profile.chat_terms);
 const chatCfgOn = () => !(C.on() || cloud.enabled) || (cloud.cfg('chat_enabled', true) !== false && cloud.cfg('chat_enabled', true) !== 'false');
@@ -2228,7 +2247,7 @@ function setMuted(seat, on) {
   const m = mutedSet(); if (on) m.add(k); else m.delete(k);
   store.set('muted', [...m].slice(-200));
 }
-function chatReset() { if (!S || CHAT.code !== S.code) CHAT = { code: S && S.code, msgs: [], tab: -1, unread: {}, last: 0, warned: false, flag: null }; }
+function chatReset() { if (!S || CHAT.code !== S.code) { clearTimeout(CHAT.qt); CHAT = { code: S && S.code, msgs: [], tab: -1, unread: {}, last: 0, warned: false, flag: null, queue: [], sent: [] }; } }
 function chatBadge() {
   const n = Object.values(CHAT.unread).reduce((a, b) => a + b, 0), b = $('#btn-chat');
   if (!b) return;
@@ -2251,7 +2270,7 @@ function onChat(m) {
   if (open && CHAT.tab === tab) renderChat(); else if (!mine) { CHAT.unread[tab] = (CHAT.unread[tab] || 0) + 1; if (open) renderChatTabs(); }
   if (!mine) {
     sfx.emoji();
-    game.emoji({ seat: m.from, e: (m.to >= 0 ? '🔒 ' : '') + m.text });   // the speech bubble by their picture
+    game.emoji({ seat: m.from, e: (m.to >= 0 ? '🔒 ' : '') + m.text, raw: !QUICK.includes(m.text) });   // the speech bubble by their picture
   }
   chatBadge();
 }
@@ -2271,7 +2290,7 @@ function renderChatTabs() {
   if (CHAT.tab >= 0 && !ppl.some(p => p.i === CHAT.tab)) CHAT.tab = -1;
   const st = stateOf();
   $('#ch-tabs').innerHTML = `<button data-t="-1" class="${CHAT.tab === -1 ? 'on' : ''}">👥 সবাই${CHAT.unread[-1] ? `<i>${bn(CHAT.unread[-1])}</i>` : ''}</button>`
-    + ppl.map(({ s, i }) => `<button data-t="${i}" class="${CHAT.tab === i ? 'on' : ''}${isMuted(s) ? ' muted' : ''}" style="--pc:${st ? PAL[st.colors[i]].main : '#8b5cf6'}"><span class="ch-av">${avHTML(s.avatar, s.pid === PID ? myPhoto() : s.ph)}</span>${esc([...(s.name || '')].slice(0, 8).join(''))}${CHAT.unread[i] ? `<i>${bn(CHAT.unread[i])}</i>` : ''}</button>`).join('');
+    + ppl.map(({ s, i }) => `<button data-no-tr data-t="${i}" class="${CHAT.tab === i ? 'on' : ''}${isMuted(s) ? ' muted' : ''}" style="--pc:${st ? PAL[st.colors[i]].main : '#8b5cf6'}"><span class="ch-av">${avHTML(s.avatar, s.pid === PID ? myPhoto() : s.ph)}</span>${esc([...(s.name || '')].slice(0, 8).join(''))}${CHAT.unread[i] ? `<i>${bn(CHAT.unread[i])}</i>` : ''}</button>`).join('');
   $$('#ch-tabs button').forEach(b => b.onclick = () => { sfx.click(); CHAT.tab = +b.dataset.t; renderChat(); });
 }
 function renderChat() {
@@ -2293,7 +2312,7 @@ function renderChat() {
   const list = CHAT.msgs.filter(m => m.tab === t);
   $('#ch-list').innerHTML = list.length ? list.map(m => {
     const c = st && st.colors[m.from] ? PAL[st.colors[m.from]].main : '#8b5cf6', s = lb && lb.seats[m.from];
-    return `<div class="ch-msg${m.mine ? ' me' : ''}" style="--pc:${c}">${m.mine ? '' : `<button class="ch-from" data-s="${m.from}"><span class="ch-av">${avHTML(s && s.avatar, s && s.ph)}</span>${esc(chatSeatName(m.from))}</button>`}<p>${esc(m.text)}</p>${m.mine ? '' : `<button class="ch-flag" data-id="${m.id}" aria-label="এই বার্তা রিপোর্ট করো">🚩</button>`}</div>`;
+    return `<div class="ch-msg${m.mine ? ' me' : ''}" style="--pc:${c}">${m.mine ? '' : `<button class="ch-from" data-no-tr data-s="${m.from}"><span class="ch-av">${avHTML(s && s.avatar, s && s.ph)}</span>${esc(chatSeatName(m.from))}</button>`}<p${QUICK.includes(m.text) ? '' : ' data-no-tr'}>${esc(m.text)}</p>${m.mine ? '' : `<button class="ch-flag" data-id="${m.id}" aria-label="এই বার্তা রিপোর্ট করো">🚩</button>`}</div>`;
   }).join('') : `<p class="ch-empty">${t < 0 ? 'টেবিলের সবাইকে কিছু বলো 👋' : 'এখানে যা লিখবে, শুধু তোমরা দুজন দেখবে।'}</p>`;
   $$('#ch-list .ch-flag').forEach(b => b.onclick = () => {   // report one message (Google Play: content and users can both be reported)
     const m = CHAT.msgs.find(x => String(x.id) === b.dataset.id && !x.mine);
@@ -2315,16 +2334,26 @@ function sendChat(text) {
   if (!S || !chatHere() || chatBlocked()) return false;
   const raw = String(text || '').trim();
   if (!raw) return false;
-  const now = Date.now();
-  if (now - CHAT.last < CHAT_GAP) { toast('একটু থেমে লেখো'); return false; }
   const clean = cleanChat(raw);
   if (!clean) return false;
   if (wasCleaned(raw, clean) && !CHAT.warned) { CHAT.warned = true; netbar('কিছু শব্দ, নম্বর বা লিংক ঢেকে দেওয়া হয়েছে', false, 3000); }
-  CHAT.last = now;
-  const to = CHAT.tab;
-  if (S.kind === 'client') S.client.chat(to, clean);
-  else if (!S.host.chat(PID, to, clean)) toast('একটু থেমে লেখো');
+  // v56: a message written quickly after another waits its turn and goes by itself, instead of being lost
+  if (CHAT.queue.length >= 3) { toast('একটু থেমে লেখো'); return false; }
+  CHAT.queue.push({ to: CHAT.tab, text: clean });
+  chatFlush();
   return true;
+}
+function chatFlush() {
+  clearTimeout(CHAT.qt);
+  if (!CHAT.queue.length || !S || !chatHere()) { CHAT.queue = []; return; }
+  const now = Date.now(), recent = CHAT.sent.filter(t => now - t < CHAT_BURST[1]);
+  let wait = Math.max(0, CHAT.last + CHAT_GAP + 150 - now);
+  if (recent.length >= CHAT_BURST[0]) wait = Math.max(wait, recent[0] + CHAT_BURST[1] + 150 - now);
+  if (wait > 0) { CHAT.qt = setTimeout(chatFlush, wait); return; }
+  const m = CHAT.queue.shift();
+  CHAT.last = now; CHAT.sent = [...recent, now];
+  try { if (S.kind === 'client') S.client.chat(m.to, m.text); else S.host.chat(PID, m.to, m.text); } catch (e) { console.error('chat send', e); }
+  if (CHAT.queue.length) CHAT.qt = setTimeout(chatFlush, CHAT_GAP + 150);
 }
 async function reportChat(reason) {
   const flag = CHAT.flag, who = flag ? flag.seat : CHAT.tab;
@@ -3286,7 +3315,8 @@ function wire() {
     $('#btn-close-' + id).onclick = () => overlay(id, false);
     $('#ov-' + id).onclick = e => { if (e.target.id === 'ov-' + id) overlay(id, false); };
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.kind === 'client' && S.client.lobby) S.net.send({ t: 'sync' }); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp(); });
+  window.addEventListener('pageshow', () => wakeUp());
 }
 
 // the opening screen: shown while the game starts, at least a moment the first time, skipped later in the same visit
@@ -3303,7 +3333,7 @@ function boot() {
   let seenSp = false; try { seenSp = sessionStorage.getItem('ludo:splash') === '1'; } catch {}
   if (sp && seenSp) sp.remove();
   else if (sp) sp.onclick = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); };
-  setLang(savedLang(), { save: false }).then(renderLang, () => {});   // v51: the dropdown shows the language once it has loaded
+  setLang(savedLang(), { save: false }).then(() => { setVoiceLang(getLang()); renderLang(); }, () => {});   // v51: the dropdown shows the language once it has loaded
   applyFlags();
   heroStage();
   cloudStart();

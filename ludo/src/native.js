@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=55';
+import { CONFIG } from './config.js?v=56';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -26,6 +26,22 @@ const TEST = {   // Google's public test ad units
 };
 const UNIT_RX = /^ca-app-pub-\d{16}\/\d{10}$/;
 const RATING = { G: 'General', PG: 'ParentalGuidance', T: 'Teen', MA: 'MatureAudience' };
+
+/** v56: keep the screen on during a game (the app's own switch, or the browser's wake lock) */
+let wakeOn = false, wakeLock = null;
+export async function keepAwake(on) {
+  on = !!on;
+  if (on === wakeOn && (!on || wakeLock || plugin('AppInfo'))) return;
+  wakeOn = on;
+  const p = plugin('AppInfo');
+  if (p) { try { await p.keepAwake({ on }); } catch {} return; }
+  try {
+    if (on && navigator.wakeLock && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!on && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+  } catch { wakeLock = null; }
+}
+// a browser lets go of the wake lock when the tab is hidden: take it again on return
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (wakeOn && !wakeLock && document.visibilityState === 'visible' && !plugin('AppInfo')) { wakeOn = false; keepAwake(true); } });
 
 /** what the app itself was built with: debug or release, version, and the AdMob app id in it */
 export const appInfo = {
