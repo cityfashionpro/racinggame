@@ -58,17 +58,17 @@ jobs:
           echo "VC=$VC" >> "$GITHUB_ENV"
           echo "VN=1.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
-      # Optional: a fixed signing key kept in the repo's private settings (Settings > Secrets > Actions).
-      # With it, each new APK installs over the old one. Without it, the usual debug key is used.
+      # The app's fixed signing key, made once by "Ludo signing key" and locked with the LUDO_KEY_PASS
+      # secret. With it, each new APK installs over the old one. Without it, the usual debug key is used.
       - name: Signing key
         env:
-          KS: ${{ secrets.LUDO_KEYSTORE_B64 }}
-          KS_PASS: ${{ secrets.LUDO_KEYSTORE_PASS }}
+          P: ${{ secrets.LUDO_KEY_PASS }}
         run: |
-          if [ -n "$KS" ] && [ -n "$KS_PASS" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/ludo.keystore"
+          ENC=ludo/android-app/signing/ludo.keystore.enc
+          if [ -n "$P" ] && [ -f "$ENC" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$ENC" -out "$RUNNER_TEMP/ludo.keystore" -pass env:P
             echo "LUDO_KEYSTORE_FILE=$RUNNER_TEMP/ludo.keystore" >> "$GITHUB_ENV"
-            echo "LUDO_KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
+            echo "LUDO_KEYSTORE_PASS=$P" >> "$GITHUB_ENV"
             echo "fixed key: yes"
           else
             echo "fixed key: no (debug key)"
