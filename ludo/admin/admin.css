@@ -501,3 +501,41 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 .cfg-row:has(.cfg-text) { flex-wrap: wrap; }
 .cfg-row .cfg-text { flex: 1 1 100%; min-width: 0; font-family: ui-monospace, monospace; font-size: 12.5px; }
 .rep .em img.rep-ph { width: 56px; height: 56px; border-radius: 14px; object-fit: cover; display: block; }
+
+/* ---------- v55: settings in sections, with search and an unsaved-changes bar ---------- */
+.cfg-top { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 10px; padding: 10px 0 8px; margin-bottom: 4px; background: linear-gradient(var(--bg) 70%, transparent); }
+.cfg-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line2); }
+.cfg-search svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; flex: none; }
+.cfg-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 11px 0; color: var(--ink); font: inherit; outline: none; }
+.cfg-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.cfg-nav::-webkit-scrollbar { display: none; }
+.cfg-nav button { position: relative; flex: none; padding: 8px 13px; border-radius: 99px; font-size: 13px; font-weight: 700; color: var(--muted); background: #ffffff0d; border: 1px solid var(--line); white-space: nowrap; transition: background .2s, color .2s; }
+.cfg-nav button.on { color: #1a1147; background: linear-gradient(135deg, #ffe08a, var(--acc)); border-color: transparent; }
+.cfg-nav button.dirty::after { content: ''; position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--acc2); box-shadow: 0 0 0 2px var(--bg); }
+.cfg-note { margin: 0 0 10px; }
+.cfg-save { position: sticky; bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; padding: 10px 12px 10px 16px; border-radius: 16px; background: #1a1147ee; border: 1px solid var(--line2); box-shadow: 0 14px 30px -14px #000; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); order: 99; }
+.cfg-save span { flex: 1; color: var(--muted); font-size: 13px; }
+.cfg-save.has { border-color: #ffc83d88; }
+.cfg-save.has span { color: var(--acc); font-weight: 700; }
+#tab-config { display: flex; flex-direction: column; }
+#tab-config.hidden { display: none; }
+#tab-config > .cfg-save { order: 100; }
+.cfg-row.dirty .lb { color: var(--acc); }
+.cfg-row.dirty .lb::before { content: '● '; color: var(--acc2); }
+@media (max-width: 760px) { .cfg-save { bottom: 76px; } }
+/* history of gifts and news */
+#hist-q { flex: 1; min-width: 200px; max-width: 420px; }
+.gift-row .tx > b { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; }
+.hp { display: inline-flex; align-items: baseline; gap: 5px; }
+.hp b { display: inline; font-weight: 800; }
+.hp small { display: inline; }
+.arrow { color: var(--acc); font-weight: 800; }
+.push-st { color: var(--good) !important; }
+button.more { margin: 10px auto 2px; display: block; }
+
+/* v55: language switch (English by default) */
+.lang-sw { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: #ffffff0d; border: 1px solid var(--line); flex: none; }
+.lang-sw button { padding: 6px 10px; min-height: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: .3px; }
+.lang-sw button.on { background: linear-gradient(135deg, #7c5cff, #4f8bff); color: #fff; box-shadow: 0 4px 14px #5b6cff55; }
+.login-lang { display: flex; justify-content: flex-end; margin: -6px -6px 6px; }
+@media (max-width: 760px) { #top .lang-sw button { padding: 5px 8px; } }

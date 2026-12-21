@@ -1999,5 +1999,57 @@ begin
     'items', (select count(*) from public.inventory where user_id = o.id));
 end $$;
 
+-- ---------------------------------------------------------------- v55: admin history of gifts and of news sent
+-- Gifts: every item one player bought for a friend (who, to whom, what, how many coins, when).
+create or replace function public.admin_gift_history(p_q text default '', p_limit int default 50, p_offset int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare qq text := lower(trim(coalesce(p_q, '')));
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'today', (select count(*) from public.inventory where from_user is not null and (created_at at time zone 'Asia/Dhaka')::date = public.today_bd()),
+    'week', (select count(*) from public.inventory where from_user is not null and created_at > now() - interval '7 days'),
+    'coins_week', (select coalesce(sum(price), 0) from public.inventory where from_user is not null and created_at > now() - interval '7 days'),
+    'total', (select count(*) from public.inventory where from_user is not null),
+    'top_givers', (select coalesce(jsonb_agg(x), '[]') from (
+        select g.id, g.name, g.avatar, g.code, count(*) as gifts, sum(i.price) as coins
+        from public.inventory i join public.profiles g on g.id = i.from_user
+        where i.created_at > now() - interval '7 days' group by g.id order by count(*) desc limit 5) x),
+    'list', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+        select i.created_at, i.item, c.name as item_name, c.kind, i.price,
+          g.id as from_id, g.name as from_name, g.avatar as from_avatar, g.code as from_code,
+          r.id as to_id, r.name as to_name, r.avatar as to_avatar, r.code as to_code
+        from public.inventory i
+        join public.profiles r on r.id = i.user_id
+        left join public.profiles g on g.id = i.from_user
+        left join public.cosmetics c on c.id = i.item
+        where i.from_user is not null
+          and (qq = '' or lower(g.name) like '%' || qq || '%' or lower(r.name) like '%' || qq || '%'
+               or lower(g.code) = qq or lower(r.code) = qq or lower(coalesce(c.name, i.item)) like '%' || qq || '%' or lower(i.item) like '%' || qq || '%')
+        order by i.created_at desc
+        limit greatest(1, least(coalesce(p_limit, 50), 200)) offset greatest(0, coalesce(p_offset, 0))) x));
+end $$;
+
+-- News sent from the admin panel: the in-app note, and how many phones the push reached
+create or replace function public.admin_notify_push(p_id bigint, p_sent int, p_failed int, p_segment text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  update public.notifications set data = coalesce(data, '{}') || jsonb_build_object('push', jsonb_build_object('sent', greatest(0, coalesce(p_sent, 0)), 'failed', greatest(0, coalesce(p_failed, 0)), 'segment', left(coalesce(p_segment, ''), 20)))
+    where id = p_id and from_user is null;
+  return jsonb_build_object('ok', found);
+end $$;
+
+create or replace function public.admin_sent_history(p_limit int default 80) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.admin_check();
+  return (select coalesce(jsonb_agg(x order by x.id desc), '[]') from (
+    select n.id, n.created_at, n.kind, n.title, n.body, n.user_id, p.name as to_name, p.code as to_code, n.data -> 'push' as push
+    from public.notifications n left join public.profiles p on p.id = n.user_id
+    where n.from_user is null and n.kind in ('admin', 'event', 'offer')
+    order by n.id desc limit greatest(1, least(coalesce(p_limit, 80), 300))) x);
+end $$;
+
 -- tell the API about new tables and functions straight away
 notify pgrst, 'reload schema';

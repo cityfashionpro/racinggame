@@ -2,15 +2,20 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=54';
-import { Board, PAL } from '../src/board.js?v=54';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=54';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=55';
+import { Board, PAL } from '../src/board.js?v=55';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=55';
+import { startLang, loc } from './i18n.js?v=55';
+// v55: English by default, Bangla by the switch in the top bar
+await startLang();
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = n => Number(n || 0).toLocaleString('bn-BD');
+const num = n => Number(n || 0).toLocaleString(loc());
 const tk = n => '৳' + num(n);
+// v55: a player's or admin's own words inside a question stay as written when the panel is in English
+const raw = s => '\u2068' + s + '\u2069';
 const COLOR_BN = { red: 'লাল', green: 'সবুজ', yellow: 'হলুদ', blue: 'নীল' };
 let sb = null, me = null, tab = 'dash';
 
@@ -23,6 +28,7 @@ const IC = {
   tables: '<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
   events: '<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/>',
   offers: '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  history: '<path d="M12 7v5l3 2"/><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/>',
   notify: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
   ai: '<rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 15.5h5"/>',
   config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9.6 4V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7h.1a2 2 0 1 1 0 4z"/>',
@@ -50,6 +56,7 @@ const PAGES = [
   { id: 'events', t: 'ইভেন্ট', s: 'কয়েন গুণ আর বাড়তি বোনাস', g: 'খেলা চালানো' },
   { id: 'offers', t: 'দোকান আর পপআপ', s: 'কয়েনের প্যাক, ফ্রি কয়েন আর অ্যাপ খুললে দেখানো পপআপ' },
   { id: 'notify', t: 'নোটিফিকেশন', s: 'সবাইকে বা একজনকে খবর' },
+  { id: 'history', t: 'উপহার আর পাঠানোর হিসাব', s: 'কে কাকে কী উপহার দিয়েছে, আর কোন খবর কাকে গেছে' },
   { id: 'ai', t: 'AI খেলোয়াড়', s: 'নাম, ছবি, কঠিনতা আর কথা' },
   { id: 'config', t: 'সেটিংস', s: 'খেলার ধরন, কয়েন, ফি আর সময়' },
 ];
@@ -82,8 +89,8 @@ function ago(t) {
   return num(Math.floor(s / 86400)) + ' দিন আগে';
 }
 const isOn = t => t && Date.now() - new Date(t) < 120000;
-const when = t => t ? new Date(t).toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-const dayBn = d => new Date(d + 'T00:00:00').toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' });
+const when = t => t ? new Date(t).toLocaleString(loc(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const dayBn = d => new Date(d + 'T00:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'short' });
 // <input type=datetime-local> works in the computer's own time
 const toLocalInput = t => { if (!t) return ''; const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const fromLocalInput = v => v ? new Date(v).toISOString() : null;
@@ -129,7 +136,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=54'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=55'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -197,7 +204,7 @@ function show(t, push = true) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   LOAD[t]();
 }
-function stamp() { $('#updated').textContent = 'লাইভ · ' + new Date().toLocaleTimeString('bn-BD', { hour: 'numeric', minute: '2-digit' }); }
+function stamp() { $('#updated').textContent = 'লাইভ · ' + new Date().toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit' }); }
 $('#btn-refresh').onclick = () => { const b = $('#btn-refresh'); b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); LOAD[tab](); };
 
 // ---------------------------------------------------------------- charts (plain SVG, no library)
@@ -341,7 +348,7 @@ function drawCharts() {
   const rs = Object.entries(dash.reasons || {}).map(([k, v]) => ({ l: WHY[k] || k, v: +v })).filter(e => e.v > 0).sort((a, b) => b.v - a.v);
   const top = rs.slice(0, 6); if (rs.length > 6) top.push({ l: 'অন্যান্য', v: rs.slice(6).reduce((a, e) => a + e.v, 0) });
   donut($('#ch-donut'), top.map((e, i) => ({ ...e, c: DONUT_C[i % DONUT_C.length] })), 'কয়েন');
-  $('#top-list').innerHTML = (dash.top || []).length ? dash.top.map((p, i) => `<div class="top-row" data-id="${esc(p.id)}" style="--i:${i}"><span class="rk">${num(i + 1)}</span><span class="av">${esc(p.avatar)}</span><span class="nm">${esc(p.name)}<br><small class="hint" style="margin:0">${esc(p.code)}</small></span><span class="coinv">${num(p.coins)}</span></div>`).join('') : '<div class="empty-chart">এখনো কেউ নেই</div>';
+  $('#top-list').innerHTML = (dash.top || []).length ? dash.top.map((p, i) => `<div class="top-row" data-id="${esc(p.id)}" style="--i:${i}"><span class="rk">${num(i + 1)}</span><span class="av">${esc(p.avatar)}</span><span class="nm"><bdi data-no-tr>${esc(p.name)}</bdi><br><small class="hint" style="margin:0">${esc(p.code)}</small></span><span class="coinv">${num(p.coins)}</span></div>`).join('') : '<div class="empty-chart">এখনো কেউ নেই</div>';
   $$('#top-list .top-row').forEach(r => r.onclick = () => openPlayer(r.dataset.id));
 }
 $$('#seg-days button').forEach(b => b.onclick = () => { dashDays = +b.dataset.d; $$('#seg-days button').forEach(x => x.classList.toggle('on', x === b)); loadStats(); });
@@ -479,7 +486,7 @@ async function loadPlayers(more = false) {
   $('#pl-more').classList.toggle('hidden', plRows.length >= r.total);
   $('#player-list').innerHTML = plRows.length ? plRows.map((p, i) => `<div class="pl${p.banned ? ' banned' : ''}" data-id="${esc(p.id)}" style="--i:${more ? 0 : i}">
       <span class="av${isOn(p.last_seen) ? ' on' : ''}">${esc(p.avatar)}</span>
-      <span class="nm"><b>${esc(p.name)} ${p.banned ? '<span class="pill closed">নিষেধ</span>' : ''}${p.buys ? ' <span class="pill good">ক্রেতা</span>' : ''}</b><small>${esc(p.code)} · ${esc(p.platform || 'অ্যাপ')} · ${ago(p.last_seen)}</small></span>
+      <span class="nm"><b><bdi data-no-tr>${esc(p.name)}</bdi> ${p.banned ? '<span class="pill closed">নিষেধ</span>' : ''}${p.buys ? ' <span class="pill good">ক্রেতা</span>' : ''}</b><small>${esc(p.code)} · ${esc(p.platform || 'অ্যাপ')} · ${ago(p.last_seen)}</small></span>
       <span class="cell"><span class="coinv">${num(p.coins)}</span><small>কয়েন</small></span>
       <span class="cell c2">${num(p.played)} / ${num(p.won)}<small>খেলা / জয়</small></span>
       <span class="cell c3">${tk(p.spent_tk)}<small>${num(p.buys)} বার কেনা</small></span>
@@ -501,7 +508,7 @@ async function openPlayer(id) {
     buys: buys.length ? buys.map(b => `<div><span>${esc(b.product_id)} · ${num(b.coins)} কয়েন</span><span class="plus">${tk(b.tk)}</span><small>${when(b.created_at)}</small><small>${esc(b.order_id)}</small></div>`).join('') : '<p class="hint">এখনো কিছু কেনেনি</p>',
     tables: tbl.length ? tbl.map(t => `<div><span>টেবিল ${esc(t.room)} · ফি ${num(t.entry)}</span><span class="${t.status === 'won' ? 'plus' : t.status === 'lost' ? 'minus' : ''}">${{ won: 'জিতেছে +' + num(t.paid), lost: 'হেরেছে', refunded: 'ফেরত', held: 'চলছে' }[t.status] || esc(t.status)}</span><small>${when(t.created_at)}</small></div>`).join('') : '<p class="hint">কোনো কয়েনের টেবিলে খেলেনি</p>',
   };
-  drawer(`<div class="dr-head"><span class="big-av">${esc(p.avatar)}</span><span class="t"><h2>${esc(p.name)} ${p.banned ? '<span class="pill closed">নিষেধ</span>' : isOn(p.last_seen) ? '<span class="pill playing">অনলাইনে</span>' : ''}</h2>
+  drawer(`<div class="dr-head"><span class="big-av">${esc(p.avatar)}</span><span class="t"><h2><bdi data-no-tr>${esc(p.name)}</bdi> ${p.banned ? '<span class="pill closed">নিষেধ</span>' : isOn(p.last_seen) ? '<span class="pill playing">অনলাইনে</span>' : ''}</h2>
       <small>কোড ${esc(p.code)} · ${esc(p.platform || 'অ্যাপ')} · শেষ দেখা ${ago(p.last_seen)}</small></span><button class="icon-btn" id="pp-x" aria-label="বন্ধ">✕</button></div>
     <div class="mini">
       <div style="--i:0"><b class="coinv">${num(p.coins)}</b><span>কয়েন</span></div>
@@ -529,19 +536,19 @@ async function openPlayer(id) {
       if (Math.abs(dlt) > 1000000) { toast('সংখ্যাটা অনেক বড়', true); return; }
       const reason = c.querySelector('#pp-reason').value.trim();
       if (!reason) { toast('কারণ লেখো, সব কয়েন বদল খাতায় কারণসহ থাকে', true); c.querySelector('#pp-reason').focus(); return; }
-      if (!confirm(`${p.name}-এর কয়েন ${dlt > 0 ? '+' : ''}${dlt} করবে?`)) return;
+      if (!confirm(`${raw(p.name)}-এর কয়েন ${dlt > 0 ? '+' : ''}${dlt} করবে?`)) return;
       try { await rpc('admin_adjust_coins', { p_user: p.id, p_delta: dlt, p_reason: reason }); } catch { return; }
       toast('কয়েন বদলানো হয়েছে'); openPlayer(p.id); if (tab === 'players') loadPlayers();
     };
     c.querySelector('#pp-nt-send').onclick = async () => {
       const title = c.querySelector('#pp-nt-title').value.trim(), body = c.querySelector('#pp-nt-body').value.trim();
       if (!title) { toast('শিরোনাম লেখো', true); return; }
-      if (!confirm(`${p.name}-কে এই খবর পাঠাবে?\n\n${title}\n${body}`)) return;
+      if (!confirm(`${raw(p.name)}-কে এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
       try { await rpc('admin_notify', { p_user: p.id, p_title: title, p_body: body, p_kind: 'admin' }); } catch { return; }
       toast('খবর পাঠানো হয়েছে'); c.querySelector('#pp-nt-title').value = ''; c.querySelector('#pp-nt-body').value = '';
     };
     c.querySelector('#pp-ban').onclick = async () => {
-      if (!confirm(p.banned ? `${p.name}-এর নিষেধ তুলে নেবে?` : `${p.name}-কে নিষেধ করবে? সে অনলাইন একাউন্ট আর কয়েন ব্যবহার করতে পারবে না, তার খোলা রুম বন্ধ হবে।`)) return;
+      if (!confirm(p.banned ? `${raw(p.name)}-এর নিষেধ তুলে নেবে?` : `${raw(p.name)}-কে নিষেধ করবে? সে অনলাইন একাউন্ট আর কয়েন ব্যবহার করতে পারবে না, তার খোলা রুম বন্ধ হবে।`)) return;
       await rpc('admin_ban', { p_user: p.id, p_banned: !p.banned });
       toast(p.banned ? 'নিষেধ তোলা হয়েছে' : 'নিষেধ করা হয়েছে'); openPlayer(p.id); if (tab === 'players') loadPlayers();
     };
@@ -570,7 +577,7 @@ async function loadBuys() {
   $('#pack-bars').innerHTML = packs.length ? packs.map(p => `<div class="hb"><span>${esc(p.product_id)}</span><span class="tr"><i data-w="${100 * p.n / maxN}"></i></span><span>${num(p.n)} বার · ${tk(p.tk)}</span></div>`).join('') : '<div class="empty-chart">এই সময়ে কিছু বিক্রি হয়নি</div>';
   requestAnimationFrame(() => requestAnimationFrame(() => $$('#pack-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; })));
   const rows = r.rows || [];
-  $('#buy-list').innerHTML = rows.length ? rows.map((b, i) => `<div class="buy" data-id="${esc(b.user_id)}" style="--i:${i}"><span class="av">${esc(b.avatar)}</span><span><b>${esc(b.name)}</b><small>${esc(b.product_id)} · ${num(b.coins)} কয়েন · ${when(b.created_at)}</small><small>অর্ডার ${esc(b.order_id)}</small></span><span class="amt"><b>${tk(b.tk)}</b><small>${esc(b.code)}</small></span></div>`).join('') : '<div class="empty-chart">এই সময়ে কেউ কিছু কেনেনি। Google Play Billing চালু হলে এখানে দেখাবে।</div>';
+  $('#buy-list').innerHTML = rows.length ? rows.map((b, i) => `<div class="buy" data-id="${esc(b.user_id)}" style="--i:${i}"><span class="av">${esc(b.avatar)}</span><span><b><bdi data-no-tr>${esc(b.name)}</bdi></b><small>${esc(b.product_id)} · ${num(b.coins)} কয়েন · ${when(b.created_at)}</small><small>অর্ডার ${esc(b.order_id)}</small></span><span class="amt"><b>${tk(b.tk)}</b><small>${esc(b.code)}</small></span></div>`).join('') : '<div class="empty-chart">এই সময়ে কেউ কিছু কেনেনি। Google Play Billing চালু হলে এখানে দেখাবে।</div>';
   $$('#buy-list .buy').forEach(el => el.onclick = () => openPlayer(el.dataset.id));
 }
 
@@ -588,7 +595,7 @@ async function loadTables() {
   ]);
   const st = { held: '<span class="pill lobby">চলছে</span>', paid: '<span class="pill good">জয়ী পেয়েছে</span>', refunded: '<span class="pill">সবাই ফেরত পেয়েছে</span>' };
   $('#table-list').innerHTML = list.length ? list.map((t, i) => `<div class="item tb" style="--i:${i}"><span class="em">🪙</span><span class="tx"><b>টেবিল ${esc(t.code)} ${st[t.status] || ''}</b><small>প্রবেশ ফি ${num(t.entry)} · ${when(t.started)}</small>
-      <span class="who">${(t.players || []).map(p => `<span class="${p.status === 'won' ? 'won' : ''}">${esc(p.avatar)} ${esc(p.name)}${p.status === 'won' ? ' +' + num(p.paid) : ''}</span>`).join('')}</span></span>
+      <span class="who">${(t.players || []).map(p => `<span class="${p.status === 'won' ? 'won' : ''}">${esc(p.avatar)} <bdi data-no-tr>${esc(p.name)}</bdi>${p.status === 'won' ? ' +' + num(p.paid) : ''}</span>`).join('')}</span></span>
       <span class="pot"><b class="coinv">${num(t.pot)}</b><small class="hint" style="margin:0">ফি ${num(t.fee)}</small></span></div>`).join('') : '<div class="card glass empty-chart">এখনো কোনো কয়েনের টেবিলে খেলা হয়নি।</div>';
 }
 
@@ -610,8 +617,8 @@ async function loadAudit() {
     ? `<b class="bad">${num(mm.length)} জনের কয়েন খাতার সাথে মিলছে না</b><small>এগুলো সাধারণত v29-এর আগের পুরোনো লেনদেন থেকে। নতুন কোনো বদল খাতা ছাড়া হয় না।</small>`
     : `<b class="good">সব খেলোয়াড়ের কয়েন খাতার সাথে মিলছে ✓</b><small>কয়েন শুধু সার্ভারের হিসাবে বদলায়, প্রতিটা বদল খাতায় থাকে, কেউ খাতা বদলাতে পারে না।</small>`)
     + `<div class="today">${Object.keys(today).length ? Object.entries(today).map(([k, v]) => `<span><em>${esc(REASON[k] || k)}</em><b class="${v < 0 ? 'minus' : 'plus'}">${v > 0 ? '+' : ''}${num(v)}</b></span>`).join('') : '<span><em>আজ এখনো কোনো লেনদেন নেই</em></span>'}</div>`;
-  $('#audit-mm').innerHTML = mm.map(x => `<div class="item"><span class="em">${esc(x.avatar)}</span><span class="tx"><b>${esc(x.name)}</b><small>কয়েন ${num(x.coins)} · খাতায় ${num(x.ledger)}</small></span></div>`).join('');
-  $('#audit-big').innerHTML = (r.big || []).length ? r.big.map(x => `<div class="item"><span class="em">${esc(x.avatar)}</span><span class="tx"><b>${esc(x.name)} <span class="${x.delta < 0 ? 'minus' : 'plus'}">${x.delta > 0 ? '+' : ''}${num(x.delta)}</span></b><small>${esc(REASON[x.reason] || x.reason)}${x.ref ? ' · ' + esc(x.ref) : ''} · ${when(x.created_at)}</small></span></div>`).join('') : '<p class="hint">১০০০ বা তার বেশি কয়েনের কোনো লেনদেন নেই।</p>';
+  $('#audit-mm').innerHTML = mm.map(x => `<div class="item"><span class="em">${esc(x.avatar)}</span><span class="tx"><b><bdi data-no-tr>${esc(x.name)}</bdi></b><small>কয়েন ${num(x.coins)} · খাতায় ${num(x.ledger)}</small></span></div>`).join('');
+  $('#audit-big').innerHTML = (r.big || []).length ? r.big.map(x => `<div class="item"><span class="em">${esc(x.avatar)}</span><span class="tx"><b><bdi data-no-tr>${esc(x.name)}</bdi> <span class="${x.delta < 0 ? 'minus' : 'plus'}">${x.delta > 0 ? '+' : ''}${num(x.delta)}</span></b><small>${esc(REASON[x.reason] || x.reason)}${x.ref ? ' · ' + esc(x.ref) : ''} · ${when(x.created_at)}</small></span></div>`).join('') : '<p class="hint">১০০০ বা তার বেশি কয়েনের কোনো লেনদেন নেই।</p>';
   $('#audit-log').innerHTML = (r.log || []).length ? r.log.map(x => {
     const d = x.detail || {};
     const what = x.action === 'coins' ? `${d.delta > 0 ? '+' : ''}${num(d.delta)} কয়েন · ${esc(d.reason || '')}`
@@ -635,9 +642,9 @@ async function loadReports() {
   $('#rep-list').innerHTML = (r.list || []).length ? r.list.map(x => `<div class="item rep" data-id="${x.id}" data-user="${esc(x.reported)}">
       <span class="em">${x.reason === 'photo' && phSrc(x.reported_photo || (x.lines || [])[0]) ? `<img class="rep-ph" src="${esc(phSrc(x.reported_photo || x.lines[0]))}" alt="">` : esc(x.reported_avatar || '🙂')}</span>
       <span class="tx"><b>${esc(x.reported_name)} <small class="code">${esc(x.reported_code || '')}</small>${x.chat_off ? ' <i class="tag bad">চ্যাট বন্ধ</i>' : ''}${x.banned ? ' <i class="tag bad">নিষেধ</i>' : ''}</b>
-        <small>${esc(RREASON[x.reason] || x.reason)} · রিপোর্ট করেছে ${esc(x.reporter_name || 'মুছে ফেলা একাউন্ট')} · ${when(x.created_at)}${x.room ? ' · রুম ' + esc(x.room) : ''}</small>
+        <small>${esc(RREASON[x.reason] || x.reason)} · রিপোর্ট করেছে <bdi data-no-tr>${esc(x.reporter_name || 'মুছে ফেলা একাউন্ট')}</bdi> · ${when(x.created_at)}${x.room ? ' · রুম ' + esc(x.room) : ''}</small>
         <small>মোট ${num(x.times)}টা রিপোর্ট, ${num(x.people)} জন খেলোয়াড়ের থেকে</small>
-        ${x.reason === 'photo' ? `<small>${x.reported_photo ? 'ছবিটা এখনো দেখা যাচ্ছে' : 'ছবিটা এখন লুকানো (নিজে থেকে বা সরানো হয়েছে)'}${x.photo_off ? ' · ছবি দেওয়া বন্ধ' : ''}</small>` : (x.lines || []).length ? `<span class="lines">${x.lines.map(l => `<q>${esc(l)}</q>`).join('')}</span>` : '<small class="hint">কোনো লাইন পাঠানো হয়নি</small>'}
+        ${x.reason === 'photo' ? `<small>${x.reported_photo ? 'ছবিটা এখনো দেখা যাচ্ছে' : 'ছবিটা এখন লুকানো (নিজে থেকে বা সরানো হয়েছে)'}${x.photo_off ? ' · ছবি দেওয়া বন্ধ' : ''}</small>` : (x.lines || []).length ? `<span class="lines" data-no-tr>${x.lines.map(l => `<q>${esc(l)}</q>`).join('')}</span>` : '<small class="hint">কোনো লাইন পাঠানো হয়নি</small>'}
       </span>
       <span class="acts">${x.status === 'open' ? '<button class="done">দেখা হয়েছে</button>' : '<i class="tag">দেখা হয়েছে</i>'}${x.reason === 'photo' ? `${x.reported_photo ? '<button class="danger prm">ছবি সরাও</button>' : ''}<button class="${x.photo_off ? '' : 'danger'} poff">${x.photo_off ? 'ছবি দেওয়া চালু করো' : 'ছবি দেওয়া বন্ধ করো'}</button>` : `<button class="${x.chat_off ? '' : 'danger'} coff">${x.chat_off ? 'চ্যাট চালু করো' : 'চ্যাট বন্ধ করো'}</button>`}</span>
     </div>`).join('') : `<p class="hint">${reportView === 'open' ? 'নতুন কোনো রিপোর্ট নেই ✓' : 'কোনো রিপোর্ট নেই।'}</p>`;
@@ -659,14 +666,14 @@ async function loadEvents() {
   const now = Date.now();
   $('#event-list').innerHTML = list.length ? list.map((e, i) => {
     const live = e.active && new Date(e.starts_at) <= now && new Date(e.ends_at) > now;
-    return `<div class="item" data-id="${e.id}" style="--i:${i}"><span class="em">${esc(e.emoji)}</span><span class="tx"><b>${esc(e.title)} ${live ? '<span class="pill playing">এখন চলছে</span>' : e.active ? '' : '<span class="pill">বন্ধ</span>'}</b>
-      <small>${esc(e.body)}</small><small>${when(e.starts_at)} থেকে ${when(e.ends_at)} · কয়েন ${num(e.coin_multiplier)}× · ডেইলি +${num(e.daily_bonus_extra)}</small></span>
+    return `<div class="item" data-id="${e.id}" style="--i:${i}"><span class="em">${esc(e.emoji)}</span><span class="tx"><b><bdi data-no-tr>${esc(e.title)}</bdi> ${live ? '<span class="pill playing">এখন চলছে</span>' : e.active ? '' : '<span class="pill">বন্ধ</span>'}</b>
+      <small><bdi data-no-tr>${esc(e.body)}</bdi></small><small>${when(e.starts_at)} থেকে ${when(e.ends_at)} · কয়েন ${num(e.coin_multiplier)}× · ডেইলি +${num(e.daily_bonus_extra)}</small></span>
       <span class="acts"><button class="small ed">বদলাও</button><button class="small danger del">মুছে ফেলো</button></span></div>`;
   }).join('') : '<p class="hint">কোনো ইভেন্ট নেই।</p>';
   $$('#event-list .item').forEach(it => {
     const e = list.find(x => String(x.id) === it.dataset.id);
     it.querySelector('.ed').onclick = () => editEvent(e);
-    it.querySelector('.del').onclick = async () => { if (!confirm(`"${e.title}" মুছে ফেলবে?`)) return; await q(sb.from('events').delete().eq('id', e.id)); toast('মুছে ফেলা হয়েছে'); loadEvents(); };
+    it.querySelector('.del').onclick = async () => { if (!confirm(`"${raw(e.title)}" মুছে ফেলবে?`)) return; await q(sb.from('events').delete().eq('id', e.id)); toast('মুছে ফেলা হয়েছে'); loadEvents(); };
   });
 }
 $('#btn-new-event').onclick = () => editEvent(null);
@@ -811,7 +818,7 @@ function popCard(p) {
   return `<article class="promo t-${theme}"><div class="pr-rays"></div>
     ${p.badge ? `<em class="pr-badge">${esc(p.badge)}</em>` : ''}
     <div class="pr-art">${okImg(p.image_url) ? `<img src="${esc(p.image_url)}" alt="" referrerpolicy="no-referrer">` : `<span class="pr-emoji">${esc(p.emoji || '🎁')}</span>`}</div>
-    <h3>${esc(p.title || 'শিরোনাম')}</h3>${p.body ? `<p>${esc(p.body)}</p>` : ''}
+    <h3><bdi data-no-tr>${esc(p.title || 'শিরোনাম')}</bdi></h3>${p.body ? `<p><bdi data-no-tr>${esc(p.body)}</bdi></p>` : ''}
     ${p.ends_at ? `<span class="pr-timer">⏳ ${popLeft(p.ends_at)}</span>` : ''}
     <span class="pr-cta">${esc(p.cta || POP_CTA[p.action] || POP_CTA.none)}</span></article>`;
 }
@@ -822,7 +829,7 @@ async function loadPopups() {
     const live = p.active && new Date(p.starts_at).getTime() <= now && (!p.ends_at || new Date(p.ends_at).getTime() > now);
     const st = !p.active ? '<span class="pill">বন্ধ</span>' : live ? '<span class="pill good">এখন দেখাচ্ছে</span>' : new Date(p.starts_at).getTime() > now ? '<span class="pill lobby">পরে শুরু</span>' : '<span class="pill bad">শেষ</span>';
     return `<div class="item" data-id="${p.id}" style="--i:${i}"><span class="em sw t-${esc(p.theme)}">${esc(p.emoji || '🎁')}</span><span class="tx">
-      <b>${esc(p.title)} ${p.badge ? `<span class="pill vio">${esc(p.badge)}</span>` : ''} ${st}</b>
+      <b><bdi data-no-tr>${esc(p.title)}</bdi> ${p.badge ? `<span class="pill vio">${esc(p.badge)}</span>` : ''} ${st}</b>
       <small>বোতাম: ${esc(p.cta || POP_CTA[p.action])} → ${esc(POP_ACTIONS[p.action] || '')}${p.product_id ? ' (' + esc(p.product_id) + ')' : ''} · ${esc(POP_SHOW[p.show_mode] || '')} · ক্রম ${num(p.sort)}</small>
       <small>${when(p.starts_at)} থেকে${p.ends_at ? ' ' + when(p.ends_at) + ' পর্যন্ত' : ', শেষের তারিখ নেই'}</small></span>
       <span class="acts"><label class="toggle" title="চালু বা বন্ধ"><input type="checkbox" class="on" ${p.active ? 'checked' : ''}><i></i></label><button class="small ed">বদলাও</button><button class="small danger del">মুছে ফেলো</button></span></div>`;
@@ -834,7 +841,7 @@ async function loadPopups() {
       try { await q(sb.from('popups').update({ active: e.target.checked }).eq('id', p.id)); } catch { e.target.checked = !e.target.checked; return; }
       toast(e.target.checked ? 'চালু হয়েছে' : 'বন্ধ হয়েছে'); loadPopups();
     };
-    it.querySelector('.del').onclick = async () => { if (!confirm(`"${p.title}" পপআপ মুছে ফেলবে? এর বদলে বন্ধ করে রাখাও যায়।`)) return; await q(sb.from('popups').delete().eq('id', p.id)); toast('মুছে ফেলা হয়েছে'); loadPopups(); };
+    it.querySelector('.del').onclick = async () => { if (!confirm(`"${raw(p.title)}" পপআপ মুছে ফেলবে? এর বদলে বন্ধ করে রাখাও যায়।`)) return; await q(sb.from('popups').delete().eq('id', p.id)); toast('মুছে ফেলা হয়েছে'); loadPopups(); };
   });
 }
 $('#btn-new-popup').onclick = () => editPopup(null);
@@ -905,17 +912,19 @@ $('#notify-form').addEventListener('submit', async e => {
     const code = $('#nt-code').value.trim().toUpperCase();
     const p = await q(sb.from('profiles').select('id,name').eq('code', code).maybeSingle());
     if (!p) { toast('এই কোডে কাউকে পাওয়া যায়নি', true); return; }
-    user = p.id; who = p.name + '-কে';
+    user = p.id; who = raw(p.name) + '-কে';
   }
   const title = $('#nt-title').value.trim(), body = $('#nt-body').value.trim(), kind = $('#nt-kind').value;
   if (!title) return;
-  if (!confirm(`${who} এই খবর পাঠাবে?\n\n${title}\n${body}`)) return;
-  try { await rpc('admin_notify', { p_user: user, p_title: title, p_body: body, p_kind: kind }); } catch { return; }
+  if (!confirm(`${who} এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
+  let nid = null;
+  try { nid = await rpc('admin_notify', { p_user: user, p_title: title, p_body: body, p_kind: kind }); } catch { return; }
   let note = 'খবর পাঠানো হয়েছে।';
   if ($('#nt-push').checked) {
     const image = $('#nt-image').value.trim();
     const segment = user ? 'one' : $('#nt-seg').value;
     const { data, error } = await sb.functions.invoke('send-push', { body: { user_id: user, title, body, kind, segment, route: $('#nt-route').value, image: okImg(image) ? image : '' } });
+    if (!error && nid) rpc('admin_notify_push', { p_id: nid, p_sent: (data && data.sent) || 0, p_failed: (data && data.failed) || 0, p_segment: segment }).catch(() => {});
     note += error ? ' ফোনে পুশ যায়নি: send-push ফাংশন চালু আছে কিনা, আর Firebase-এর চাবি বসানো আছে কিনা দেখো।'
       : ` ফোনে পুশ গেছে ${num((data && data.sent) || 0)} জনকে${data && data.failed ? `, ${num(data.failed)} জনের ফোনে যায়নি (অ্যাপ মুছে ফেলেছে হয়তো)` : ''}।`;
   }
@@ -924,10 +933,54 @@ $('#notify-form').addEventListener('submit', async e => {
   $('#nt-title').value = ''; $('#nt-body').value = ''; $('#nt-image').value = ''; ntPrev();
   loadSent();
 });
+// ---------------------------------------------------------------- v55: history of gifts and of news sent
+let histView = 'gifts', giftOff = 0, histT = 0;
+const KIND_BN = { dice: 'ছক্কার সাজ', token: 'ঘুটি', frame: 'ফ্রেম', pack: 'প্যাক', throws: 'ছোড়ার প্যাক' };
+const pRef = (n, code, av) => `<span class="hp">${esc(av || '🙂')} <b${n ? ' data-no-tr' : ''}>${esc(n || 'মুছে ফেলা একাউন্ট')}</b>${code ? ` <small class="code">${esc(code)}</small>` : ''}</span>`;
+async function loadGifts(more = false) {
+  if (!more) giftOff = 0;
+  const r = await rpc('admin_gift_history', { p_q: $('#hist-q').value.trim(), p_limit: 50, p_offset: giftOff });
+  if (!more) kpis($('#hist-kpis'), [
+    [r.today, 'আজকের উপহার', 'buys', '#f472b6', '#8b5cf6'],
+    [r.week, 'এই সপ্তাহের উপহার', 'buys', '#22d3ee', '#4f8cff'],
+    [r.coins_week, 'এই সপ্তাহে উপহারে খরচ হওয়া কয়েন', 'coin', '#ffb020', '#ff6a3d'],
+    [r.total, 'সব মিলিয়ে উপহার', 'history', '#22c87a', '#0ea5a0'],
+  ]);
+  const rows = (r.list || []).map(g => `<div class="item gift-row"><span class="em">🎁</span><span class="tx">
+      <b>${pRef(g.from_name, g.from_code, g.from_avatar)} <span class="arrow">→</span> ${pRef(g.to_name, g.to_code, g.to_avatar)}</b>
+      <small>${esc(g.item_name || g.item)} · ${esc(KIND_BN[g.kind] || g.kind || '')} · ${num(g.price || 0)} কয়েন · ${when(g.created_at)}</small></span></div>`).join('');
+  if (more) $('#gift-list').insertAdjacentHTML('beforeend', rows);
+  else $('#gift-list').innerHTML = rows || `<p class="hint">${$('#hist-q').value.trim() ? 'এই খোঁজে কোনো উপহার নেই।' : 'এখনো কেউ কাউকে উপহার দেয়নি।'}</p>`;
+  giftOff += (r.list || []).length;
+  $('#gift-more').classList.toggle('hidden', (r.list || []).length < 50);
+  $('#gift-top').innerHTML = (r.top_givers || []).length ? r.top_givers.map((x, i) => `<div class="item"><span class="em">${i + 1}</span><span class="tx"><b>${pRef(x.name, x.code, x.avatar)}</b><small>${num(x.gifts)}টা উপহার · ${num(x.coins || 0)} কয়েন</small></span></div>`).join('') : '<p class="hint">এই সপ্তাহে কোনো উপহার নেই।</p>';
+}
+async function loadSentHistory() {
+  const list = await rpc('admin_sent_history', { p_limit: 120 });
+  const qq = $('#hist-q').value.trim().toLowerCase();
+  const KN = { admin: 'সাধারণ খবর', event: 'ইভেন্ট', offer: 'অফার' };
+  const rows = (list || []).filter(n => !qq || [n.title, n.body, n.to_name, n.to_code].some(x => String(x || '').toLowerCase().includes(qq)));
+  $('#hist-sent-list').innerHTML = rows.length ? rows.map(n => `<div class="item"><span class="em">${n.kind === 'offer' ? '🏷️' : n.kind === 'event' ? '🎉' : '📣'}</span><span class="tx">
+      <b><bdi data-no-tr>${esc(n.title)}</bdi></b><small><bdi data-no-tr>${esc(n.body || '')}</bdi></small>
+      <small>${esc(KN[n.kind] || n.kind)} · ${n.user_id ? 'একজনকে: ' + esc(n.to_name || '') + (n.to_code ? ' (' + esc(n.to_code) + ')' : '') : 'সবাইকে'} · ${when(n.created_at)}</small>
+      ${n.push ? `<small class="push-st">📲 ফোনে পুশ: ${num(n.push.sent || 0)} জনের কাছে গেছে${n.push.failed ? `, ${num(n.push.failed)} জনের ফোনে যায়নি` : ''}</small>` : '<small class="hint">শুধু অ্যাপের ভেতরে খবর, ফোনে পুশ না</small>'}</span></div>`).join('')
+    : `<p class="hint">${qq ? 'এই খোঁজে কিছু নেই।' : 'এখনো কোনো খবর পাঠানো হয়নি।'}</p>`;
+}
+function loadHistory() {
+  $$('#hist-seg button').forEach(b => b.classList.toggle('on', b.dataset.v === histView));
+  $('#hist-gifts').classList.toggle('hidden', histView !== 'gifts');
+  $('#hist-sent').classList.toggle('hidden', histView !== 'sent');
+  return histView === 'gifts' ? loadGifts() : loadSentHistory();
+}
+$$('#hist-seg button').forEach(b => b.onclick = () => { histView = b.dataset.v; loadHistory(); });
+$('#hist-q').addEventListener('input', () => { clearTimeout(histT); histT = setTimeout(loadHistory, 300); });
+$('#gift-more').onclick = () => loadGifts(true);
+LOAD.history = loadHistory;
+
 async function loadSent() {
   const all = await q(sb.from('notifications').select('*').neq('kind', 'invite').order('id', { ascending: false }).limit(60));
   const list = all.filter(n => ['admin', 'event', 'offer'].includes(n.kind)).slice(0, 30);
-  $('#sent-list').innerHTML = list.length ? list.map(n => `<div class="item" data-id="${n.id}"><span class="tx"><b>${esc(n.title)}</b><small>${esc(n.body)}</small><small>${n.user_id ? 'একজনকে' : 'সবাইকে'} · ${when(n.created_at)}</small></span><span class="acts"><button class="small danger">মুছে ফেলো</button></span></div>`).join('') : '<p class="hint">এখনো কিছু পাঠানো হয়নি।</p>';
+  $('#sent-list').innerHTML = list.length ? list.map(n => `<div class="item" data-id="${n.id}"><span class="tx"><b><bdi data-no-tr>${esc(n.title)}</bdi></b><small><bdi data-no-tr>${esc(n.body)}</bdi></small><small>${n.user_id ? 'একজনকে' : 'সবাইকে'} · ${when(n.created_at)}</small></span><span class="acts"><button class="small danger">মুছে ফেলো</button></span></div>`).join('') : '<p class="hint">এখনো কিছু পাঠানো হয়নি।</p>';
   $$('#sent-list .item').forEach(it => it.querySelector('button').onclick = async () => { await q(sb.from('notifications').delete().eq('id', it.dataset.id)); loadSent(); });
 }
 
@@ -941,19 +994,19 @@ LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPop
 
 // ---------------------------------------------------------------- settings
 const CFG_GROUPS = [
-  { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
-  { t: 'লগইন', ic: 'players', keys: ['google_client_id', 'google_auto_login', 'phone_login_enabled', 'old_email_login_enabled'] },
-  { t: 'অনলাইন খেলার চ্যাট', ic: 'reports', keys: ['chat_enabled', 'chat_free_text', 'chat_auto_off'] },
-  { t: 'খেলোয়াড়ের নিজের ছবি', ic: 'players', keys: ['photos_enabled', 'photo_auto_hide'] },
-  { t: 'সাজঘর আর বন্ধুকে উপহার', ic: 'buys', keys: ['cosmetics_enabled', 'gifts_enabled', 'gift_daily_max'] },
-  { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
-  { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
-  { t: 'কয়েন আর কয়েনের টেবিল', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
-  { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', ic: 'buys', to: '#adm-switches', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_game_banner_on', 'ad_win_mrec_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
-  { t: 'দোকান আর বিজ্ঞাপন', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
-  { t: 'অ্যাপ আপডেট (নতুন APK এলে অ্যাপে খবর)', ic: 'config', keys: ['app_update_on', 'app_update_store'] },
-  { t: 'সময়', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
-  { t: 'বাকি সব', ic: 'config', test: () => true },
+  { t: 'খেলার ধরন: চালু বা বন্ধ', sec: 'game', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
+  { t: 'লগইন', sec: 'login', ic: 'players', keys: ['google_client_id', 'google_auto_login', 'phone_login_enabled', 'old_email_login_enabled'] },
+  { t: 'অনলাইন খেলার চ্যাট', sec: 'community', ic: 'reports', keys: ['chat_enabled', 'chat_free_text', 'chat_auto_off'] },
+  { t: 'খেলোয়াড়ের নিজের ছবি', sec: 'community', ic: 'players', keys: ['photos_enabled', 'photo_auto_hide'] },
+  { t: 'সাজঘর আর বন্ধুকে উপহার', sec: 'coins', ic: 'buys', keys: ['cosmetics_enabled', 'gifts_enabled', 'gift_daily_max'] },
+  { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', sec: 'game', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
+  { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', sec: 'coins', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
+  { t: 'কয়েন আর কয়েনের টেবিল', sec: 'coins', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
+  { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', sec: 'ads', ic: 'buys', to: '#adm-switches', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_game_banner_on', 'ad_win_mrec_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
+  { t: 'দোকান আর বিজ্ঞাপন', sec: 'coins', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup/.test(k) },
+  { t: 'অ্যাপ আপডেট (নতুন APK এলে অ্যাপে খবর)', sec: 'app', ic: 'config', keys: ['app_update_on', 'app_update_store'] },
+  { t: 'সময়', sec: 'game', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
+  { t: 'বাকি সব', sec: 'app', ic: 'config', test: () => true },
 ];
 LOAD.config = () => Promise.all([loadConfig(), loadTurn(), loadSms(), loadLogins(), loadCosmetics(), loadAdUnits()]);
 // v35: Cloudflare TURN keys, kept on the server; the panel only sees whether they are set
@@ -1016,7 +1069,7 @@ async function loadCosmetics() {
   try {
     const r = await rpc('admin_cosmetics');
     $('#cz-admin-sum').innerHTML = `<span><b>${num(r.today_gifts)}</b>আজকের উপহার</span><span><b>${num(r.coins_spent)}</b>মোট খরচ হওয়া কয়েন</span>`;
-    box.innerHTML = r.items.map(x => `<div class="cz-row" data-id="${esc(x.id)}"><span class="cz-k">${CZ_KIND[x.kind] || x.kind}</span><b>${esc(x.name)}</b>
+    box.innerHTML = r.items.map(x => `<div class="cz-row" data-id="${esc(x.id)}"><span class="cz-k">${CZ_KIND[x.kind] || x.kind}</span><b><bdi data-no-tr>${esc(x.name)}</bdi></b>
       <small>কেনা ${num(x.bought)} · উপহার ${num(x.gifted)}</small>
       <input type="number" min="10" max="100000" value="${x.price}" aria-label="দাম">
       <label class="cz-on"><input type="checkbox" ${x.active ? 'checked' : ''}> চালু</label><button>সেভ</button></div>`).join('');
@@ -1159,8 +1212,41 @@ async function loadConfig() {
   };
   // v46: the ad switches and how often live in the ad card, next to the ids
   for (const g of groups.filter(g => g.to)) { const el = $(g.to); if (el) el.innerHTML = g.items.map(row).join(''); }
-  $('#config-rows').innerHTML = groups.filter(g => !g.to || !$(g.to)).map((g, gi) => `<div class="cfg-group" style="--i:${gi}"><div class="cfg-h">${icon(g.ic)}${esc(g.t)}</div>${g.items.map(row).join('')}</div>`).join('');
+  $('#config-rows').innerHTML = groups.filter(g => !g.to || !$(g.to)).map((g, gi) => `<div class="cfg-group" data-sec="${g.sec || 'app'}" style="--i:${gi}"><div class="cfg-h">${icon(g.ic)}${esc(g.t)}</div>${g.items.map(row).join('')}</div>`).join('');
+  cfgSaved = new Map(cfgInputs().map(el => [el.dataset.k, cfgVal(el)]));
+  cfgDirty(); cfgShow();
 }
+// v55: settings in sections, a search across all of them, and a count of unsaved changes
+let cfgSec = 'game', cfgSaved = new Map();
+const cfgInputs = () => $$('#config-rows [data-k], #adm-switches [data-k]');
+const cfgVal = el => el.dataset.t === 'b' ? el.checked : el.value.trim();
+function cfgDirty() {
+  const n = cfgInputs().filter(el => cfgSaved.has(el.dataset.k) && String(cfgSaved.get(el.dataset.k)) !== String(cfgVal(el)));
+  cfgInputs().forEach(el => el.closest('.cfg-row') && el.closest('.cfg-row').classList.toggle('dirty', n.includes(el)));
+  $('#cfg-dirty').textContent = n.length ? `${num(n.length)}টা বদল সেভ হয়নি` : 'কোনো বদল নেই';
+  $('#cfg-save').classList.toggle('has', n.length > 0);
+  $('#btn-cfg-undo').classList.toggle('hidden', !n.length);
+  $$('#cfg-nav button').forEach(b => b.classList.toggle('dirty', n.some(el => { const s = el.closest('[data-sec]'); return s && s.dataset.sec === b.dataset.sec; })));
+}
+function cfgShow() {
+  const qq = $('#cfg-q').value.trim().toLowerCase();
+  $$('#cfg-nav button').forEach(b => b.classList.toggle('on', !qq && b.dataset.sec === cfgSec));
+  $$('#tab-config [data-sec]:not(button)').forEach(box => {
+    if (!qq) { box.classList.toggle('hidden', box.dataset.sec !== cfgSec); box.querySelectorAll('.cfg-row').forEach(r => r.classList.remove('hidden')); return; }
+    const rows = [...box.querySelectorAll('.cfg-row')];
+    if (box.classList.contains('cfg-group') || box.id === 'adm-card') {
+      let any = false;
+      rows.forEach(r => { const hit = r.textContent.toLowerCase().includes(qq); r.classList.toggle('hidden', !hit); any = any || hit; });
+      box.classList.toggle('hidden', !any && !box.textContent.toLowerCase().includes(qq));
+    } else box.classList.toggle('hidden', !box.textContent.toLowerCase().includes(qq));
+  });
+}
+$$('#cfg-nav button').forEach(b => b.onclick = () => { cfgSec = b.dataset.sec; $('#cfg-q').value = ''; cfgShow(); try { localStorage.setItem('ludo-admin:cfg-sec', cfgSec); } catch {} });
+try { cfgSec = localStorage.getItem('ludo-admin:cfg-sec') || 'game'; } catch {}
+$('#cfg-q').addEventListener('input', cfgShow);
+$('#tab-config').addEventListener('input', e => { if (e.target.dataset && e.target.dataset.k) cfgDirty(); });
+$('#tab-config').addEventListener('change', e => { if (e.target.dataset && e.target.dataset.k) cfgDirty(); });
+$('#btn-cfg-undo').onclick = () => { cfgInputs().forEach(el => { if (!cfgSaved.has(el.dataset.k)) return; const v = cfgSaved.get(el.dataset.k); if (el.dataset.t === 'b') el.checked = !!v; else el.value = v; }); cfgDirty(); };
 const cfgVals = sel => $$(sel).map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : Number(el.value) }));
 $('#btn-save-config').onclick = async () => {
   const rows = $$('#config-rows [data-k], #adm-switches [data-k]').map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : el.dataset.t === 's' ? el.value.trim() : Number(el.value) }));
@@ -1172,6 +1258,7 @@ $('#btn-save-config').onclick = async () => {
   const mn = rows.find(r => r.key === 'stake_min'), mx = rows.find(r => r.key === 'stake_max');
   if (mn && mx && mn.value > mx.value) { toast('টেবিলের সর্বনিম্ন ফি সর্বোচ্চের চেয়ে বড় হতে পারে না', true); return; }
   for (const r of rows) await q(sb.from('app_config').update({ value: r.value }).eq('key', r.key));
+  cfgSaved = new Map(cfgInputs().map(el => [el.dataset.k, cfgVal(el)])); cfgDirty();
   toast('সেটিংস সেভ হয়েছে');
 };
 
@@ -1187,7 +1274,7 @@ async function loadAi() {
 function renderAi() {
   $('#ai-list').innerHTML = aiDraft.map((a, i) => `<div class="item ai-item" data-i="${i}">
     <span class="em">${esc(a.avatar)}</span>
-    <span class="tx"><b>${esc(a.name)} <i class="ai-tag">AI</i></b><small>${LEVELS[a.level]} · ${Object.values(a.lines).reduce((n, l) => n + l.length, 0)}টা কথা</small></span>
+    <span class="tx"><b><bdi data-no-tr>${esc(a.name)}</bdi> <i class="ai-tag">AI</i></b><small>${LEVELS[a.level]} · ${Object.values(a.lines).reduce((n, l) => n + l.length, 0)}টা কথা</small></span>
     <span class="acts"><button class="small" data-a="hear">🔊 শোনো</button><button class="small" data-a="edit">বদলাও</button><button class="small danger" data-a="del">মুছে ফেলো</button></span></div>`).join('')
     || '<p class="hint">কোনো AI নেই। সেভ করলে খেলায় আগের ৪ জন বসবে।</p>';
   $$('#ai-list .item').forEach(it => {

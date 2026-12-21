@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,13 +7,14 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=54">
+<link rel="stylesheet" href="admin.css?v=55">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <div id="login" class="center">
   <form class="card glass narrow login-card" id="login-form">
+    <div class="login-lang"><span class="lang-sw" role="group" aria-label="Language"><button type="button" data-lang-pick="en">EN</button><button type="button" data-lang-pick="bn">বাং</button></span></div>
     <div class="brand big"><span class="brand-ic"><img src="../icon.svg" alt=""></span><span><b>লুডু আড্ডা</b><small>অ্যাডমিন কন্ট্রোল</small></span></div>
     <p class="lead">শুধু অ্যাডমিনদের জন্য। তোমার অ্যাডমিন আইডি (ইমেইল) আর পাসওয়ার্ড দাও।</p>
     <label>অ্যাডমিন আইডি (ইমেইল)<input id="in-email" type="email" autocomplete="username" required></label>
@@ -40,6 +41,7 @@
       <button class="icon-btn only-phone" id="btn-menu" aria-label="মেনু"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="ttl"><h1 id="page-title">ড্যাশবোর্ড</h1><small id="page-sub"></small></div>
       <span class="live-dot" id="live-dot"><i></i><span id="updated">লাইভ</span></span>
+      <span class="lang-sw" role="group" aria-label="Language"><button type="button" data-lang-pick="en">EN</button><button type="button" data-lang-pick="bn">বাং</button></span>
       <button class="icon-btn" id="btn-refresh" aria-label="আবার আনো"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
     </header>
 
@@ -144,6 +146,20 @@
         </div>
       </section>
 
+      <section id="tab-history" class="page hidden">
+        <div class="bar"><span class="seg" id="hist-seg"><button data-v="gifts" class="on">🎁 উপহার</button><button data-v="sent">📣 পাঠানো খবর আর পুশ</button></span>
+          <input id="hist-q" type="search" placeholder="নাম, বন্ধু-কোড বা জিনিসের নাম দিয়ে খোঁজো" autocomplete="off"></div>
+        <div id="hist-gifts">
+          <div class="kpis small" id="hist-kpis"></div>
+          <div class="grid2">
+            <div class="card glass wide"><div class="ch-h"><b>সব উপহার, নতুনটা আগে</b></div><div class="list" id="gift-list"></div><button class="more hidden" id="gift-more">আরো দেখাও</button></div>
+            <div class="card glass"><div class="ch-h"><b>এই সপ্তাহে সবচেয়ে বেশি উপহার দিয়েছে</b></div><div class="list" id="gift-top"></div></div>
+          </div>
+        </div>
+        <div id="hist-sent" class="hidden">
+          <div class="card glass"><div class="ch-h"><b>অ্যাডমিন থেকে পাঠানো খবর, নতুনটা আগে</b></div><div class="list" id="hist-sent-list"></div></div>
+        </div>
+      </section>
       <section id="tab-ai" class="page hidden">
         <div class="bar"><p class="hint" style="margin:0">খেলায় কম্পিউটারের বদলে এরা বসে। খেলোয়াড়রা সবসময় নামের পাশে "AI" দেখে, তাই কেউ এদের মানুষ ভাবে না। ফোনে বাংলা কণ্ঠ থাকলে কথা শোনা যায়, না থাকলে লেখায় দেখায়।</p>
           <span class="acts"><button id="btn-ai-default">আগের ৪ জন ফিরিয়ে আনো</button><button id="btn-new-ai">+ নতুন AI</button><button class="primary" id="btn-save-ai">সেভ করো</button></span></div>
@@ -151,8 +167,13 @@
       </section>
 
       <section id="tab-config" class="page hidden">
-        <div class="bar"><p class="hint" style="margin:0">খেলার ধরন, কয়েন, টেবিলের ফি, বিজ্ঞাপন আর সময়: সব এখান থেকে বদলানো যায়। খেলোয়াড়ের অ্যাপ পরের বার খুললে নতুন মান পায়।</p><button class="primary" id="btn-save-config">সেভ করো</button></div>
-        <div class="card glass turn-card" id="turn-card">
+        <div class="cfg-top">
+          <div class="cfg-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="cfg-q" type="search" placeholder="সেটিং খোঁজো (যেমন: ছক্কা, বিজ্ঞাপন, chat)" autocomplete="off"></div>
+          <nav class="cfg-nav" id="cfg-nav"><button data-sec="game">🎲 খেলা</button><button data-sec="coins">🪙 কয়েন আর দোকান</button><button data-sec="ads">📢 বিজ্ঞাপন</button><button data-sec="login">👤 লগইন আর SMS</button><button data-sec="community">💬 চ্যাট আর ছবি</button><button data-sec="voice">🎧 ভয়েস</button><button data-sec="app">📱 অ্যাপ আর বাকি</button></nav>
+        </div>
+        <p class="hint cfg-note">খেলোয়াড়ের অ্যাপ পরের বার খুললে নতুন মান পায়। কার্ডের ভেতরের চাবি আর আইডি সেই কার্ডের নিজের বোতামে সেভ হয়।</p>
+        <div class="cfg-save" id="cfg-save"><span id="cfg-dirty">কোনো বদল নেই</span><button id="btn-cfg-undo" class="hidden">বাদ দাও</button><button class="primary" id="btn-save-config">সেভ করো</button></div>
+        <div class="card glass turn-card" id="turn-card" data-sec="voice">
           <div class="cfg-h">🎧 ভয়েস: Cloudflare TURN</div>
           <p class="hint">কিছু মোবাইল নেটওয়ার্কে ফোনগুলো সরাসরি জোড়া লাগে না; TURN তখন মাঝখান দিয়ে কথা আর চাল পৌঁছে দেয়। Cloudflare থেকে পাওয়া দুটো জিনিস এখানে বসাও। চাবি শুধু সার্ভারে থাকে, অ্যাপে যায় না, আর বসানোর পর পুরোটা আর দেখা যায় না।</p>
           <label>Turn Token ID<input id="turn-id" autocomplete="off" spellcheck="false" placeholder="Cloudflare-এর Turn Token ID"></label>
@@ -162,12 +183,12 @@
           <div class="acts"><button class="primary" id="turn-save">সেভ করো</button><button id="turn-test">পরীক্ষা করো</button><button class="danger" id="turn-clear">মুছে ফেলো</button></div>
           <p class="hint" id="turn-msg"></p>
         </div>
-        <div class="card glass turn-card" id="login-card">
+        <div class="card glass turn-card" id="login-card" data-sec="login">
           <div class="cfg-h">👤 খেলোয়াড়রা কীভাবে লগইন করে</div>
           <p class="hint">অ্যাপে এখন শুধু Google আর ফোন নম্বর দিয়ে একাউন্ট খোলা যায়। লগইন না করলে খেলোয়াড় অতিথি হিসেবে এই ফোনে খেলে।</p>
           <div class="login-counts" id="login-counts"></div>
         </div>
-        <div class="card glass turn-card adm-card" id="adm-card">
+        <div class="card glass turn-card adm-card" id="adm-card" data-sec="ads">
           <div class="adm-top"><div class="cfg-h">📢 বিজ্ঞাপন (AdMob)</div><span class="adm-pill" id="adm-test-st"></span></div>
           <p class="hint">এখানের সব কিছু সেভ করলেই অ্যাপে চলে, নতুন বিল্ড লাগে না। শুধু AdMob-এর <b>App ID</b> (<code>~</code> চিহ্নওয়ালা) অ্যাপের ভেতরে বাঁধা, সেটা বদলালে নতুন বিল্ড লাগে। Debug বিল্ডে বা পরীক্ষার App ID থাকলে অ্যাপ সবসময় পরীক্ষার বিজ্ঞাপন দেখায়।</p>
           <div class="adm-sec">
@@ -188,13 +209,13 @@
             <div class="adm-builds" id="adm-builds"></div>
           </div>
         </div>
-        <div class="card glass turn-card cz-card" id="cz-card">
+        <div class="card glass turn-card cz-card" id="cz-card" data-sec="coins">
           <div class="cfg-h">🎨 সাজঘর: দাম আর উপহার</div>
           <p class="hint">খেলোয়াড়রা কয়েন দিয়ে ছক্কা, ঘুটির নকশা, ফ্রেম আর ছোড়ার প্যাক কেনে, নিজের জন্য বা বন্ধুকে উপহার হিসেবে। কয়েন কারো কাছে যায় না, জিনিসও কয়েনে ফেরত হয় না। নতুন দাম পরের কেনা থেকে।</p>
           <div class="login-counts" id="cz-admin-sum"></div>
           <div class="cz-list" id="cz-admin"></div>
         </div>
-        <div class="card glass turn-card sms-card" id="sms-card">
+        <div class="card glass turn-card sms-card" id="sms-card" data-sec="login">
           <div class="cfg-h">📩 ফোন লগইনের SMS: নিজের গেটওয়ে</div>
           <p class="hint">খেলোয়াড় ফোন নম্বরে লগইন করলে কোডটা এই গেটওয়ে দিয়ে যায়। BulkSMS Dhaka-র জন্য আগে থেকেই সাজানো আছে: শুধু API key আর Sender ID বসাও। API key আর Hook secret শুধু সার্ভারে থাকে, বসানোর পর পুরোটা আর দেখা যায় না।</p>
           <label>API key<input id="sms-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="গেটওয়ের Developer পাতার API key"></label>
@@ -235,6 +256,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=54"></script>
+<script type="module" src="admin.js?v=55"></script>
 </body>
 </html>
