@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=56">
+<link rel="stylesheet" href="admin.css?v=57">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -131,6 +131,7 @@
             <label>ধরন<select id="nt-kind"><option value="admin">সাধারণ খবর</option><option value="event">ইভেন্ট</option><option value="offer">অফার</option></select></label>
             <label>শিরোনাম<input id="nt-title" maxlength="80" required></label>
             <label>লেখা<textarea id="nt-body" maxlength="400" rows="3"></textarea></label>
+            <div id="nt-tr"></div>
             <label class="toggle"><input type="checkbox" id="nt-push"><i></i>ফোনে পুশ নোটিফিকেশনও পাঠাও (শুধু Android অ্যাপে)</label>
             <div class="push-opts hidden" id="nt-push-opts">
               <label id="nt-seg-row">ফোনে কাদের যাবে<select id="nt-seg"><option value="all">যাদের অ্যাপে নোটিফিকেশন চালু, সবাই</option><option value="inactive3">৩ দিনের বেশি খেলেনি</option><option value="nobuy">এখনো কিছু কেনেনি</option><option value="buyers">আগে কিনেছে</option></select></label>
@@ -256,6 +257,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=56"></script>
+<script type="module" src="admin.js?v=57"></script>
 </body>
 </html>

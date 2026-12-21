@@ -2,10 +2,10 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=56';
-import { Board, PAL } from '../src/board.js?v=56';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=56';
-import { startLang, loc } from './i18n.js?v=56';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=57';
+import { Board, PAL } from '../src/board.js?v=57';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=57';
+import { startLang, loc } from './i18n.js?v=57';
 // v55: English by default, Bangla by the switch in the top bar
 await startLang();
 
@@ -136,7 +136,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=56'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=57'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -385,7 +385,7 @@ function diceStats(r) {
 }
 function statusPill(r) {
   if (r.closed) return '<span class="pill closed">বন্ধ করা</span>';
-  return { playing: '<span class="pill playing">খেলা চলছে</span>', lobby: '<span class="pill lobby">অপেক্ষায়</span>', ended: '<span class="pill">শেষ</span>' }[r.status] || '';
+  return { playing: '<span class="pill playing">খেলা চলছে</span>', lobby: '<span class="pill lobby">অপেক্ষায়</span>', ended: '<span class="pill">শেষ হয়েছে</span>' }[r.status] || '';
 }
 async function loadRooms() {
   let qy = sb.from('rooms').select('*').order('updated_at', { ascending: false }).limit(60);
@@ -684,25 +684,54 @@ function editEvent(e) {
     <label>লেখা (খেলোয়াড়রা দেখবে)<input id="ev-body" maxlength="120" value="${esc(d.body)}"></label>
     <div class="row2"><label>শুরু<input id="ev-start" type="datetime-local" value="${toLocalInput(d.starts_at)}"></label><label>শেষ<input id="ev-end" type="datetime-local" value="${toLocalInput(d.ends_at)}"></label></div>
     <div class="row2"><label>খেলার কয়েন কত গুণ (১ থেকে ৫)<input id="ev-mult" type="number" min="1" max="5" step="0.5" value="${d.coin_multiplier}"></label><label>ডেইলি বোনাসে বাড়তি (০ থেকে ১০০০)<input id="ev-extra" type="number" min="0" max="1000" step="10" value="${d.daily_bonus_extra}"></label></div>
+    ${trBox([['title', 'নাম', 60], ['body', 'লেখা', 120]], d.tr)}
     <label class="chk"><input type="checkbox" id="ev-active" ${d.active ? 'checked' : ''}> চালু</label>
     <label class="chk"><input type="checkbox" id="ev-notify" ${e ? '' : 'checked'}> সবাইকে খবর পাঠাও</label>
     <div class="acts"><button id="ev-x">বাতিল</button><button class="primary" id="ev-save">সেভ করো</button></div>`, c => {
     c.querySelector('#ev-x').onclick = closeModal;
+    $('#modal-card').classList.add('wide');
+    trWire(c.querySelector('.tr-box'));
     c.querySelector('#ev-save').onclick = async () => {
       const row = {
         title: c.querySelector('#ev-title').value.trim(), body: c.querySelector('#ev-body').value.trim(), emoji: c.querySelector('#ev-emoji').value.trim() || '🎉',
         starts_at: fromLocalInput(c.querySelector('#ev-start').value), ends_at: fromLocalInput(c.querySelector('#ev-end').value),
         coin_multiplier: Math.min(5, Math.max(1, +c.querySelector('#ev-mult').value || 1)), daily_bonus_extra: Math.min(1000, Math.max(0, parseInt(c.querySelector('#ev-extra').value, 10) || 0)),
-        active: c.querySelector('#ev-active').checked,
+        active: c.querySelector('#ev-active').checked, tr: readTr(c.querySelector('.tr-box')),
       };
       if (!row.title || !row.starts_at || !row.ends_at) { toast('নাম, শুরু আর শেষ লাগবে', true); return; }
+      if (trMissing(row.tr).length) { toast('এই ভাষায় নামও লেখো: ' + trMissing(row.tr).join(', '), true); return; }
       if (new Date(row.ends_at) <= new Date(row.starts_at)) { toast('শেষের সময় শুরুর পরে হতে হবে', true); return; }
       try { e ? await q(sb.from('events').update(row).eq('id', e.id)) : await q(sb.from('events').insert(row)); } catch { return; }
-      if (c.querySelector('#ev-notify').checked) await rpc('admin_notify', { p_user: null, p_title: `${row.emoji} ${row.title}`, p_body: row.body, p_kind: 'event' }).catch(() => {});
+      const ntr = {}; for (const [l, x] of Object.entries(row.tr)) ntr[l] = { title: `${row.emoji} ${x.title}`, body: x.body || '' };
+      if (c.querySelector('#ev-notify').checked) await rpc('admin_notify', { p_user: null, p_title: `${row.emoji} ${row.title}`, p_body: row.body, p_kind: 'event', p_tr: ntr }).catch(() => {});
       toast('সেভ হয়েছে'); closeModal(); loadEvents();
     };
   });
 }
+
+// ---------------------------------------------------------------- v57: the same words in English, Hindi and Urdu
+// Every piece of text players read (news, packs, pop-ups, events) can carry its own English, Hindi and Urdu.
+// A player sees their own language, or the Bangla where that language is left empty.
+const TR_LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['ur', 'اردو']];
+function trBox(fields, tr) {
+  tr = tr || {};
+  const has = TR_LANGS.some(([l]) => tr[l] && Object.values(tr[l]).some(Boolean));
+  return `<details class="tr-box"${has ? ' open' : ''}><summary>🌐 অন্য ভাষায়: <span data-no-tr>English · हिन्दी · اردو</span><em class="tr-n"></em></summary>
+    <p class="hint">যে ভাষা খালি থাকবে, সেই ভাষার খেলোয়াড় বাংলা লেখাটাই দেখবে।</p>
+    <div class="tr-langs">${TR_LANGS.map(([l, name]) => `<div class="tr-lang" data-l="${l}"><b data-no-tr>${name}</b>${fields.map(([f, lb, max, area]) => {
+      const val = esc((tr[l] || {})[f] || ''), dir = l === 'ur' ? 'rtl' : 'auto';
+      return `<label>${lb}${area ? `<textarea data-tr-l="${l}" data-tr-f="${f}" maxlength="${max}" rows="2" dir="${dir}">${val}</textarea>` : `<input data-tr-l="${l}" data-tr-f="${f}" maxlength="${max}" dir="${dir}" value="${val}">`}</label>`;
+    }).join('')}</div>`).join('')}</div></details>`;
+}
+function readTr(box) {
+  const out = {};
+  box.querySelectorAll('[data-tr-l]').forEach(i => { const v = i.value.trim(); if (!v) return; const l = i.dataset.trL; out[l] = out[l] || {}; out[l][i.dataset.trF] = v; });
+  return out;
+}
+// a language with other words but no title would show half Bangla: ask for the title
+function trMissing(tr) { return TR_LANGS.filter(([l]) => tr[l] && !tr[l].title).map(([, n]) => n); }
+function trCount(box) { if (!box) return; const t = readTr(box), n = TR_LANGS.filter(([l]) => t[l] && t[l].title).length; const em = box.querySelector('.tr-n'); if (em) em.textContent = num(n) + '/' + num(3); }
+function trWire(box) { if (!box) return; box.addEventListener('input', () => trCount(box)); trCount(box); }
 
 // ---------------------------------------------------------------- coin packs (the shop) and the free-coin ad
 const BADGES = ['জনপ্রিয়', 'সেরা দাম', 'নতুন', 'সীমিত সময়', 'বোনাস বেশি'];
@@ -769,6 +798,7 @@ function editOffer(o) {
     <div class="row2"><label>নাম (বোনাস না থাকলে দেখায়)<input id="of-title" maxlength="40" value="${esc(d.title)}" placeholder="যেমন কয়েনের বাক্স"></label>
       <label>উপরের লেবেল<input id="of-badge" maxlength="16" list="badge-list" value="${esc(d.badge)}" placeholder="খালি = লেবেল নেই"><datalist id="badge-list">${BADGES.map(b => `<option value="${b}">`).join('')}</datalist></label></div>
     <div class="row2"><label>শুরু<input id="of-start" type="datetime-local" value="${toLocalInput(d.starts_at)}"></label><label>শেষ (খালি = শেষ নেই)<input id="of-end" type="datetime-local" value="${toLocalInput(d.ends_at)}"></label></div>
+    ${trBox([['title', 'নাম', 40], ['badge', 'উপরের লেবেল', 16]], d.tr)}
     <label class="toggle"><input type="checkbox" id="of-active" ${d.active ? 'checked' : ''}><i></i>দোকানে দেখাও</label>
     <p class="hint" style="margin:0">খেলোয়াড় Play Console-এ বসানো দামই দেয়। এখানের দাম সেখানেও একই রাখো, আর নতুন প্যাক হলে Play Console-এ একই প্রোডাক্ট আইডিতে in-app product বানাও।</p>
     </div><div class="pack-prev"><div id="of-prev"></div></div></div>
@@ -779,7 +809,9 @@ function editOffer(o) {
       product_id: v('#of-pid'), title: v('#of-title'), coins: parseInt(v('#of-coins'), 10) || 0, bonus: Math.max(0, parseInt(v('#of-bonus'), 10) || 0),
       price_tk: Math.max(0, parseInt(v('#of-tk'), 10) || 0), badge: v('#of-badge'),
       starts_at: fromLocalInput(v('#of-start')) || new Date().toISOString(), ends_at: fromLocalInput(v('#of-end')), active: c.querySelector('#of-active').checked,
+      tr: readTr(c.querySelector('.tr-box')),
     });
+    trWire(c.querySelector('.tr-box'));
     const draw = () => { c.querySelector('#of-prev').innerHTML = packCard(read()); };
     c.querySelectorAll('input').forEach(el => el.addEventListener('input', draw));
     c.querySelector('#of-coins').addEventListener('input', () => { if (!o && !c.querySelector('#of-pid').dataset.touched) { const n = parseInt(v('#of-coins'), 10); c.querySelector('#of-pid').value = n > 0 ? 'coins_' + n : ''; draw(); } });
@@ -793,6 +825,7 @@ function editOffer(o) {
       if (row.price_tk < 1) { toast('দাম (টাকা) দাও', true); return; }
       if (row.ends_at && new Date(row.ends_at) <= new Date(row.starts_at)) { toast('শেষের সময় শুরুর পরে হতে হবে', true); return; }
       if (!row.title) row.title = num(row.coins) + ' কয়েন';
+      for (const [l, x] of Object.entries(row.tr)) if (!x.title) x.title = row.coins + ({ en: ' coins', hi: ' सिक्के', ur: ' سکے' }[l]);
       if (!o) { const last = await q(sb.from('offers').select('sort').order('sort', { ascending: false }).limit(1)); row.sort = ((last[0] && last[0].sort) || 0) + 1; }
       try { o ? await q(sb.from('offers').update(row).eq('id', o.id)) : await q(sb.from('offers').insert(row)); } catch { return; }
       toast('সেভ হয়েছে। খেলোয়াড়রা দোকান খুললেই নতুনটা দেখবে'); closeModal(); loadOffers();
@@ -858,6 +891,7 @@ function editPopup(o) {
       <label id="pp-pid-row">দোকানে কোন প্যাক জ্বলবে (প্রোডাক্ট আইডি, ইচ্ছা করলে)<input id="pp-pid" maxlength="100" value="${esc(d.product_id)}" placeholder="যেমন coins_1000"></label>
       <div class="row2"><label>কতবার দেখাবে<select id="pp-show">${opts(POP_SHOW, d.show_mode)}</select></label><label>ক্রম (ছোট সংখ্যা আগে)<input id="pp-sort" type="number" value="${d.sort}"></label></div>
       <div class="row2"><label>শুরু<input id="pp-start" type="datetime-local" value="${toLocalInput(d.starts_at)}"></label><label>শেষ (খালি = শেষ নেই)<input id="pp-end" type="datetime-local" value="${toLocalInput(d.ends_at)}"></label></div>
+      ${trBox([['title', 'শিরোনাম', 60], ['body', 'লেখা', 300, true], ['badge', 'ছোট লেবেল', 16], ['cta', 'বোতামের লেখা', 24]], d.tr)}
       <label class="toggle"><input type="checkbox" id="pp-active" ${d.active ? 'checked' : ''}><i></i>চালু</label>
     </div><div class="pop-prev"><div id="pp-prev"></div><small>অ্যাপে ঠিক এভাবে দেখাবে</small></div></div>
     <div class="acts"><button id="pp-x">বাতিল</button><button class="primary" id="pp-save">সেভ করো</button></div>`, c => {
@@ -868,7 +902,9 @@ function editPopup(o) {
       title: v('#pp-title'), body: v('#pp-body'), emoji: v('#pp-emoji') || '🎁', image_url: v('#pp-img'), theme, badge: v('#pp-badge'), cta: v('#pp-cta'),
       action: v('#pp-action'), product_id: v('#pp-action') === 'shop' ? v('#pp-pid') : '', show_mode: v('#pp-show'), sort: parseInt(v('#pp-sort'), 10) || 0,
       starts_at: fromLocalInput(v('#pp-start')) || new Date().toISOString(), ends_at: fromLocalInput(v('#pp-end')), active: c.querySelector('#pp-active').checked,
+      tr: readTr(c.querySelector('.tr-box')),
     });
+    trWire(c.querySelector('.tr-box'));
     const draw = () => {
       const r = read();
       c.querySelector('#pp-pid-row').classList.toggle('hidden', r.action !== 'shop');
@@ -882,6 +918,7 @@ function editPopup(o) {
     c.querySelector('#pp-save').onclick = async () => {
       const row = read();
       if (!row.title) { toast('শিরোনাম লাগবে', true); return; }
+      if (trMissing(row.tr).length) { toast('এই ভাষায় শিরোনামও লেখো: ' + trMissing(row.tr).join(', '), true); return; }
       if (row.image_url && !okImg(row.image_url)) { toast('ছবির লিংক https:// দিয়ে শুরু হতে হবে, ফাঁকা জায়গা ছাড়া', true); return; }
       if (row.product_id && !/^[a-z0-9][a-z0-9._]{0,99}$/.test(row.product_id)) { toast('প্রোডাক্ট আইডিতে ছোট হাতের ইংরেজি অক্ষর, সংখ্যা, _ আর . চলে', true); return; }
       if (row.ends_at && new Date(row.ends_at) <= new Date(row.starts_at)) { toast('শেষের সময় শুরুর পরে হতে হবে', true); return; }
@@ -905,6 +942,8 @@ function ntPrev() {
 }
 ['#nt-push', '#nt-title', '#nt-body', '#nt-image'].forEach(s => $(s).addEventListener('input', ntPrev));
 $('#nt-push').addEventListener('change', ntPrev);
+$('#nt-tr').innerHTML = trBox([['title', 'শিরোনাম', 80], ['body', 'লেখা', 400, true]]);
+trWire($('#nt-tr .tr-box'));
 $('#notify-form').addEventListener('submit', async e => {
   e.preventDefault();
   let user = null, who = 'সবাইকে';
@@ -916,21 +955,23 @@ $('#notify-form').addEventListener('submit', async e => {
   }
   const title = $('#nt-title').value.trim(), body = $('#nt-body').value.trim(), kind = $('#nt-kind').value;
   if (!title) return;
+  const tr = readTr($('#nt-tr'));
+  if (trMissing(tr).length) { toast('এই ভাষায় শিরোনামও লেখো: ' + trMissing(tr).join(', '), true); return; }
   if (!confirm(`${who} এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
   let nid = null;
-  try { nid = await rpc('admin_notify', { p_user: user, p_title: title, p_body: body, p_kind: kind }); } catch { return; }
+  try { nid = await rpc('admin_notify', { p_user: user, p_title: title, p_body: body, p_kind: kind, p_tr: tr }); } catch { return; }
   let note = 'খবর পাঠানো হয়েছে।';
   if ($('#nt-push').checked) {
     const image = $('#nt-image').value.trim();
     const segment = user ? 'one' : $('#nt-seg').value;
-    const { data, error } = await sb.functions.invoke('send-push', { body: { user_id: user, title, body, kind, segment, route: $('#nt-route').value, image: okImg(image) ? image : '' } });
+    const { data, error } = await sb.functions.invoke('send-push', { body: { user_id: user, title, body, kind, segment, route: $('#nt-route').value, image: okImg(image) ? image : '', tr } });
     if (!error && nid) rpc('admin_notify_push', { p_id: nid, p_sent: (data && data.sent) || 0, p_failed: (data && data.failed) || 0, p_segment: segment }).catch(() => {});
     note += error ? ' ফোনে পুশ যায়নি: send-push ফাংশন চালু আছে কিনা, আর Firebase-এর চাবি বসানো আছে কিনা দেখো।'
       : ` ফোনে পুশ গেছে ${num((data && data.sent) || 0)} জনকে${data && data.failed ? `, ${num(data.failed)} জনের ফোনে যায়নি (অ্যাপ মুছে ফেলেছে হয়তো)` : ''}।`;
   }
   $('#nt-msg').textContent = note;
   toast('পাঠানো হয়েছে');
-  $('#nt-title').value = ''; $('#nt-body').value = ''; $('#nt-image').value = ''; ntPrev();
+  $('#nt-title').value = ''; $('#nt-body').value = ''; $('#nt-image').value = ''; $$('#nt-tr [data-tr-l]').forEach(i => { i.value = ''; }); trCount($('#nt-tr .tr-box')); ntPrev();
   loadSent();
 });
 // ---------------------------------------------------------------- v55: history of gifts and of news sent
@@ -962,7 +1003,7 @@ async function loadSentHistory() {
   const rows = (list || []).filter(n => !qq || [n.title, n.body, n.to_name, n.to_code].some(x => String(x || '').toLowerCase().includes(qq)));
   $('#hist-sent-list').innerHTML = rows.length ? rows.map(n => `<div class="item"><span class="em">${n.kind === 'offer' ? '🏷️' : n.kind === 'event' ? '🎉' : '📣'}</span><span class="tx">
       <b><bdi data-no-tr>${esc(n.title)}</bdi></b><small><bdi data-no-tr>${esc(n.body || '')}</bdi></small>
-      <small>${esc(KN[n.kind] || n.kind)} · ${n.user_id ? 'একজনকে: ' + esc(n.to_name || '') + (n.to_code ? ' (' + esc(n.to_code) + ')' : '') : 'সবাইকে'} · ${when(n.created_at)}</small>
+      <small>${esc(KN[n.kind] || n.kind)}${n.tr && Object.keys(n.tr).length ? ` · <span data-no-tr>🌐 ${Object.keys(n.tr).map(x => x.toUpperCase()).join(' ')}</span>` : ''} · ${n.user_id ? 'একজনকে: ' + esc(n.to_name || '') + (n.to_code ? ' (' + esc(n.to_code) + ')' : '') : 'সবাইকে'} · ${when(n.created_at)}</small>
       ${n.push ? `<small class="push-st">📲 ফোনে পুশ: ${num(n.push.sent || 0)} জনের কাছে গেছে${n.push.failed ? `, ${num(n.push.failed)} জনের ফোনে যায়নি` : ''}</small>` : '<small class="hint">শুধু অ্যাপের ভেতরে খবর, ফোনে পুশ না</small>'}</span></div>`).join('')
     : `<p class="hint">${qq ? 'এই খোঁজে কিছু নেই।' : 'এখনো কোনো খবর পাঠানো হয়নি।'}</p>`;
 }

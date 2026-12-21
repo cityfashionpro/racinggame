@@ -2045,11 +2045,95 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform public.admin_check();
   return (select coalesce(jsonb_agg(x order by x.id desc), '[]') from (
-    select n.id, n.created_at, n.kind, n.title, n.body, n.user_id, p.name as to_name, p.code as to_code, n.data -> 'push' as push
+    select n.id, n.created_at, n.kind, n.title, n.body, n.user_id, p.name as to_name, p.code as to_code, n.data -> 'push' as push, n.tr
     from public.notifications n left join public.profiles p on p.id = n.user_id
     where n.from_user is null and n.kind in ('admin', 'event', 'offer')
     order by n.id desc limit greatest(1, least(coalesce(p_limit, 80), 300))) x);
 end $$;
 
 -- tell the API about new tables and functions straight away
+
+-- ---------------------------------------------------------------- v57: the admin's words in four languages
+-- News, coin packs, pop-ups and events keep their Bangla text, and can carry English, Hindi and Urdu too.
+-- tr = { "en": { "title": "...", "body": "..." }, "hi": {...}, "ur": {...} }; a player sees their own language,
+-- or the Bangla when that language was left empty. Phones get the push in their own language too.
+alter table public.events add column if not exists tr jsonb not null default '{}';
+alter table public.offers add column if not exists tr jsonb not null default '{}';
+alter table public.popups add column if not exists tr jsonb not null default '{}';
+alter table public.notifications add column if not exists tr jsonb not null default '{}';
+
+-- keep only en/hi/ur, only the named fields, only short plain text
+create or replace function public.clean_tr(p jsonb, p_fields text[], p_max int default 400) returns jsonb
+language sql immutable set search_path = public as $$
+  select coalesce(jsonb_object_agg(l, f), '{}') from (
+    select l.key as l, jsonb_object_agg(x.key, left(btrim(x.value #>> '{}'), p_max)) as f
+    from jsonb_each(case when jsonb_typeof(p) = 'object' then p else '{}' end) l
+    cross join lateral jsonb_each(case when jsonb_typeof(l.value) = 'object' then l.value else '{}' end) x
+    where l.key in ('en', 'hi', 'ur') and x.key = any(p_fields) and jsonb_typeof(x.value) = 'string' and btrim(x.value #>> '{}') <> ''
+    group by l.key) t
+$$;
+create or replace function public.tr_guard() returns trigger language plpgsql set search_path = public as $$
+begin
+  new.tr := public.clean_tr(new.tr, case tg_table_name
+    when 'events' then array['title', 'body'] when 'offers' then array['title', 'badge']
+    when 'popups' then array['title', 'body', 'badge', 'cta'] else array['title', 'body'] end,
+    case tg_table_name when 'offers' then 40 when 'popups' then 300 else 400 end);
+  return new;
+end $$;
+drop trigger if exists events_tr on public.events;
+create trigger events_tr before insert or update of tr on public.events for each row execute function public.tr_guard();
+drop trigger if exists offers_tr on public.offers;
+create trigger offers_tr before insert or update of tr on public.offers for each row execute function public.tr_guard();
+drop trigger if exists popups_tr on public.popups;
+create trigger popups_tr before insert or update of tr on public.popups for each row execute function public.tr_guard();
+drop trigger if exists notifications_tr on public.notifications;
+create trigger notifications_tr before insert or update of tr on public.notifications for each row execute function public.tr_guard();
+
+-- news from the admin, now with its other languages
+drop function if exists public.admin_notify(uuid, text, text, text);
+create or replace function public.admin_notify(p_user uuid, p_title text, p_body text, p_kind text default 'admin', p_tr jsonb default '{}') returns bigint
+language plpgsql security definer set search_path = public as $$
+declare nid bigint;
+begin
+  perform public.admin_check();
+  insert into public.notifications (user_id, kind, title, body, tr) values (p_user, coalesce(p_kind, 'admin'), left(p_title, 80), left(coalesce(p_body, ''), 400), coalesce(p_tr, '{}')) returning id into nid;
+  perform public.admin_note('notify', p_user, jsonb_build_object('title', left(p_title, 80)));
+  return nid;
+end $$;
+
+-- the game's start-up data carries the other languages of packs and pop-ups (events come whole)
+create or replace function public.get_live() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'config', (select jsonb_object_agg(key, value) from public.app_config),
+    'events', coalesce((select jsonb_agg(to_jsonb(e) order by e.starts_at) from public.events e where e.active and now() between e.starts_at and e.ends_at), '[]'),
+    'offers', coalesce((select jsonb_agg(jsonb_build_object('product_id', o.product_id, 'title', o.title, 'coins', o.coins, 'bonus', o.bonus, 'badge', o.badge, 'tk', o.price_tk, 'ends_at', o.ends_at, 'tr', o.tr) order by o.sort, o.id)
+                        from public.offers o where o.active and now() >= o.starts_at and (o.ends_at is null or now() < o.ends_at)), '[]'),
+    'popups', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'body', p.body, 'emoji', p.emoji, 'image_url', p.image_url, 'theme', p.theme,
+                          'badge', p.badge, 'cta', p.cta, 'action', p.action, 'product_id', p.product_id, 'show_mode', p.show_mode, 'ends_at', p.ends_at, 'tr', p.tr) order by p.sort, p.id)
+                        from public.popups p where p.active and now() >= p.starts_at and (p.ends_at is null or now() < p.ends_at)), '[]'),
+    'online_now', (select count(*) from public.profiles x where x.last_seen > now() - interval '5 minutes' and not x.banned));
+$$;
+
+-- phones to push to, with each player's language, so each gets the push in their own words
+drop function if exists public.admin_push_targets(text, uuid, boolean, uuid, int);
+create or replace function public.admin_push_targets(p_segment text, p_user uuid, p_promo boolean, p_after uuid, p_limit int default 500)
+returns table (id uuid, push_token text, lang text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.push_token, coalesce(p.lang, 'bn') from public.profiles p
+  where p.push_token is not null and not p.banned
+    and (not coalesce(p_promo, false) or p.push_offers)
+    and (p_after is null or p.id > p_after)
+    and case coalesce(p_segment, 'all')
+      when 'one' then p.id = p_user
+      when 'inactive3' then p.last_seen < now() - interval '3 days'
+      when 'nobuy' then not exists (select 1 from public.purchases b where b.user_id = p.id)
+      when 'buyers' then exists (select 1 from public.purchases b where b.user_id = p.id)
+      else true end
+  order by p.id
+  limit least(greatest(coalesce(p_limit, 500), 1), 1000)
+$$;
+revoke all on function public.admin_push_targets(text, uuid, boolean, uuid, int) from public, anon, authenticated;
+grant execute on function public.admin_push_targets(text, uuid, boolean, uuid, int) to service_role;
+
 notify pgrst, 'reload schema';

@@ -2,6 +2,8 @@
 // Made from the phrases in the game's own files; a phrase missing here stays in Bangla.
 export default {
   // v56: phrases that were still missing
+  "তোমার পালা! বার্তা পাঠালেই বোর্ড খুলবে":"Your turn! The board opens once your message is sent",
+  "তোমার পালা!":"Your turn!",
   "টেবিলের সবাইকে কিছু বলো":"Say something to the whole table",
   "আগের পাতা":"Previous page",
   "পরের পাতা":"Next page",

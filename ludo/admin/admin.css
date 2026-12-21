@@ -539,3 +539,18 @@ button.more { margin: 10px auto 2px; display: block; }
 .lang-sw button.on { background: linear-gradient(135deg, #7c5cff, #4f8bff); color: #fff; box-shadow: 0 4px 14px #5b6cff55; }
 .login-lang { display: flex; justify-content: flex-end; margin: -6px -6px 6px; }
 @media (max-width: 760px) { #top .lang-sw button { padding: 5px 8px; } }
+
+/* v57: the same words in English, Hindi and Urdu */
+.tr-box { border: 1px solid var(--line); border-radius: 14px; background: #ffffff06; padding: 0; }
+.tr-box > summary { cursor: pointer; list-style: none; padding: 11px 14px; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+.tr-box > summary::-webkit-details-marker { display: none; }
+.tr-box > summary::after { content: '▾'; margin-left: auto; color: var(--muted); transition: transform .2s; }
+.tr-box[open] > summary::after { transform: rotate(180deg); }
+.tr-box .tr-n { font-style: normal; font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: #7c5cff33; color: #c9bcff; }
+.tr-box .hint { margin: 0 14px 8px; }
+.tr-langs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0 14px 14px; }
+.tr-lang { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: #ffffff08; border: 1px solid var(--line); }
+.tr-lang > b { font-size: 13px; color: var(--acc, #ffd166); }
+.tr-lang label { font-size: 12px; }
+.tr-lang textarea { resize: vertical; }
+@media (max-width: 900px) { .tr-langs { grid-template-columns: 1fr; } }

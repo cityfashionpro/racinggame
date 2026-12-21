@@ -1,6 +1,15 @@
 // v55: English for the Ludo Adda admin panel: each Bangla phrase the panel shows, and its English.
 // Made from the phrases in admin.js and index.html; a phrase missing here stays in Bangla.
 export default {
+  // v57: the language boxes
+  "শেষ হয়েছে":"Ended",
+  "অন্য ভাষায়:":"Other languages:",
+  "অন্য ভাষায়":"Other languages",
+  "যে ভাষা খালি থাকবে, সেই ভাষার খেলোয়াড় বাংলা লেখাটাই দেখবে।":"Players of a language left empty see the Bangla text.",
+  "ছোট লেবেল":"Small label",
+  "বোতামের লেখা":"Button text",
+  "এই ভাষায় নামও লেখো":"Write the name in this language too",
+  "এই ভাষায় শিরোনামও লেখো":"Write the title in this language too",
   "ছক্কার সাজ":"Dice skin",
   "ছোড়ার প্যাক":"Throw pack",
   "লুডু আড্ডা: অ্যাডমিন":"Ludo Adda: Admin",
@@ -304,9 +313,9 @@ export default {
   "বন্ধ করা":"Closed",
   "খেলা চলছে":"Playing",
   "অপেক্ষায়":"Waiting",
-  "শেষ":"Over",
+  "শেষ":"End",
   "এখন কোনো অনলাইন রুম খোলা নেই।":"No online rooms are open right now.",
-  "শুরু":"Started",
+  "শুরু":"Start",
   "হয়নি":"not yet",
   "শেষ খবর":"Last update",
   "রুম":"Room",
@@ -904,6 +913,7 @@ export const rules = [
   [/([\d০-৯,]+)টা উপহার/g, (m, n) => n === '1' || n === '১' ? '1 gift' : n + ' gifts'],
   [/([\d০-৯,]+)টা রিপোর্ট/g, (m, n) => n === '1' || n === '১' ? '1 report' : n + ' reports'],
   [/([\d০-৯,]+)টা বদল সেভ হয়নি/g, (m, n) => n === '1' || n === '১' ? '1 unsaved change' : n + ' unsaved changes'],
+  [/([\d০-৯]+) থেকে ([\d০-৯]+)\)/g, '$1 to $2)'],
   // a number stuck to a Bangla word gets a space, so its English doesn't run into it
   [/([\d০-৯])(?=[\u0980-\u09D7\u09DC-\u09E5])/g, '$1 '],
 ];

@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=56';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=56';
-import { Board, PAL } from './board.js?v=56';
-import { sfx, sound, setSound } from './sound.js?v=56';
-import { chooseMove } from './bot.js?v=56';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=56';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=56';
-import { music } from './music.js?v=56';
-import { VoiceHost, VoiceClient } from './voice.js?v=56';
-import { cloud } from './cloud.js?v=56';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=56';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=56';
-import { CONFIG } from './config.js?v=56';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=56';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=56';
-import { probe, Door } from './match.js?v=56';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=56';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=56';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=56';
+import * as R from './rules.js?v=57';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=57';
+import { Board, PAL } from './board.js?v=57';
+import { sfx, sound, setSound } from './sound.js?v=57';
+import { chooseMove } from './bot.js?v=57';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=57';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=57';
+import { music } from './music.js?v=57';
+import { VoiceHost, VoiceClient } from './voice.js?v=57';
+import { cloud } from './cloud.js?v=57';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=57';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=57';
+import { CONFIG } from './config.js?v=57';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=57';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=57';
+import { probe, Door } from './match.js?v=57';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=57';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=57';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=57';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -463,6 +463,7 @@ const game = {
     const lb = lobbyOf();
     const name = lb.seats[st.turn].name;
     if (myTurn) this.lastMine = st.turn;
+    if (myTurn) chatYield();   // v57: an open chat never hides the dice or the pieces on my turn
     if (myTurn && AUTO) setTimeout(() => {
       if (this.shownSeq !== st.seq) return;
       if (st.phase === 'roll') this.tapDice(bar); else { const m = chooseMove(st); if (m) this.tapMove(m); }
@@ -706,6 +707,8 @@ const game = {
   },
 };
 
+// v57: words the admin wrote (news, packs, pop-ups, events) in the player's language, when the admin gave one
+function aT(o, f) { const l = getLang(), t = l !== 'bn' && o && o.tr && o.tr[l] && o.tr[l][f]; return t ? String(t) : (o && o[f]) || ''; }
 function bn(n) { return getLang() === 'bn' ? String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]) : String(n); }
 function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -1973,6 +1976,8 @@ function cloudProfile(p) {
   // the country follows the account: take the server's, or send ours if the server has none
   if (p.country && p.country !== PROFILE.country) { PROFILE.country = p.country; renderCountry(); }
   else if (!p.country && PROFILE.country && !cloudProfile.sent) { cloudProfile.sent = true; cloud.setCountry(PROFILE.country); }
+  // v57: the server keeps this phone's language, so pushes from the admin come in it
+  if (p.lang !== getLang() && !cloudProfile.langSent) { cloudProfile.langSent = true; cloud.setCountry(null, getLang()); }
   const before = PROFILE.coins;
   PROFILE.coins = p.coins; PROFILE.xp = Math.max(PROFILE.xp || 0, p.xp || 0);
   if (Array.isArray(p.inv)) PROFILE.inv = p.inv;
@@ -2005,7 +2010,7 @@ function renderEvent() {
   const parts = [];
   if (+ev.coin_multiplier > 1) parts.push(`খেলায় ${bn(ev.coin_multiplier)}× কয়েন`);
   if (+ev.daily_bonus_extra > 0) parts.push(`ডেইলি বোনাসে +${bn(ev.daily_bonus_extra)}`);
-  el.innerHTML = `<span class="ev-em">${esc(ev.emoji || '🎉')}</span><span class="ev-tx"><b>${esc(ev.title)}</b><small>${esc([ev.body, parts.join(', ')].filter(Boolean).join(' · '))}</small></span>`;
+  el.innerHTML = `<span class="ev-em">${esc(ev.emoji || '🎉')}</span><span class="ev-tx"><b>${esc(aT(ev, 'title'))}</b><small>${esc([aT(ev, 'body'), parts.join(', ')].filter(Boolean).join(' · '))}</small></span>`;
 }
 function notesBadge() {
   const n = cloud.unread();
@@ -2023,7 +2028,7 @@ function timeAgo(t) {
 function openNotes() {
   const list = $('#note-list');
   list.innerHTML = cloud.notes.length ? cloud.notes.map(n => `<li class="nk-${esc(n.kind)}">
-      <b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${timeAgo(n.created_at)}</small>
+      <b>${esc(aT(n, 'title'))}</b>${n.body ? `<span>${esc(aT(n, 'body'))}</span>` : ''}<small>${timeAgo(n.created_at)}</small>
       ${n.kind === 'invite' && n.data && n.data.room ? `<button data-room="${esc(n.data.room)}">যোগ দাও</button>` : ''}
     </li>`).join('') : '<li class="empty">এখনো কোনো খবর নেই</li>';
   list.querySelectorAll('button[data-room]').forEach(b => b.onclick = () => { overlay('notes', false); joinInvite(b.dataset.room); });
@@ -2039,7 +2044,7 @@ let inviteT = null;
 function showInvite(n) {
   const el = $('#invite-pop'), ch = !!(n.data && n.data.challenge);
   el.classList.toggle('chal', ch);
-  el.innerHTML = `<span class="ip-av">${esc((n.data && n.data.avatar) || '🎲')}</span><span class="ip-tx"><b>${ch ? '⚔️ ' : ''}${esc(n.title)}</b><small>${esc(n.body)}</small></span>
+  el.innerHTML = `<span class="ip-av">${esc((n.data && n.data.avatar) || '🎲')}</span><span class="ip-tx"><b>${ch ? '⚔️ ' : ''}${esc(aT(n, 'title'))}</b><small>${esc(aT(n, 'body'))}</small></span>
     <button class="ip-go">${ch ? 'খেলো' : 'যোগ দাও'}</button><button class="ip-x" aria-label="${ch ? 'না' : 'বন্ধ'}">${ch ? 'না' : '✕'}</button>`;
   el.classList.remove('hidden');
   sfx.coin();
@@ -2057,7 +2062,7 @@ function onNote(n) {
   }
   if (n.kind === 'invite' && n.data && n.data.room) { if (!(S && S.code === n.data.room)) showInvite(n); return; }
   if (n.data && n.data.gift) { cloud.heartbeat(); if (!inPlay()) { showGift(n); return; } }   // v42: a friend sent a gift
-  netbar(`🔔 ${n.title}${n.body ? ': ' + n.body : ''}`, true, 4500);
+  netbar(`🔔 ${aT(n, 'title')}${n.body ? ': ' + aT(n, 'body') : ''}`, true, 4500);
 }
 async function claimDaily() {
   if (!C.on()) return;
@@ -2274,6 +2279,16 @@ function onChat(m) {
   }
   chatBadge();
 }
+// v57: the chat sheet covers most of a phone's screen. On my turn it gets out of the way: at once when I'm
+// not typing, or as soon as my message goes. A tap outside the sheet closes it too.
+function chatYield() {
+  if ($('#ov-chat').classList.contains('hidden')) return;
+  const typing = document.activeElement === $('#ch-text') && $('#ch-text').value.trim();
+  if (typing) { CHAT.yieldAfterSend = true; netbar('তোমার পালা! বার্তা পাঠালেই বোর্ড খুলবে', false, 2500); return; }
+  overlay('chat', false);
+  try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch {}
+  netbar('তোমার পালা!', false, 1500);
+}
 function openChat(tab = CHAT.tab) {
   if (!chatHere()) return;
   chatReset();
@@ -2376,7 +2391,11 @@ function chatWire() {
   $('#ch-x').onclick = () => overlay('chat', false);
   $('#ch-quick').innerHTML = QUICK.map(q => `<button>${q}</button>`).join('');
   $$('#ch-quick button').forEach(b => b.onclick = () => { if (sendChat(b.textContent)) sfx.click(); });
-  $('#ch-form').onsubmit = e => { e.preventDefault(); const i = $('#ch-text'); if (sendChat(i.value)) { i.value = ''; sfx.click(); } };
+  $('#ch-form').onsubmit = e => {
+    e.preventDefault(); const i = $('#ch-text');
+    if (sendChat(i.value)) { i.value = ''; sfx.click(); if (CHAT.yieldAfterSend) { CHAT.yieldAfterSend = false; i.blur(); overlay('chat', false); } }
+  };
+  $('#ov-chat').addEventListener('click', e => { if (e.target.id === 'ov-chat') overlay('chat', false); });
   $('#ch-mute').onclick = () => { const lb = lobbyOf(), s = lb && lb.seats[CHAT.tab]; if (!s) return; setMuted(s, !isMuted(s)); sfx.click(); renderChat(); };
   $('#ch-report').onclick = () => { sfx.click(); CHAT.flag = null; $('#ch-r-h').textContent = 'কেন রিপোর্ট করছ?'; $('#ch-reasons').classList.toggle('hidden'); };
   $('#ch-accept').onclick = () => {
@@ -2563,10 +2582,10 @@ async function openShop() {
     const price = shopOn && prices[o.product_id] ? prices[o.product_id].price : '';
     const label = shopOn ? (price ? esc(price) : 'পাওয়া যাচ্ছে না') : later;
     return `<div class="pack${o.badge ? ' hot' : ''}" data-pid="${esc(o.product_id)}" style="--d:${i * 70}ms">
-      ${o.badge ? `<em>${esc(o.badge)}</em>` : ''}
+      ${o.badge ? `<em>${esc(aT(o, 'badge'))}</em>` : ''}
       ${PILE(+o.coins < 200 ? 1 : +o.coins < 700 ? 2 : +o.coins < 1500 ? 3 : +o.coins < 3000 ? 4 : 6)}
       <b>${bn((+o.coins).toLocaleString('en-US'))}</b>
-      <small>${o.bonus ? `+${bn((+o.bonus).toLocaleString('en-US'))} বোনাস` : esc(o.title)}</small>
+      <small>${o.bonus ? `+${bn((+o.bonus).toLocaleString('en-US'))} বোনাস` : esc(aT(o, 'title'))}</small>
       ${!price && (o.tk || o.coins) ? `<small class="tk">৳${bn((+(o.tk || o.coins)).toLocaleString('en-US'))}</small>` : ''}
       ${o.ends_at ? `<small class="ends">অফার শেষ ${new Date(o.ends_at).toLocaleDateString('bn-BD')}</small>` : ''}
       <button class="sh-buy" ${price ? '' : 'disabled'}>${label}</button>
@@ -2667,12 +2686,12 @@ function promoCard(p, i) {
   const sparks = Array.from({ length: 7 }, (_, k) => `<span class="pr-spark" style="--x:${8 + (k * 37) % 84}%;--y:${6 + (k * 53) % 70}%;--d:${(k * .37).toFixed(2)}s;--s:${10 + (k * 5) % 12}px">✦</span>`).join('');
   return `<div class="promo-slide" data-i="${i}"><article class="promo t-${theme}">
     <div class="pr-rays"></div><div class="pr-shine"></div>${sparks}
-    ${p.badge ? `<em class="pr-badge">${esc(p.badge)}</em>` : ''}
+    ${p.badge ? `<em class="pr-badge">${esc(aT(p, 'badge'))}</em>` : ''}
     <div class="pr-art">${img ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer" draggable="false">` : `<span class="pr-emoji">${esc(p.emoji || '🎁')}</span>`}</div>
-    <h3>${esc(p.title)}</h3>
-    ${p.body ? `<p>${esc(p.body)}</p>` : ''}
+    <h3>${esc(aT(p, 'title'))}</h3>
+    ${p.body ? `<p>${esc(aT(p, 'body'))}</p>` : ''}
     ${p.ends_at ? `<span class="pr-timer" data-end="${esc(p.ends_at)}">⏳ ${promoLeft(p.ends_at)}</span>` : ''}
-    <button class="pr-cta" data-i="${i}">${esc(p.cta || PROMO_CTA[p.action] || PROMO_CTA.none)}</button>
+    <button class="pr-cta" data-i="${i}">${esc(aT(p, 'cta') || PROMO_CTA[p.action] || PROMO_CTA.none)}</button>
   </article></div>`;
 }
 function openPromo(list) {
