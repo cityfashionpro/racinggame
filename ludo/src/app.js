@@ -1,23 +1,23 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=52';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=52';
-import { Board, PAL } from './board.js?v=52';
-import { sfx, sound, setSound } from './sound.js?v=52';
-import { chooseMove } from './bot.js?v=52';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=52';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=52';
-import { music } from './music.js?v=52';
-import { VoiceHost, VoiceClient } from './voice.js?v=52';
-import { cloud } from './cloud.js?v=52';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth } from './native.js?v=52';
-import { normalizeAi, speak, canSpeak } from './ai.js?v=52';
-import { CONFIG } from './config.js?v=52';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=52';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=52';
-import { probe, Door } from './match.js?v=52';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=52';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=52';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=52';
+import * as R from './rules.js?v=53';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=53';
+import { Board, PAL } from './board.js?v=53';
+import { sfx, sound, setSound } from './sound.js?v=53';
+import { chooseMove } from './bot.js?v=53';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=53';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=53';
+import { music } from './music.js?v=53';
+import { VoiceHost, VoiceClient } from './voice.js?v=53';
+import { cloud } from './cloud.js?v=53';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX } from './native.js?v=53';
+import { normalizeAi, speak, canSpeak } from './ai.js?v=53';
+import { CONFIG } from './config.js?v=53';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=53';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=53';
+import { probe, Door } from './match.js?v=53';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=53';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=53';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP } from './chat.js?v=53';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -73,7 +73,8 @@ function show(id) {
   $('#emoji-pop').classList.add('hidden');
   curScreen = id;
   playMusic();
-  if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); if (updWaiting) showUpdate(); startPush(); }
+  if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); if (updWaiting) showUpdate(); startPush(); setTimeout(autoGoogle, 1500); }
+  else googleOneTap.webCancel();
   if (id === 'rules') requestAnimationFrame(layoutRules);
   if (id === 'home') requestAnimationFrame(fitHero);
   voiceUI();
@@ -84,6 +85,7 @@ function show(id) {
 function overlay(id, on) {
   $('#ov-' + id).classList.toggle('hidden', !on);
   if (id === 'result') placeAds();
+  if (!on && curScreen === 'home' && id !== 'auth') setTimeout(autoGoogle, 900);   // v53: once the sheet on the menu closes
   if (!on && id !== 'promo' && cloud.enabled && curScreen === 'home') maybePromo();   // waiting pop-ups come once the sheet closes
   if (SHEET_OPEN[id]) syncUrl();
 }
@@ -2630,12 +2632,13 @@ function renderAccountCard() {
   const a = cloud.account();
   card.classList.toggle('saved', !a.guest);
   if (a.guest) {
-    card.innerHTML = `<span class="ai">🛡️</span><span class="at"><b>তুমি অতিথি হিসেবে খেলছো</b>${a.pendingEmail ? `${esc(a.pendingEmail)}-এ পাঠানো লিংকটা চাপো` : 'একাউন্ট খুললে কয়েন আর লেভেল যেকোনো ফোনে থাকবে'}</span><button id="acc-open">একাউন্ট</button>`;
+    card.innerHTML = `<span class="ai">🛡️</span><span class="at"><b>অতিথি হিসেবে খেলছো</b>${a.pendingEmail ? `${esc(a.pendingEmail)}-এ পাঠানো লিংকটা চাপো` : 'ফোন বদলালে কয়েন হারাবে, এক চাপে সেভ করো'}</span><button id="acc-open" class="acc-go">${G_LOGO}<span>খাতা খোলো বা লগইন</span></button>`;
     card.querySelector('#acc-open').onclick = () => { sfx.click(); openAuth('main'); };
   } else {
-    card.innerHTML = `<span class="ai">✅</span><span class="at"><b>${esc(a.email || a.name || a.phone || 'একাউন্ট')}</b>${a.google ? 'Google দিয়ে লগইন করা' : a.email ? 'ইমেইল দিয়ে লগইন করা' : 'ফোন নম্বর দিয়ে লগইন করা'} · কয়েন সেভ থাকে</span><button id="acc-out">লগআউট</button>`;
+    card.innerHTML = `<span class="ai">${a.google ? G_LOGO : a.email ? '✉️' : '📱'}</span><span class="at"><b>${esc(a.email || a.name || a.phone || 'একাউন্ট')}</b><span class="acc-ok">✓ সেভ করা</span> ${a.google ? 'Google দিয়ে লগইন' : a.email ? 'ইমেইল দিয়ে লগইন' : 'ফোন নম্বর দিয়ে লগইন'}</span><button id="acc-out">লগআউট</button>`;
     card.querySelector('#acc-out').onclick = () => {
       if (!confirm('লগআউট করবে? এই ফোনে নতুন অতিথি হিসেবে শুরু হবে। আবার লগইন করলে তোমার কয়েন আর লেভেল ফিরে পাবে।')) return;
+      googleOneTap.nativeSignOut(); googleOneTap.webSignOut();
       cloud.signOut();
     };
   }
@@ -2670,25 +2673,39 @@ const PW = (id, ph, auto) => `<span class="pw-wrap"><input id="${id}" type="pass
 function openAuth(view = 'main', opt = {}) {
   if (!C.on()) { message('অনলাইন সার্ভারের সাথে যুক্ত হলে একাউন্ট খোলা যাবে।'); return; }
   const guest = cloud.isGuest();
-  const google = !isNativeApp() || nativeAuth.available();
+  const google = !isNativeApp() || nativeAuth.available() || (googleOneTap.native() && !!gClient());
   const on = k => cloud.cfg(k, false) === true || cloud.cfg(k, false) === 'true';
   const phone = on('phone_login_enabled');
   // v39: only Google and phone number. An email account made before v39 can still sign in
   // (never sign up) through a small link, only while the admin keeps old_email_login_enabled on.
   const oldEmail = on('old_email_login_enabled');
   if (view === 'main') {
+    // v53: one clear choice. Google opens Android's own account picker in the app (no browser),
+    // and is both sign-up and log-in: a new Google user gets an account on the spot.
     const none = !google && !phone;
-    authSheet(`<div class="auth-hero">🔐</div><h3>একাউন্ট খোলো বা লগইন করো</h3>
-      <p class="lead">${none ? 'এখানে লগইন এখনো চালু হয়নি। ততক্ষণ এই ফোনে খেলা চালিয়ে যাও, কিছু হারাবে না।' : guest ? 'এক চাপেই হয়ে যায়। এখনকার কয়েন, লেভেল আর বন্ধু থেকে যাবে।' : 'তুমি লগইন করা আছো।'}</p>
-      ${google ? `<button class="g-btn" id="au-google">${G_LOGO}Google দিয়ে চালিয়ে যাও</button>` : ''}
-      ${google && phone ? '<div class="auth-or">অথবা</div>' : ''}
-      ${phone ? '<button class="e-btn" id="au-phone">📱 ফোন নম্বর দিয়ে</button>' : ''}
+    const lv = levelOf(PROFILE);
+    authSheet(`<div class="au-top"><span class="au-av">${esc(PROFILE.avatar || '🙂')}<i>${bn(lv.level)}</i></span>
+        <h3>${guest ? 'তোমার খেলা সেভ করো' : 'তুমি লগইন করা আছো'}</h3>
+        <p class="lead">${none ? 'এখানে লগইন এখনো চালু হয়নি। ততক্ষণ এই ফোনে খেলা চালিয়ে যাও, কিছু হারাবে না।' : guest ? 'এক চাপে খাতা খোলা আর লগইন, দুটোই।' : 'অন্য খাতায় যেতে চাইলে নিচে বাছো।'}</p></div>
+      ${guest && !none ? `<div class="au-perks"><span><i>🪙</i>কয়েন সেভ</span><span><i>📱</i>যেকোনো ফোনে</span><span><i>👥</i>বন্ধুরা থাকবে</span></div>` : ''}
+      ${google ? `<button class="g-btn au-big" id="au-google">${G_LOGO}<span><b>Google দিয়ে চালিয়ে যাও</b><small>নতুন হলে খাতা খুলবে, আগে থাকলে লগইন</small></span></button>` : ''}
+      ${phone ? `<button class="ph-btn au-big" id="au-phone"><span class="ph-ic">📱</span><span><b>ফোন নম্বর দিয়ে</b><small>SMS-এ ৬ সংখ্যার কোড আসবে</small></span></button>` : ''}
       <p class="auth-err"></p>
-      ${google ? '<p class="auth-fine">Google-এ প্রথমবার ঢুকলে নিজে থেকেই একাউন্ট খুলে যায়। আমরা শুধু নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>' : ''}
+      ${google ? '<p class="auth-fine">🔒 আমরা শুধু তোমার নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>' : ''}
       ${oldEmail ? '<button class="link" id="au-email">আগে ইমেইলে একাউন্ট খুলেছিলে? এখানে ঢোকো</button>' : ''}
-      <button data-x>পরে করব</button>`, box => {
+      <button class="link au-later" data-x>পরে করব</button>`, box => {
       const g = box.querySelector('#au-google');
-      if (g) g.onclick = () => authRun(box, g, async () => { store.set('linking', 'google'); try { await (guest ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; } });
+      if (g) g.onclick = () => authRun(box, g, async () => {
+        // the app with a client id: Android's account sheet, the token goes straight to Supabase
+        if (googleOneTap.native() && gClient()) {
+          const r = await googleOneTap.nativeSignIn(gClient(), false);
+          if (!r) return;
+          await googleDone(r, { switchOk: !guest, from: 'button' });
+          return;
+        }
+        store.set('linking', 'google');
+        try { await (guest ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; }
+      });
       const em = box.querySelector('#au-email');
       if (em) em.onclick = () => openAuth('login');
       const ph = box.querySelector('#au-phone');
@@ -2804,9 +2821,58 @@ function openAuth(view = 'main', opt = {}) {
       <p class="auth-err"></p>
       <button class="g-btn" id="au-google">${G_LOGO}ওই একাউন্টে ঢোকো</button><button data-x>এখানেই থাকি</button>`, box => {
       const g = box.querySelector('#au-google');
-      g.onclick = () => authRun(box, g, () => cloud.signInGoogle());
+      g.onclick = () => authRun(box, g, async () => {
+        const t = opt.token ? opt : null;
+        if (t) { await cloud.googleToken(t.token, t.nonce, { switchOk: true }); return; }
+        if (googleOneTap.native() && gClient()) { const r = await googleOneTap.nativeSignIn(gClient(), false); if (r) await cloud.googleToken(r.token, r.nonce, { switchOk: true }); return; }
+        await cloud.signInGoogle();
+      });
     });
   }
+}
+// ---------- v53: Google in one tap, and by itself for players who signed in before ----------
+const gClient = () => { const v = String(cloud.cfg('google_client_id', '') || '').trim(); return CLIENT_RX.test(v) ? v : ''; };
+const gAutoOn = () => { const v = cloud.cfg('google_auto_login', true); return v !== false && v !== 'false'; };
+let gTried = false;
+async function googleDone(r, { switchOk, from }) {
+  store.set('linking', 'google');
+  try {
+    const res = await cloud.googleToken(r.token, r.nonce, { switchOk });
+    if (res && res.linked) {
+      if (!PROFILE.name && r.name) { PROFILE.name = r.name.slice(0, 16); saveProfile(PROFILE); cloud.saveProfile({ name: PROFILE.name }).catch(() => {}); }
+      store.del('linking');
+      overlay('auth', false);
+      sfx.coin();
+      netbar('Google যুক্ত হয়েছে, তোমার কয়েন সেভ থাকবে', true, 3500);
+      renderAccountCard(); refreshHome();
+    }
+  } catch (e) {
+    store.del('linking');
+    if (e && e.code === 'identity_already_exists') { openAuth('exists', r); return; }
+    if (from === 'auto') { console.warn('google', e); return; }
+    throw e;
+  }
+}
+// a guest on the menu: returning players go straight in; a player with a game behind them is offered
+// Google's own one-tap box (app: Android's sheet, at most every 3 days; website: Google's box, which
+// Google itself holds back after a "no")
+async function autoGoogle() {
+  if (gTried || !C.on() || !cloud.isGuest() || !gClient() || !gAutoOn() || curScreen !== 'home') return;
+  if ($$('.overlay:not(.hidden)').length) return;
+  gTried = true;
+  const played = (PROFILE.stats && PROFILE.stats.played) || 0;
+  try {
+    if (googleOneTap.native()) {
+      let r = await googleOneTap.nativeSignIn(gClient(), true);   // only accounts that signed in here before
+      if (!r && played > 0 && Date.now() - (+store.get('gAsk') || 0) > 3 * 864e5 && curScreen === 'home' && !$$('.overlay:not(.hidden)').length) {
+        store.set('gAsk', Date.now());
+        r = await googleOneTap.nativeSignIn(gClient(), false);
+      }
+      if (r) await googleDone(r, { switchOk: played === 0, from: 'auto' });
+    } else if (!isNativeApp()) {
+      await googleOneTap.webPrompt(gClient(), { auto: true, context: played > 0 ? 'use' : 'signin', onToken: r => googleDone(r, { switchOk: played === 0, from: 'auto' }).catch(() => {}) });
+    }
+  } catch (e) { console.warn('google auto', e); }
 }
 function afterAccountReady() {
   const a = cloud.account();
@@ -2825,6 +2891,7 @@ function afterAccountReady() {
   const need = store.get('needPass');
   if (need && !a.guest && a.email && a.email.toLowerCase() === String(need).toLowerCase()) openAuth('newpass');
   refreshHome(); renderAccountCard();
+  setTimeout(autoGoogle, 1200);   // v53
 }
 // ---------- the cobra jumps out of the screen at the player (original drawing) ----------
 async function cloudStart() {

@@ -821,10 +821,31 @@ export default {
   "🎊 অভিনন্দন! 🎊":"🎊 Congratulations! 🎊",
   "বিজ্ঞাপন":"Ad",
   "ফোন নোটিফিকেশন বন্ধ করে রেখেছে। ফোনের সেটিংস > অ্যাপ > লুডু আড্ডা > নোটিফিকেশন থেকে চালু করে আবার চেষ্টা করো।":"Your phone has notifications turned off. Turn them on in Settings > Apps > Ludo Adda > Notifications, then try again.",
+  // v53: sign-in
+  "তোমার খেলা সেভ করো":"Save your game",
+  "তুমি লগইন করা আছো":"You're signed in",
+  "এক চাপে খাতা খোলা আর লগইন, দুটোই।":"Sign up and sign in, both in one tap.",
+  "অন্য খাতায় যেতে চাইলে নিচে বাছো।":"To switch accounts, pick one below.",
+  "কয়েন সেভ":"Coins saved",
+  "যেকোনো ফোনে":"On any phone",
+  "বন্ধুরা থাকবে":"Friends stay",
+  "নতুন হলে খাতা খুলবে, আগে থাকলে লগইন":"New here? You get an account. Back? You're signed in.",
+  "আমরা শুধু তোমার নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।":"We only get your name and email, never your password.",
+  "অতিথি হিসেবে খেলছো":"Playing as a guest",
+  "ফোন বদলালে কয়েন হারাবে, এক চাপে সেভ করো":"Change phones and your coins are gone. Save them in one tap.",
+  "খাতা খোলো বা লগইন":"Sign up or sign in",
+  "সেভ করা":"Saved",
+  "ইমেইল দিয়ে লগইন":"Signed in with email",
+  "ফোন নম্বর দিয়ে লগইন":"Signed in with phone number",
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
 export const rules = [
+  // v53: sign-in phrases that start with Latin letters or digits
+  [/Google দিয়ে চালিয়ে যাও/g, "Continue with Google"],
+  [/Google দিয়ে লগইন/g, "Signed in with Google"],
+  [/SMS-এ ৬ সংখ্যার কোড আসবে/g, "A 6-digit code comes by SMS"],
+  [/Google যুক্ত হয়েছে, তোমার কয়েন সেভ থাকবে/g, "Google added, your coins are saved"],
   // v50: whole phrases that start with Latin letters, before the Bangla runs are split off
   [/এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।/g, 'This phone has no Bangla voice, so the AI talk will show as text only.'],
   [/AI-র কথা শোনো/g, 'Hear the AI talk'],

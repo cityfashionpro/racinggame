@@ -2,9 +2,9 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=52';
-import { Board, PAL } from '../src/board.js?v=52';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=52';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=53';
+import { Board, PAL } from '../src/board.js?v=53';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=53';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -129,7 +129,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=52'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=53'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -936,7 +936,7 @@ LOAD.events = loadEvents; LOAD.offers = () => Promise.all([loadOffers(), loadPop
 // ---------------------------------------------------------------- settings
 const CFG_GROUPS = [
   { t: 'খেলার ধরন: চালু বা বন্ধ', ic: 'play', keys: ['ai_mode_enabled', 'local_mode_enabled', 'ai_players_enabled', 'voice_enabled', 'throws_enabled'] },
-  { t: 'লগইন', ic: 'players', keys: ['phone_login_enabled', 'old_email_login_enabled'] },
+  { t: 'লগইন', ic: 'players', keys: ['google_client_id', 'google_auto_login', 'phone_login_enabled', 'old_email_login_enabled'] },
   { t: 'অনলাইন খেলার চ্যাট', ic: 'reports', keys: ['chat_enabled', 'chat_free_text', 'chat_auto_off'] },
   { t: 'সাজঘর আর বন্ধুকে উপহার', ic: 'buys', keys: ['cosmetics_enabled', 'gifts_enabled', 'gift_daily_max'] },
   { t: 'খেলার মোড আর ছক্কা (টেবিলের সবার জন্য এক, নতুন খেলা থেকে)', ic: 'play', keys: ['quick_mode_enabled', 'six_pct_classic', 'six_pct_quick', 'ai_level_all'] },
@@ -1133,7 +1133,8 @@ $('#sms-test').onclick = async () => {
 async function loadConfig() {
   const list = await q(sb.from('app_config').select('*').order('key', { ascending: true }));
   stamp();
-  const rows = list.filter(c => (typeof c.value !== 'object' || c.value === null) && typeof c.value !== 'string');   // v45: text settings (ad unit ids) have their own card
+  const TEXT_KEYS = ['google_client_id'];   // v53: text settings shown in their group
+  const rows = list.filter(c => (typeof c.value !== 'object' || c.value === null) && (typeof c.value !== 'string' || TEXT_KEYS.includes(c.key)));   // v45: other text settings (ad unit ids) have their own card
   const used = new Set();
   const groups = CFG_GROUPS.map(g => {
     const items = g.keys ? g.keys.map(k => rows.find(r => r.key === k)).filter(Boolean) : rows.filter(r => !used.has(r.key) && g.test(r.key));
@@ -1144,6 +1145,8 @@ async function loadConfig() {
     const v = c.value;
     const input = typeof v === 'boolean'
       ? `<label class="toggle"><input type="checkbox" data-k="${esc(c.key)}" data-t="b" ${v ? 'checked' : ''}><i></i></label>`
+      : typeof v === 'string'
+      ? `<input class="cfg-text" data-k="${esc(c.key)}" data-t="s" type="text" spellcheck="false" autocomplete="off" placeholder="123456789012-abc….apps.googleusercontent.com" value="${esc(v)}">`
       : `<input data-k="${esc(c.key)}" data-t="n" type="number" step="any" min="0" value="${esc(v)}">`;
     return `<div class="cfg-row"><span class="lb">${esc(c.note || c.key)}<small>${esc(c.key)}</small></span>${input}</div>`;
   };
@@ -1153,7 +1156,9 @@ async function loadConfig() {
 }
 const cfgVals = sel => $$(sel).map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : Number(el.value) }));
 $('#btn-save-config').onclick = async () => {
-  const rows = $$('#config-rows [data-k], #adm-switches [data-k]').map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : Number(el.value) }));
+  const rows = $$('#config-rows [data-k], #adm-switches [data-k]').map(el => ({ key: el.dataset.k, value: el.dataset.t === 'b' ? el.checked : el.dataset.t === 's' ? el.value.trim() : Number(el.value) }));
+  const gid = rows.find(r => r.key === 'google_client_id');
+  if (gid && gid.value && !/^\d{6,}-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(gid.value)) { toast('Google Client ID ঠিক নেই: এটা …apps.googleusercontent.com দিয়ে শেষ হয়', true); return; }
   if (rows.some(r => typeof r.value === 'number' && (!isFinite(r.value) || r.value < 0))) { toast('সংখ্যাগুলো ঠিক আছে কিনা দেখো', true); return; }
   const fee = rows.find(r => r.key === 'stake_fee_pct');
   if (fee && fee.value > 50) { toast('অ্যাডমিন ফি ৫০%-এর বেশি হয় না', true); return; }

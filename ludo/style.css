@@ -1,3 +1,7 @@
+/* v53: country flags drawn from a small font (Twemoji, CC-BY 4.0), so they show on Windows too, where the
+   system has no flag pictures; only the flag letters use it */
+@font-face { font-family: 'FlagEmoji'; src: url('vendor/TwemojiCountryFlags.woff2') format('woff2'); font-display: swap;
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F; }
 @font-face { font-family: 'NotoBn'; src: url('../fonts/NotoSansBengali-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
 @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 :root {
@@ -12,7 +16,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body {
-  font-family: 'Noto Sans Bengali', 'NotoBn', 'Hind Siliguri', system-ui, sans-serif;
+  font-family: 'FlagEmoji', 'Noto Sans Bengali', 'NotoBn', 'Hind Siliguri', system-ui, sans-serif;
   color: var(--cream); background: radial-gradient(140% 90% at 50% -10%, #3a2690 0%, var(--bg1) 45%, var(--bg0) 100%) fixed;
   user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
@@ -1703,8 +1707,8 @@ body:has(#scr-home:not(.hidden)) .netbar { bottom: calc(92px + var(--safe-b)); }
 #ov-settings .lang-row .lang-sel { grid-column: span 2; justify-self: stretch; min-width: 0; text-overflow: ellipsis; }
 html.rtl #ov-settings .lang-sel { background-position: left 12px center, 0 0; padding: 7px 14px 7px 34px; }
 html.rtl body * { unicode-bidi: plaintext; }
-html[lang=ur] body { font-family: system-ui, -apple-system, 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Segoe UI', 'NotoBn', sans-serif; }
-html[lang=hi] body { font-family: system-ui, -apple-system, 'Noto Sans Devanagari', 'Segoe UI', 'NotoBn', sans-serif; }
+html[lang=ur] body { font-family: 'FlagEmoji', system-ui, -apple-system, 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Segoe UI', 'NotoBn', sans-serif; }
+html[lang=hi] body { font-family: 'FlagEmoji', system-ui, -apple-system, 'Noto Sans Devanagari', 'Segoe UI', 'NotoBn', sans-serif; }
 
 /* ---------- v50: one ad at a time, never in the way ---------- */
 /* the game: the board and the players' bars move up above the bottom strip, with a gap */
@@ -1726,3 +1730,35 @@ body.has-mrec #ov-result .trophy-wrap { height: 64px; margin-top: 0; }
 body.has-mrec #ov-result .trophy-wrap .trophy { font-size: 50px; }
 body.has-mrec #ov-result .trophy-wrap .rays { width: 160px; height: 160px; margin: -80px 0 0 -80px; }
 body.has-mrec #ov-result .mrec-label { display: block; position: absolute; left: 0; right: 0; bottom: calc(var(--banner-h, 250px) + 16px + 6px + var(--safe-b)); text-align: center; font-size: 11px; letter-spacing: .08em; color: #ffffffa0; }
+
+select, option, optgroup { font-family: inherit; }
+
+/* ---------- v53: the sign-in sheet and the account card, made over ---------- */
+#auth-sheet:has(.au-top) { padding: 0 18px 16px; overflow: hidden; gap: 11px; }
+.au-top { margin: 0 -18px; padding: 22px 18px 16px; text-align: center; color: #fff; background: radial-gradient(120% 90% at 50% 0%, #8b5cf6 0%, #5b34c9 55%, #3a1f8f 100%); position: relative; }
+.au-top::after { content: ''; position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 50% 0%, #ffffff10 0 8deg, transparent 8deg 20deg); pointer-events: none; }
+.au-top h3 { color: #fff !important; font-size: 21px !important; margin: 8px 0 2px; }
+.au-top .lead { color: #e9e3ff !important; font-size: 14px !important; margin: 0; }
+.au-av { position: relative; display: inline-grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; font-size: 40px; background: linear-gradient(145deg, #fff, #efe9ff); box-shadow: 0 0 0 4px #ffffff40, 0 12px 26px -10px #0009; animation: popin .5s var(--spring) both; z-index: 1; }
+.au-av i { position: absolute; right: -4px; bottom: -2px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; font: 800 13px/26px system-ui, sans-serif; font-style: normal; color: #6b3d00; background: linear-gradient(135deg, #ffe08a, #ffb020); box-shadow: 0 0 0 3px #fff; }
+.au-perks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.au-perks span { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px; border-radius: 14px; background: #f4f0ff; color: #3b2f63; font-size: 12px; font-weight: 700; text-align: center; line-height: 1.25; }
+.au-perks i { font-style: normal; font-size: 20px; }
+#ov-auth button.au-big { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 12px 16px; border-radius: 16px; text-align: left; }
+#ov-auth button.au-big span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#ov-auth button.au-big b { font-size: 16px; }
+#ov-auth button.au-big small { font-size: 12px; font-weight: 500; opacity: .75; }
+#ov-auth button.g-btn.au-big svg { width: 26px; height: 26px; padding: 7px; box-sizing: content-box; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px #e3e3e8; }
+#ov-auth button.g-btn.au-big { background: linear-gradient(180deg, #ffffff, #f6f6fb); border: 1.5px solid #d6d3e3; }
+#ov-auth button.ph-btn { color: #fff; background: linear-gradient(180deg, #2fd08a, #17a866); box-shadow: 0 4px 0 #0d7a49, 0 10px 20px -12px #0d7a49; border: 0; }
+.ph-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #ffffff2e; font-size: 22px; flex: none; }
+#ov-auth .au-later { align-self: center; padding: 6px 14px; background: none; box-shadow: none; color: #8a849c; font-size: 14px; }
+/* the account card in the profile */
+#acc-card { gap: 10px 12px; padding: 12px 14px; border-radius: 18px; }
+#acc-card:not(.saved) { background: linear-gradient(135deg, #fff4d6, #ffe2a8); box-shadow: inset 0 0 0 1px #f3c96a; }
+#acc-card.saved { background: linear-gradient(135deg, #e9fbf2, #cdf3e0); box-shadow: inset 0 0 0 1px #9fe0c0; }
+#acc-card .ai { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #fff; box-shadow: 0 2px 6px #0000001a; font-size: 22px; flex: none; }
+#acc-card .ai svg { width: 22px; height: 22px; }
+#acc-card .acc-ok { display: inline-block; margin-right: 4px; padding: 0 7px; border-radius: 8px; background: #17a866; color: #fff; font-size: 11px; font-weight: 700; }
+#ov-profile #acc-card button.acc-go { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 11px 14px; border-radius: 14px; font-size: 15px; font-weight: 800; color: #1f1f1f; background: #fff; box-shadow: 0 3px 0 #d9b45f, 0 8px 16px -10px #0006; }
+#ov-profile #acc-card button.acc-go svg { width: 20px; height: 20px; }

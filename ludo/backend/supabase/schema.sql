@@ -1838,5 +1838,15 @@ insert into public.app_config (key, value, note) values
 on conflict (key) do nothing;
 update public.app_config set note = 'নিচের ব্যানার বিজ্ঞাপন (মূল মেনুতে; খেলার পাতারটা আলাদা সুইচে)' where key = 'ad_banner_on';
 
+-- ---------------------------------------------------------------- v53: Google in one tap
+-- The Web client ID (public, the same one Supabase's Google sign-in uses) turns on Google's one-tap
+-- box on the website and Android's own account picker in the app; players who signed in before go
+-- straight in. Empty = the old Google button (a browser page) only.
+insert into public.app_config (key, value, note) values
+  ('google_client_id', '""', 'Google Web client ID (Google Cloud > Credentials > Web client; Supabase-এর Google লগইনে যেটা আছে)। বসালে অ্যাপে এক চাপে Google, ওয়েবে One Tap'),
+  ('google_auto_login', 'true', 'আগে Google দিয়ে ঢুকেছে এমন খেলোয়াড় নিজে থেকেই ঢুকে যাবে, আর অতিথিদের মাঝে মাঝে Google-এর এক চাপের বাক্স দেখাবে')
+on conflict (key) do nothing;
+update public.app_config set note = 'ফোন নম্বর আর SMS কোডে লগইন। আগে নিচের SMS কার্ডে API key বসিয়ে পরীক্ষা SMS পাঠাও, তারপর চালু করো। বন্ধ থাকলে খেলোয়াড়রা ফোন নম্বরের বোতাম দেখে না।' where key = 'phone_login_enabled';
+
 -- tell the API about new tables and functions straight away
 notify pgrst, 'reload schema';

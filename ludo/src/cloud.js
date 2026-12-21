@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=52';
-import { nativeAuth } from './native.js?v=52';
+import { CONFIG, cloudConfigured } from './config.js?v=53';
+import { nativeAuth } from './native.js?v=53';
 const NATIVE_BACK = 'com.ludoadda.game://auth';
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=52', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=53', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -124,6 +124,22 @@ export const cloud = {
   async linkGoogle() { return this.oauth(this.sb.auth.linkIdentity({ provider: 'google', options: { redirectTo: this.backUrl(), skipBrowserRedirect: isNative() } })); },
   // Google for someone who already has an account; a new Google user gets one made on the spot
   async signInGoogle() { return this.oauth(this.sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: this.backUrl(), skipBrowserRedirect: isNative() } })); },
+  // v53: a Google ID token from one-tap (website) or Android's account picker. A guest keeps the same
+  // account and coins; a Google account that already has a game account signs in to that one instead.
+  async googleToken(token, nonce, { switchOk = true } = {}) {
+    if (this.isGuest()) {
+      try {
+        const d = await this.authCall(this.sb.auth.linkIdentity({ provider: 'google', token, nonce }));
+        if (d && d.user) { this.user = d.user; emit('account', this.account()); }
+        return { linked: true };
+      } catch (e) {
+        if (!/identity_already_exists|already.*linked|already exists/i.test(String(e && (e.code || e.message)))) throw e;
+        if (!switchOk) { const x = new Error('identity_already_exists'); x.code = 'identity_already_exists'; throw x; }
+      }
+    }
+    await this.authCall(this.sb.auth.signInWithIdToken({ provider: 'google', token, nonce }));
+    return { switched: true };   // another account: the page reloads into it
+  },
   // in the Android app Google opens in a browser tab, and comes back to the app with a code
   async oauth(p) {
     const d = await this.authCall(p);

@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=52';
+import { CONFIG } from './config.js?v=53';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -274,4 +274,64 @@ export const nativeAuth = {
   async open(url) { const b = plugin('Browser'); if (!b) return false; try { await b.open({ url, presentationStyle: 'popover' }); return true; } catch { return false; } },
   close() { const b = plugin('Browser'); if (b) b.close().catch(() => {}); },
   onLink(cb) { const a = plugin('App'); if (a) a.addListener('appUrlOpen', e => { if (e && /^com\.ludoadda\.game:\/\/auth/.test(e.url || '')) cb(e.url); }); },
+};
+
+// ---------------------------------------------------------------- v53: one-tap Google
+// A Google sign-in that needs no browser and no redirect: Android's own account picker in the app,
+// Google's one-tap box on the website. Both give an ID token that goes straight to Supabase.
+// clientId is the Web client ID from the admin panel (public, not a secret).
+export const CLIENT_RX = /^\d{6,}-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+// a fresh nonce: Google gets its sha256, Supabase gets the raw value and checks they match
+export async function makeNonce() {
+  const raw = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+  return { raw, hashed: Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join('') };
+}
+export const googleOneTap = {
+  // the Android app: Credential Manager through our GoogleSignIn plugin
+  native() { return !!plugin('GoogleSignIn'); },
+  async nativeSignIn(clientId, auto) {
+    const p = plugin('GoogleSignIn');
+    if (!p || !CLIENT_RX.test(clientId || '')) return null;
+    const n = await makeNonce();
+    try {
+      const r = await p.signIn({ clientId, nonce: n.hashed, auto: !!auto });
+      return r && r.idToken ? { token: r.idToken, nonce: n.raw, name: r.name || '', email: r.email || '' } : null;
+    } catch (e) {
+      const code = e && (e.code || e.message);
+      if (code === 'canceled' || code === 'none') return null;
+      throw e;
+    }
+  },
+  nativeSignOut() { const p = plugin('GoogleSignIn'); if (p) p.signOut().catch(() => {}); },
+  // the website: Google Identity Services (one tap); loaded only once a client id is set
+  _gis: null,
+  loadWeb() {
+    if (this._gis) return this._gis;
+    this._gis = new Promise((res, rej) => {
+      if (window.google && window.google.accounts && window.google.accounts.id) { res(window.google.accounts.id); return; }
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.defer = true;
+      s.onload = () => (window.google && window.google.accounts && window.google.accounts.id) ? res(window.google.accounts.id) : rej(new Error('gis'));
+      s.onerror = () => { this._gis = null; rej(new Error('gis')); };
+      document.head.appendChild(s);
+    });
+    return this._gis;
+  },
+  // shows Google's one-tap box (top right on a computer, at the bottom on a phone); onToken gets
+  // { token, nonce } when the player picks an account. auto: returning players go in by themselves.
+  async webPrompt(clientId, { auto = true, onToken, context = 'signin' } = {}) {
+    if (!CLIENT_RX.test(clientId || '')) return false;
+    const id = await this.loadWeb();
+    const n = await makeNonce();
+    id.initialize({
+      client_id: clientId, nonce: n.hashed, auto_select: !!auto, cancel_on_tap_outside: true, context,
+      itp_support: true, use_fedcm_for_prompt: true,
+      callback: r => { if (r && r.credential) onToken && onToken({ token: r.credential, nonce: n.raw }); },
+    });
+    id.prompt();
+    return true;
+  },
+  webCancel() { try { window.google.accounts.id.cancel(); } catch {} },
+  webSignOut() { try { window.google.accounts.id.disableAutoSelect(); } catch {} },
 };
