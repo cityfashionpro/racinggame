@@ -825,6 +825,11 @@ export default {
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
 export const rules = [
+  // v50: whole phrases that start with Latin letters, before the Bangla runs are split off
+  [/এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।/g, 'This phone has no Bangla voice, so the AI talk will show as text only.'],
+  [/AI-র কথা শোনো/g, 'Hear the AI talk'],
+  [/AI-র কথা চালু\/বন্ধ/g, 'AI talk on/off'],
+  [/AI-র কথা/g, 'AI talk'],
   [/AI-এর সাথে খেলা এখন বন্ধ আছে।/g, 'Playing against AI is off right now.'],
   [/AI-এর সাথে খেলো/g, 'Play with AI'],
   [/AI-এর সাথে/g, 'With AI'],
