@@ -4,7 +4,7 @@
 // swapped for its translation and Bangla digits become 0-9.
 // To add a language: make src/lang/xx.js like en.js and add it to LANGS.
 // v50: Hindi and Urdu too. Urdu reads right to left: its text runs that way, the board and buttons stay put.
-export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=51' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=51' }, ur: { name: 'اردو', file: './lang/ur.js?v=51', rtl: true } };
+export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=52' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=52' }, ur: { name: 'اردو', file: './lang/ur.js?v=52', rtl: true } };
 const KEY = 'ludo:lang';
 let lang = 'bn', dict = null, words = null, rules = [], observer = null;
 
