@@ -1,23 +1,24 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=59';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=59';
-import { Board, PAL } from './board.js?v=59';
-import { sfx, sound, setSound } from './sound.js?v=59';
-import { chooseMove } from './bot.js?v=59';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=59';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=59';
-import { music } from './music.js?v=59';
-import { VoiceHost, VoiceClient } from './voice.js?v=59';
-import { cloud } from './cloud.js?v=59';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=59';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=59';
-import { CONFIG } from './config.js?v=59';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=59';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=59';
-import { probe, Door } from './match.js?v=59';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=59';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=59';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=59';
+import * as R from './rules.js?v=60';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=60';
+import { Board, PAL } from './board.js?v=60';
+import { sfx, sound, setSound } from './sound.js?v=60';
+import { chooseMove } from './bot.js?v=60';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=60';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=60';
+import { music } from './music.js?v=60';
+import { VoiceHost, VoiceClient } from './voice.js?v=60';
+import { cloud } from './cloud.js?v=60';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=60';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=60';
+import * as FV from './funvoice.js?v=60';
+import { CONFIG } from './config.js?v=60';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=60';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=60';
+import { probe, Door } from './match.js?v=60';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=60';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=60';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=60';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -274,6 +275,139 @@ function endSession() {
 }
 
 // ---------- the game view ----------
+// v60: the recorded fun lines, each at the moment it fits. They always speak for me (the player on this
+// phone; in a one-phone game, for whichever person just played), never for the others.
+const FUN = {
+  prev: null, behind: false, noSix: {}, hurryT: [], saidSeq: -1,
+  mineCol(st, c) {
+    const i = st.colors.indexOf(c), lb = lobbyOf();
+    if (i < 0) return false;
+    if (S && S.kind === 'local') return !!(lb && lb.seats[i] && lb.seats[i].kind === 'human');
+    return mySeats().includes(i);
+  },
+  live() { return curScreen === 'game' && !AUTO; },
+  // which dice values let `color`'s side capture right now, and whose tokens
+  chances(st, color) {
+    const idx = st.colors.indexOf(color);
+    if (idx < 0 || R.isOut(st, color)) return { ns: [], hit: new Set() };
+    const s = { ...st, turn: idx, phase: 'move' }, ns = [], hit = new Set();
+    for (let n = 1; n <= 6; n++) {
+      let any = false;
+      for (const m of R.legalMoves(s, n)) for (const c of m.captures || []) { any = true; hit.add(c.color + ':' + c.token); }
+      if (any) ns.push(n);
+    }
+    return { ns, hit };
+  },
+  // my tokens that someone could capture on their next roll
+  threatened(st, color) {
+    const out = new Set();
+    for (const oc of st.colors) {
+      if (oc === color || st.teams[oc] === st.teams[color] || this.mineCol(st, oc)) continue;
+      for (const k of this.chances(st, oc).hit) if (k.startsWith(color + ':')) out.add(+k.split(':')[1]);
+    }
+    return out;
+  },
+  homeOf(st, c) { return st.tokens[c].filter(p => p === R.HOME).length; },
+  clearHurry() { this.hurryT.forEach(clearTimeout); this.hurryT = []; },
+  begin(st) {
+    this.prev = st; this.behind = false; this.noSix = {}; this.saidSeq = -1; this.clearHurry();
+    FV.setFunLang(getLang()); FV.preload();
+    if (st.seq <= 1) setTimeout(() => { if (this.live()) FV.say('start', { chance: 0.8, late: 1500 }); }, 1100);
+  },
+  roll(st, e) {
+    this.clearHurry();
+    if (!this.live()) return;
+    const me = this.mineCol(st, e.color);
+    if (e.type === 'threeSixes') return;
+    if (e.dice === 6) {
+      this.noSix[e.color] = 0;
+      if (me) { if (st.sixes >= 2) FV.say('six_streak'); else FV.say('six', { chance: 0.65 }); }
+      else if (st.sixes >= 2) FV.say('brag', { chance: 0.3 });
+      return;
+    }
+    if (!me) return;
+    // still waiting for a six to bring a piece out
+    if (st.tokens[e.color].every(p => p === -1)) {
+      const n = this.noSix[e.color] = (this.noSix[e.color] || 0) + 1;
+      if (n >= 3 && n % 3 === 0) FV.say('no_six');
+    }
+  },
+  capture(st, e) {
+    if (!this.live()) return;
+    const meMoved = this.mineCol(st, e.player);
+    const meHit = (e.captures || []).some(c => this.mineCol(st, c.color));
+    if (meMoved) {
+      // a real choice that paid off gets the "what a move" lines now and then
+      const choices = this.prev ? new Set(R.legalMoves(this.prev).map(m => m.color + m.from)).size : 1;
+      FV.say(choices >= 2 && Math.random() < 0.4 && FV.has('good_move') ? 'good_move' : 'capture');
+    } else if (meHit) FV.say('captured');
+    else FV.say('brag', { chance: 0.3 });
+  },
+  home(st, e) {
+    if (!this.live()) return;
+    if (!this.mineCol(st, e.color)) { FV.say('brag', { chance: 0.25 }); return; }
+    const h = this.homeOf(st, e.color);
+    if (h >= 4) return;   // the win line comes with the results
+    FV.say(h === 3 ? 'one_left' : 'home', { chance: h === 3 ? 1 : 0.8 });
+  },
+  moved(st, e) {
+    const prev = this.prev;
+    if (!this.live() || !prev || (e.captures && e.captures.length) || e.to === R.HOME) return;
+    const c = e.color;
+    if (this.mineCol(st, e.player)) {
+      if (e.from === -1) { FV.say('token_out', { chance: 0.5 }); return; }
+      const abs = R.absPos(c, e.to);
+      const wasHunted = this.threatened(prev, c).has(e.token);
+      if (abs >= 0 && R.isSafeAbs(abs) && wasHunted) { FV.say('safe', { chance: 0.8 }); return; }
+      // the piece I just moved sits right behind someone's: they can feel it coming
+      const s2 = { ...st, turn: st.colors.indexOf(c), phase: 'move' };
+      let hunts = false;
+      for (let n = 1; n <= 6 && !hunts; n++) hunts = R.legalMoves(s2, n).some(m => m.token === e.token && m.color === c && m.captures.length);
+      if (hunts) FV.say('threat', { chance: 0.45 });
+    } else {
+      // someone stopped right in front of one of my pieces
+      for (const mc of st.colors) {
+        if (!this.mineCol(st, mc) || st.phase === 'over') continue;
+        const now = this.chances(st, mc).hit, before = this.chances(prev, mc).hit;
+        if ([...now].some(k => k.startsWith(c + ':' + e.token) && !before.has(k))) { FV.say('mistake', { chance: 0.35 }); break; }
+      }
+    }
+  },
+  after(st, myTurn) {
+    const prev = this.prev;
+    this.prev = st;
+    if (!this.live() || st.phase === 'over') return;
+    // was I well behind at some point (for the comeback line)?
+    const mineC = st.colors.filter(c => this.mineCol(st, c));
+    if (mineC.length && S.kind !== 'local') {
+      const my = Math.max(...mineC.map(c => this.homeOf(st, c)));
+      if (st.colors.some(c => !mineC.includes(c) && this.homeOf(st, c) - my >= 2)) this.behind = true;
+    }
+    if (!myTurn || st.phase !== 'roll' || this.saidSeq === st.seq) return;
+    this.saidSeq = st.seq;
+    this.clearHurry();
+    const c = st.colors[st.turn];
+    const seq = st.seq, still = () => this.live() && stateOf() && stateOf().seq === seq;
+    // before the roll: one piece left, a capture in reach, or a piece in danger
+    setTimeout(() => {
+      if (!still()) return;
+      const t = st.tokens[c], left = t.filter(p => p !== R.HOME);
+      if (this.homeOf(st, c) === 3 && left.length === 1 && left[0] >= R.LAST_TRACK) { if (FV.say('near_win', { chance: 0.7 })) return; }
+      const ns = this.chances(st, c).ns.filter(n => FV.has('need_' + n));
+      if (ns.length) { FV.say('need_' + ns[Math.floor(Math.random() * ns.length)], { chance: 0.85 }); return; }
+      if (this.threatened(st, c).size && (!prev || !this.threatened(prev, c).size || Math.random() < 0.3)) FV.say('danger', { chance: 0.55 });
+    }, 450);
+    // nudges when I take too long to roll
+    this.hurryT.push(setTimeout(() => { if (still() && stateOf().phase === 'roll') FV.say('hurry_1'); }, 8000));
+    this.hurryT.push(setTimeout(() => { if (still() && stateOf().phase === 'roll') FV.say('hurry_2'); }, 17000));
+  },
+  result(won) {
+    this.clearHurry();
+    const behind = this.behind;
+    setTimeout(() => FV.say(won ? (behind && FV.has('comeback') && Math.random() < 0.6 ? 'comeback' : 'win') : 'lose', { late: 1500 }), 750);
+  },
+};
+
 const game = {
   board: null,
   queue: [],
@@ -292,12 +426,13 @@ const game = {
       b.querySelector('.av').addEventListener('click', e => { e.stopPropagation(); if (b.dataset.seat != null && !b.classList.contains('empty')) openPlayerCard(+b.dataset.seat); });
     });
   },
-  stop() { if (this.hissing) { this.hissing.fadeOut(150); this.hissing = null; } this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); },
+  stop() { if (this.hissing) { this.hissing.fadeOut(150); this.hissing = null; } this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); FUN.clearHurry(); FV.stop(); },
   bar(color) { return $(`.pbar[data-corner="${this.board.screenCorner(color)}"]`); },
 
   begin(state) {
     this.stop();
     this.gameId = state.colors.join() + ':' + Date.now();
+    FUN.begin(state);
     const mine = mySeats();
     const myColor = mine.length ? state.colors[mine[0]] : 'red';
     this.board.setRotation((3 - { red: 0, green: 1, yellow: 2, blue: 3 }[myColor] + 4) % 4);
@@ -380,6 +515,7 @@ const game = {
       setTimeout(() => d.classList.remove('landed'), 400);
       this.dice[e.color] = e.dice;
       if (e.dice === 6) { sfx.six(); d.classList.add('six'); setTimeout(() => d.classList.remove('six'), 900); }
+      FUN.roll(st, e);   // v60
       if (e.type === 'noMove') { toast(e.dice === 6 ? 'চালার মতো গুটি নেই' : 'চাল নেই'); await wait(650); }
       if (e.type === 'threeSixes') { toast('পরপর তিন ছক্কা! পালা বাতিল'); await wait(900); }
     } else if (e.type === 'out') {
@@ -393,9 +529,10 @@ const game = {
         onStep: p => sfx.step(p),
         onHiss: () => { if (!this.hissing) this.hissing = sfx.cobra(); },
         onRetreat: () => { if (this.hissing) { this.hissing.fadeOut(700); this.hissing = null; } },
-        onCapture: () => { if (this.hissing) this.hissing.swell(); sfx.strike(); toast('🐍 সাপে কেটে দিল!'); vibrate([60, 40, 90]); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; },
-        onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); },
+        onCapture: () => { if (this.hissing) this.hissing.swell(); sfx.strike(); toast('🐍 সাপে কেটে দিল!'); vibrate([60, 40, 90]); shake(); if (mySeats().includes(e.player)) this.myCaps = (this.myCaps || 0) + 1; FUN.capture(st, e); },
+        onHome: () => { sfx.home(); toast('গুটি ঘরে পৌঁছাল!'); FUN.home(st, e); },
       });
+      FUN.moved(st, e);
     }
   },
 
@@ -453,7 +590,7 @@ const game = {
   afterState(st, last) {
     this.renderBars(st);
     if (!last) return;
-    if (st.phase === 'over') { setTimeout(() => this.result(st), 600); return; }
+    if (st.phase === 'over') { FUN.prev = st; FUN.clearHurry(); setTimeout(() => this.result(st), 600); return; }
     const mine = mySeats();
     const myTurn = mine.includes(st.turn);
     const color = st.colors[st.turn];
@@ -464,6 +601,7 @@ const game = {
     const name = lb.seats[st.turn].name;
     if (myTurn) this.lastMine = st.turn;
     if (myTurn) chatYield();   // v57: an open chat never hides the dice or the pieces on my turn
+    FUN.after(st, myTurn);   // v60
     if (myTurn && AUTO) setTimeout(() => {
       if (this.shownSeq !== st.seq) return;
       if (st.phase === 'roll') this.tapDice(bar); else { const m = chooseMove(st); if (m) this.tapMove(m); }
@@ -636,6 +774,7 @@ const game = {
     }
     this.myCaps = 0;
     won ? sfx.win() : sfx.lose();
+    if (!this.funSaid || this.funSaid !== gameKey) { this.funSaid = gameKey; FUN.result(won); }   // v60
     if (won) confetti();
     $('.trophy').textContent = won ? '🏆' : '🎲';
     $('#res-title').textContent = title;
@@ -674,7 +813,7 @@ const game = {
     el.style.animationDuration = ms + 'ms';
     b.appendChild(el);
     setTimeout(() => el.remove(), ms);
-    if (settings.aiVoice && settings.sfxOn) {
+    if (settings.aiVoice && settings.sfxOn && !FV.busy()) {
       const [pitch, rate] = seat.voice || [1, 1];
       if (!speak(tr(msg.text), { pitch, rate, volume: settings.sfxVol })) sfx.emoji();   // v56: in the player's own language
     } else sfx.emoji();
@@ -1847,6 +1986,7 @@ function renderSettings() {
   $('#tog-music').classList.toggle('on', settings.musicOn); $('#tog-sfx').classList.toggle('on', settings.sfxOn);
   $('#tog-gmusic').classList.toggle('on', settings.gameMusic);
   $('#tog-aivoice').classList.toggle('on', settings.aiVoice);
+  $('#tog-funvoice').classList.toggle('on', settings.funVoice !== false);
   $('#aivoice-note').hidden = !settings.aiVoice || canSpeak();
 }
 function renderLang() {
@@ -1860,7 +2000,7 @@ function wireSettings() {
     const l = $('#sel-lang').value;
     if (C.on()) cloud.setCountry(null, l);
     await setLang(l);
-    setVoiceLang(getLang());
+    setVoiceLang(getLang()); FV.setFunLang(getLang());
     renderLang();
   };
   $('#btn-settings').onclick = () => { sfx.unlock(); renderSettings(); overlay('settings', true); };
@@ -1869,6 +2009,10 @@ function wireSettings() {
   $('#ov-sound').onclick = e => { if (e.target.id === 'ov-sound') overlay('sound', false); };
   $('#snd-sfx').onclick = () => { setSetting('sfxOn', !settings.sfxOn); renderSound(); sfx.click(); };
   $('#snd-gmusic').onclick = () => { audioCtx(); const on = !(settings.gameMusic && settings.musicOn); setSetting('gameMusic', on); if (on && !settings.musicOn) setSetting('musicOn', true); renderSound(); playMusic(); };
+  // v60: the recorded fun lines, on by default; turning them on plays one so you hear what it is
+  const funToggle = after => { setSetting('funVoice', settings.funVoice === false); after(); if (settings.funVoice) { FV.setFunLang(getLang()); FV.say('start', { cool: 0, late: 3000 }); } else FV.stop(); };
+  $('#snd-fun').onclick = () => funToggle(renderSound);
+  $('#tog-funvoice').onclick = () => funToggle(renderSettings);
   $('#snd-ai').onclick = () => { setSetting('aiVoice', !settings.aiVoice); renderSound(); if (settings.aiVoice) speak(tr('আমি তৈরি!'), { volume: settings.sfxVol }); };
   $('#snd-mic').onclick = async () => { await toggleMic(); renderSound(); };
   $('#snd-spk').onclick = () => { toggleSpk(); renderSound(); };
@@ -1935,6 +2079,7 @@ function renderSound() {
   $('#snd-sfx .tog').classList.toggle('on', settings.sfxOn);
   $('#snd-gmusic .tog').classList.toggle('on', settings.gameMusic && settings.musicOn);
   $('#snd-ai .tog').classList.toggle('on', settings.aiVoice);
+  $('#snd-fun .tog').classList.toggle('on', settings.funVoice !== false);
   $('#snd-voice').classList.toggle('hidden', !V);
   $('#snd-novoice').classList.toggle('hidden', !!V);
   if (V) { $('#snd-mic .tog').classList.toggle('on', V.micOn); $('#snd-spk .tog').classList.toggle('on', V.speaker); }
@@ -3359,7 +3504,7 @@ function boot() {
   let seenSp = false; try { seenSp = sessionStorage.getItem('ludo:splash') === '1'; } catch {}
   if (sp && seenSp) sp.remove();
   else if (sp) sp.onclick = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); };
-  setLang(savedLang(), { save: false }).then(() => { setVoiceLang(getLang()); renderLang(); }, () => {});   // v51: the dropdown shows the language once it has loaded
+  setLang(savedLang(), { save: false }).then(() => { setVoiceLang(getLang()); FV.setFunLang(getLang()); renderLang(); }, () => {});   // v51: the dropdown shows the language once it has loaded
   applyFlags();
   heroStage();
   cloudStart();
@@ -3397,5 +3542,5 @@ function boot() {
   if (!PROFILE.name && curScreen === 'home') setTimeout(openProfile, 900);
 }
 
-window.__ludo = { get S() { return S; }, game, R, cloud };
+window.__ludo = { get S() { return S; }, game, R, cloud, FUN, FV };
 boot();

@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=60">
 </head>
 <body>
 <script>/* v59: in the Android app the ad strip's slot is ready before the first frame, so nothing jumps */try{if(localStorage.getItem('ludo:ad-slot')==='1'&&window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){var h=+localStorage.getItem('ludo:banner-h');document.documentElement.style.setProperty('--banner-h',(h>=32&&h<=120?h:60)+'px');document.body.classList.add('has-banner')}}catch(e){}</script>
@@ -200,6 +200,7 @@
       <button class="snd-row" id="snd-sfx"><span class="si">🔔</span><b>খেলার শব্দ</b><i class="tog"></i></button>
       <button class="snd-row" id="snd-gmusic"><span class="si">🎵</span><b>খেলার সময় গান</b><i class="tog"></i></button>
       <button class="snd-row" id="snd-ai"><span class="si">🗣️</span><b>AI-র কথা</b><i class="tog"></i></button>
+      <button class="snd-row" id="snd-fun"><span class="si">😄</span><b>মজার কথা</b><i class="tog"></i></button>
       <div id="snd-voice" class="hidden">
         <button class="snd-row" id="snd-mic"><span class="si">🎙️</span><b>আমার মাইক</b><i class="tog"></i></button>
         <button class="snd-row" id="snd-spk"><span class="si">🎧</span><b>অন্যদের কথা শোনা</b><i class="tog"></i></button>
@@ -292,6 +293,7 @@
       <div class="set-row"><span class="sl wide">🎲 খেলার সময়ও গান</span><button class="tog" id="tog-gmusic" aria-label="খেলার সময় গান চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl">🔔 শব্দ</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05"><button class="tog" id="tog-sfx" aria-label="শব্দ চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl wide">🗣️ AI-র কথা শোনো</span><button class="tog" id="tog-aivoice" aria-label="AI-র কথা চালু/বন্ধ"></button></div>
+      <div class="set-row"><span class="sl wide">😄 খেলার সময় মজার কথা</span><button class="tog" id="tog-funvoice" aria-label="মজার কথা চালু/বন্ধ"></button></div>
       <p class="fine" id="aivoice-note" hidden>এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।</p>
       <div class="set-row"><span class="sl">🎧 ভয়েস</span><input type="range" id="vol-voice" min="0" max="1" step="0.05"><span class="tog-sp"></span></div>
       <p class="fine">গানগুলো লুডু আড্ডার জন্য নিজে বানানো। খেলার সময় গান বন্ধ থাকে, চাইলে উপরে চালু করো। ভয়েস চ্যাট শুধু অনলাইন রুমে, মাইক চালু করলে তবেই অনুমতি চাওয়া হয়।</p>
@@ -427,6 +429,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=59"></script>
+<script type="module" src="src/app.js?v=60"></script>
 </body>
 </html>
