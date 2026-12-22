@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=64">
+<link rel="stylesheet" href="style.css?v=65">
 </head>
 <body>
 <script>/* v59: in the Android app the ad strip's slot is ready before the first frame, so nothing jumps */try{if(localStorage.getItem('ludo:ad-slot')==='1'&&window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){var h=+localStorage.getItem('ludo:banner-h');document.documentElement.style.setProperty('--banner-h',(h>=32&&h<=120?h:60)+'px');document.body.classList.add('has-banner')}}catch(e){}</script>
@@ -98,7 +98,7 @@
     <div class="card c-join">
       <h3><span class="ch-ic ic-join"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H20M17 12v3M20 12v2.5"/></svg></span>বন্ধুর রুমে যোগ দাও</h3>
       <input id="in-code" class="code-in" maxlength="5" placeholder="রুম কোড" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      <button class="primary blue" id="btn-join"><span class="bi">➜</span>যোগ দাও</button>
+      <div class="join-row"><button class="primary blue" id="btn-join"><span class="bi">➜</span>যোগ দাও</button><button class="watch-join" id="btn-watchjoin">👁 শুধু দেখো</button></div>
     </div>
   </section>
 
@@ -164,9 +164,10 @@
     </div>
     <div class="arena">
       <div class="bars top"><div class="pbar" data-corner="0"></div><div class="pbar" data-corner="1"></div></div>
-      <div class="board-wrap"><svg id="board"></svg><div class="toast" id="toast"></div></div>
+      <div class="board-wrap"><svg id="board"></svg><div class="toast" id="toast"></div><button class="watch-chip hidden" id="watch-chip" aria-label="যারা দেখছে"><span>👁</span><b id="watch-n">০</b></button><div class="watch-say" id="watch-say" aria-live="polite"></div></div>
       <div class="bars bottom"><div class="pbar" data-corner="3"></div><div class="pbar" data-corner="2"></div></div>
     </div>
+    <div class="watch-bar hidden" id="watch-bar"><div class="wb-emo" id="wb-emo"></div><button class="wb-btn" id="wb-cheer">📣 <span>উৎসাহ</span></button><button class="wb-btn hidden" id="wb-chat" aria-label="দর্শকদের চ্যাট">💬</button></div>
     <div class="emoji-pop hidden" id="emoji-pop"></div>
   </section>
 
@@ -195,6 +196,7 @@
       <button id="btn-settings2">সেটিংস (গান, শব্দ, ভয়েস)</button>
       <button id="btn-rules2">নিয়ম</button>
       <button id="btn-share2" class="hidden">বন্ধুকে লিংক পাঠাও</button>
+      <button id="btn-watchshare" class="hidden">👁 খেলা দেখার লিংক পাঠাও</button>
       <button id="btn-quit" class="danger">খেলা ছেড়ে দাও</button>
       <button id="btn-close-menu" class="primary">খেলায় ফেরো</button>
     </div>
@@ -339,6 +341,46 @@
       <p class="fine cz-fine" id="cz-fine">শুধু দেখতে আলাদা, খেলার নিয়ম সবার জন্য একই। কেনা বা পাওয়া জিনিস কয়েনে ফেরত হয় না।</p>
     </div>
   </div>
+  <div class="overlay hidden" id="ov-watch" role="dialog" aria-label="যারা দেখছে">
+    <div class="sheet watch-sheet">
+      <h3>👁 যারা দেখছে</h3>
+      <p class="ws-n" id="ws-n"></p>
+      <div class="ws-list hidden" id="ws-list"></div>
+      <button class="snd-row" id="ws-mute"><span class="si">🔇</span><b>দর্শকদের ইমোজি আর কথা বন্ধ</b><i class="tog"></i></button>
+      <p class="fine">দর্শকেরা শুধু দেখে। তারা চাল দিতে পারে না, কোনো গুটি দেখিয়ে দিতে পারে না, আর তাদের চ্যাট খেলোয়াড়েরা দেখে না।</p>
+      <button id="ws-share">🔗 দেখার লিংক পাঠাও</button>
+      <button id="ws-stop" class="danger hidden">দেখা বন্ধ করো</button>
+      <button class="primary" id="ws-x">ঠিক আছে</button>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-cheer" role="dialog" aria-label="উৎসাহ দাও">
+    <div class="sheet cheer-sheet">
+      <div class="ch-head"><b>📣 উৎসাহ দাও</b><button class="pc-x" id="cheer-x" aria-label="বন্ধ করো">✕</button></div>
+      <div class="cheer-lines" id="ch-lines"></div>
+      <p class="fine">সবাই শুনবে। কোন গুটি চালবে, সেটা কেউ বলে দিতে পারে না: লুডু নিজের বুদ্ধির খেলা।</p>
+    </div>
+  </div>
+  <div class="overlay hidden" id="ov-wchat" role="dialog" aria-label="দর্শকদের চ্যাট">
+    <div class="sheet chat-sheet">
+      <div class="ch-head"><b>💬 দর্শকদের চ্যাট</b><button class="pc-x" id="wc-x" aria-label="বন্ধ করো">✕</button></div>
+      <p class="wc-note">শুধু দর্শকেরা দেখে, খেলোয়াড়েরা দেখে না।</p>
+      <div class="ch-terms hidden" id="wc-terms">
+        <p class="ch-t-h">চ্যাট শুরুর আগে এই নিয়মগুলো মেনে নাও</p>
+        <ul>
+          <li>🚫 গালি, হুমকি, হয়রানি বা বুলিং নয়</li>
+          <li>🔞 যৌন বা অশ্লীল কথা নয়</li>
+          <li>📵 ফোন নম্বর, ঠিকানা, লিংক বা ব্যক্তিগত তথ্য নয়</li>
+          <li>💸 টাকা, কয়েন লেনদেন বা বাজির কথা নয়</li>
+        </ul>
+        <button class="primary" id="wc-accept">✓ নিয়ম মানি, চ্যাট খোলো</button>
+      </div>
+      <div class="ch-reasons hidden" id="wc-reasons"><small id="wc-r-h">কেন রিপোর্ট করছ?</small><button data-r="abuse">গালি দিচ্ছে</button><button data-r="annoy">বিরক্ত করছে</button><button data-r="other">অন্য কিছু</button></div>
+      <div class="ch-list" id="wc-list"></div>
+      <p class="ch-off hidden" id="wc-off">তোমার চ্যাট এখন বন্ধ করা আছে।</p>
+      <div class="ch-quick" id="wc-quick"></div>
+      <form class="ch-in" id="wc-form" autocomplete="off"><input id="wc-text" maxlength="120" placeholder="কিছু লেখো…" enterkeyhint="send" aria-label="বার্তা"><button class="primary" aria-label="পাঠাও">➤</button></form>
+    </div>
+  </div>
   <div class="overlay hidden" id="ov-chat" role="dialog" aria-label="চ্যাট">
     <div class="sheet chat-sheet">
       <div class="ch-head"><b>💬 চ্যাট</b><button class="pc-x" id="ch-x" aria-label="বন্ধ করো">✕</button></div>
@@ -440,6 +482,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=64"></script>
+<script type="module" src="src/app.js?v=65"></script>
 </body>
 </html>

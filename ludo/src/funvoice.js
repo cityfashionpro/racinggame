@@ -1,8 +1,8 @@
 // v60: the recorded fun lines. Each game moment has a few takes per language (src/voicepack.js);
 // one is picked at random, never the same take twice in a row. Only one line plays at a time,
 // lines keep a gap between them, and an important moment (a win, a capture) can cut in over a small one.
-import { PACK, WORDS } from './voicepack.js?v=64';
-import { audioCtx, bus, settings } from './audio.js?v=64';
+import { PACK, WORDS } from './voicepack.js?v=65';
+import { audioCtx, bus, settings } from './audio.js?v=65';
 
 // a moment with no take in this language uses the closest one
 const FALLBACK = { one_left: 'home', comeback: 'win', six_streak: 'six', good_move: 'capture', hurry_2: 'hurry_1' };
@@ -66,6 +66,28 @@ const on = () => settings.funVoice !== false && settings.sfxOn;
 /** A line is playing (the AI players keep quiet meanwhile). */
 export function busy() { return performance.now() < busyUntil; }
 export function stop() { try { cur && cur.stop(); } catch {} cur = null; busyUntil = 0; curPrio = 0; endAt = 0; }
+
+/** v65: say one given take (a watcher's cheer). It waits for nothing: if a line is playing it is skipped. */
+export async function sayTake(L, e, i) {
+  if (!on() || !PACK[L] || !PACK[L][e] || !PACK[L][e][i]) return false;
+  if (performance.now() < busyUntil) return false;
+  if (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking) return false;
+  const buf = await load(url(L, e, i));
+  const ctx = audioCtx();
+  if (!buf || !ctx || !on() || performance.now() < busyUntil) return false;
+  stop();
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const g = ctx.createGain();
+  g.gain.value = Math.max(0, Math.min(1.4, (settings.sfxVol ?? 1) * 1.05));
+  src.connect(g); g.connect(bus.master || ctx.destination);
+  src.start();
+  if (window.__fvlog) window.__fvlog.push(`cheer ${L}/${e}_${i + 1}`);
+  cur = src; curPrio = 60;
+  busyUntil = endAt = performance.now() + buf.duration * 1000;
+  src.onended = () => { if (cur === src) { cur = null; curPrio = 0; } };
+  return true;
+}
 
 /**
  * Say the line for this moment, maybe. chance: how often it is said at all; a line too late to fit

@@ -2,11 +2,11 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=64';
-import { chooseMove } from './bot.js?v=64';
-import { DEFAULT_AI, pickLine } from './ai.js?v=64';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=64';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=64';
+import * as R from './rules.js?v=65';
+import { chooseMove } from './bot.js?v=65';
+import { DEFAULT_AI, pickLine } from './ai.js?v=65';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=65';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=65';
 
 export const PROTO = 1;
 // v54: a player's photo travels as its storage path, and only one in their own folder counts
@@ -95,6 +95,8 @@ export class HostCore {
     // v61: how the game is won (classic, first capture, first piece home), and the AI strength the host picked (0 = each AI's own)
     this.win = R.WIN_RULES[restore && restore.win] ? restore.win : R.WIN_RULES[win] ? win : 'classic';
     this.aiLevel = [1, 2, 3].includes(aiLevel) ? aiLevel : 0;
+    // v65: how many watch this game (they only see it), and what to do with a watcher's cheer
+    this.wn = 0; this.onCheer = () => {}; this.onWatchOn = () => {};
     if (restore) {
       this.mode = restore.mode;
       this.seats = restore.seats.map(s => ({ ...s, connected: s.pid === me.pid || s.kind === 'bot' || (local && s.kind === 'human') }));
@@ -117,7 +119,7 @@ export class HostCore {
   setVariant(v) { if (this.state || !R.VARIANTS[v] || v === this.variant) return; this.variant = v; this.publish(); }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, level: s.kind === 'bot' ? s.level || 2 : undefined, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, level: s.kind === 'bot' ? s.level || 2 : undefined, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win, wn: this.wn };
   }
 
   stateMsg() {
@@ -383,6 +385,16 @@ export class HostCore {
     this.onEmoji(msg);
   }
 
+  // v65: watchers. Their count goes to the players with the lobby; a cheer (already checked and
+  // slowed down by the watch room) reaches every player and watcher. Nothing here touches the game.
+  setWatchers(n) { n = Math.max(0, n | 0); if (n === this.wn) return; this.wn = n; this.publish(false); }
+  cheer(m) {
+    if (!m || (typeof m.e !== 'string' && !Number.isInteger(m.l))) return;
+    const msg = { t: 'cheer', e: m.e, l: m.l, n: String(m.n || '').slice(0, 16), a: [...String(m.a || '')].slice(0, 2).join('') };
+    this.broadcastRaw(msg);
+    this.onCheer(msg);
+  }
+
   // v33: who is talking in the voice chat, sent only when it changes
   onTalk() {}
   setTalking(seats) {
@@ -454,6 +466,7 @@ export class HostCore {
       case 'mic': this.setMic(pid, !!msg.on); break;
       case 'sync': this.send(pid, this.lobbyMsg()); if (this.state) this.send(pid, this.stateMsg()); break;
       case 'bye': this.leave(pid, true); break;
+      case 'watchon': if (this.seats.some(s => s.pid === pid)) this.onWatchOn(); break;   // v65: a player wants to share the watch link
     }
   }
 
@@ -472,6 +485,7 @@ export class ClientCore {
     this.onThrow = onThrow;
     this.onFull = onFull;
     this.onRematch = onRematch;
+    this.onCheer = () => {}; this.onWatch = () => {};
     this.lobby = null;
     this.state = null;
     this.seat = -1;
@@ -503,6 +517,8 @@ export class ClientCore {
       case 'chat': { const text = cleanChat(msg.text); if (text) this.onChat({ from: msg.from | 0, to: msg.to == null || msg.to < 0 ? -1 : msg.to | 0, text, id: msg.id | 0 }); break; }
       case 'say': if (typeof msg.text === 'string') this.onSay({ seat: msg.seat | 0, text: msg.text.slice(0, 140) }); break;
       case 'full': this.onFull(msg); break;
+      case 'cheer': this.onCheer({ e: typeof msg.e === 'string' ? msg.e.slice(0, 8) : undefined, l: Number.isInteger(msg.l) ? msg.l : undefined, n: String(msg.n || '').slice(0, 16), a: [...String(msg.a || '')].slice(0, 2).join('') }); break;
+      case 'wcount': case 'wwelcome': case 'wslow': case 'wfull': case 'wchat': this.onWatch(msg); break;
       case 'rematch': this.state = null; this.onRematch(); this.onChange(this); break;
     }
   }
@@ -514,4 +530,5 @@ export class ClientCore {
   throwItem(to, item) { this.sendRaw({ t: 'throw', to, item }); }
   chat(to, text) { this.sendRaw({ t: 'chat', to, text }); }
   mic(on) { this.sendRaw({ t: 'mic', on: !!on }); }
+  watchOn() { this.sendRaw({ t: 'watchon' }); }
 }

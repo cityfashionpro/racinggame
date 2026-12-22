@@ -1,24 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=64';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=64';
-import { Board, PAL } from './board.js?v=64';
-import { sfx, sound, setSound } from './sound.js?v=64';
-import { chooseMove } from './bot.js?v=64';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=64';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=64';
-import { music } from './music.js?v=64';
-import { VoiceHost, VoiceClient } from './voice.js?v=64';
-import { cloud } from './cloud.js?v=64';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=64';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=64';
-import * as FV from './funvoice.js?v=64';
-import { CONFIG } from './config.js?v=64';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=64';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=64';
-import { probe, Door } from './match.js?v=64';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=64';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=64';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=64';
+import * as R from './rules.js?v=65';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=65';
+import { Board, PAL } from './board.js?v=65';
+import { sfx, sound, setSound } from './sound.js?v=65';
+import { chooseMove } from './bot.js?v=65';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=65';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=65';
+import { music } from './music.js?v=65';
+import { VoiceHost, VoiceClient } from './voice.js?v=65';
+import { cloud } from './cloud.js?v=65';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=65';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=65';
+import * as FV from './funvoice.js?v=65';
+import { CONFIG } from './config.js?v=65';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=65';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=65';
+import { probe, Door } from './match.js?v=65';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=65';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=65';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=65';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=65';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -197,7 +198,7 @@ function netbar(text, ok = false, ms = 0) {
 // One active session: {kind: 'local'|'host'|'client', host?, client?, peer?}
 let S = null;
 
-function lobbyOf() { return S.kind === 'client' ? S.client.lobby : S.host.lobbyMsg(); }
+function lobbyOf() { return S.client ? S.client.lobby : S.host.lobbyMsg(); }
 // the room code as five letter tiles
 function setRoomCode(code) {
   const el = $('#room-code');
@@ -225,8 +226,9 @@ function decorateModes() {
   });
 }
 
-function stateOf() { return S.kind === 'client' ? S.client.state : S.host.state; }
-function deadlineOf() { return S.kind === 'client' ? S.client.deadline : (S.host.turnDeadline || 0); }
+function stateOf() { return S.client ? S.client.state : S.host.state; }
+function deadlineOf() { return S.client ? S.client.deadline : (S.host.turnDeadline || 0); }
+const watching = () => !!S && S.kind === 'watch';
 /** seat indices this device plays */
 function mySeats() {
   const lb = lobbyOf();
@@ -236,6 +238,7 @@ function mySeats() {
 function seatPid(i) { return lobbyOf().seats[i].pid; }
 
 function act(seat, action) {
+  if (watching()) return;   // v65: a watcher never plays
   if (S.kind === 'client') {
     if (action.type === 'roll') { game.preRoll(stateOf()?.colors[seat]); S.client.roll(); } else S.client.move(action.color, action.token);
   } else {
@@ -252,18 +255,20 @@ function throwFromSeat() {
 }
 function sendThrow(to, item) {
   const now = Date.now();
-  if (now < throwReady) return false;
+  if (watching() || now < throwReady) return false;
   throwReady = now + THROW_GAP + 300;
   if (S.kind === 'client') S.client.throwItem(to, item);
   else S.host.throwItem(seatPid(throwFromSeat()), to, item);
   return true;
 }
 function sendEmoji(e) {
+  if (watching()) return;
   if (S.kind === 'client') S.client.emoji(e);
   else S.host.emoji(S.kind === 'local' ? seatPid(game.lastMine ?? mySeats()[0]) : PID, e);
 }
 
 function endSession() {
+  closeHub();
   if (!S) return;
   if (S.kind === 'host' && cloud.ready) cloud.roomEnd(S.code);
   voiceStop();
@@ -653,7 +658,7 @@ const game = {
     } else this.lagAt = 0;
     if (this.sentFor === st.seq && st.seq === this.shownSeq) {
       if (!this.sentAt) this.sentAt = now;
-      else if (now - this.sentAt > (S.kind === 'client' ? 6000 : 2500)) { this.sentFor = -1; this.sentAt = 0; this.afterState(st, true); }
+      else if (now - this.sentAt > (S.client ? 6000 : 2500)) { this.sentFor = -1; this.sentAt = 0; this.afterState(st, true); }
     } else this.sentAt = 0;
     // a sheet left open over the game (with nothing to do there) is closed when it's my turn
     const mine = mySeats().includes(st.turn) && st.phase !== 'over';
@@ -693,7 +698,7 @@ const game = {
         const dl = deadlineOf();
         if (dl) {
           const left = Math.max(0, dl - Date.now());
-          const total = (S.kind === 'client' ? S.client.turnMs : S.host.timing.turnMs) || DEFAULT_TIMING.turnMs;
+          const total = (S.client ? S.client.turnMs : S.host.timing.turnMs) || DEFAULT_TIMING.turnMs;
           const frac = Math.min(1, left / total);
           const bar = this.bar(st.colors[st.turn]);
           const ring = bar.querySelector('.ring');
@@ -800,12 +805,12 @@ const game = {
       const home = st.tokens[c].filter(p => p === R.HOME).length;
       return `<li><span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)}${lb.seats[i].kind === 'bot' ? AI_BADGE : ''} <small>(${COLOR_BN[c]}, ঘরে ${bn(home)}/৪)</small></li>`;
     }).join('');
-    const canAgain = S.kind !== 'client';
+    const canAgain = !S.client;
     $('#btn-again').classList.toggle('hidden', !canAgain);
     $('#btn-again').textContent = S.kind === 'host' ? 'আবার খেলো (রুমে ফেরো)' : 'আবার খেলো';
     if (!canAgain) $('#res-list').insertAdjacentHTML('afterend', '');
     overlay('result', true);
-    setBanner(S.kind === 'client' ? 'হোস্ট চাইলে আবার শুরু করবে' : 'খেলা শেষ');
+    setBanner(watching() ? 'খেলা শেষ, আবার শুরু হলে এখানেই দেখবে' : S.kind === 'client' ? 'হোস্ট চাইলে আবার শুরু করবে' : 'খেলা শেষ');
   },
 
   // v63: a speech bubble over a player's picture, for ms milliseconds
@@ -922,6 +927,7 @@ function onChange() {
   if (S.kind === 'local') store.set('local', S.host.snapshot());
   if (S.kind === 'host') { store.set('host', { code: S.code, t: Date.now(), snap: S.host.snapshot() }); syncRoom(); }
   if (S.kind === 'client' && lb && !tableGate(lb)) return;
+  watchUi();
   if (st) {
     if (game.gameId == null) game.begin(st);
     else game.push(st);
@@ -952,7 +958,7 @@ function seatCard(s, i, mode, extra = {}, where = '') {
 function renderLobby(lb) {
   if (!lb) return;
   const isHost = S.kind === 'host';
-  setRoomCode(S.code || lb.code || '-----');
+  setRoomCode(watching() ? '👁' : S.code || lb.code || '-----');
   $('#seg-lobby-mode').classList.toggle('hidden', !isHost);
   $$('#seg-lobby-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === lb.mode));
   const vq = lb.variant === 'quick';
@@ -970,14 +976,15 @@ function renderLobby(lb) {
   $$('#lobby-seats .seat').forEach(b => b.onclick = () => {
     const i = +b.dataset.seat, s = lb.seats[i];
     if (isHost) { if (s.kind === 'open') { if (aiOn() && !(lb.entry > 0)) S.host.setSeatKind(i, 'bot'); } else if (s.kind === 'bot') S.host.setSeatKind(i, 'open'); }
-    else if (s.kind === 'open') S.client.sit(i);
+    else if (s.kind === 'open' && !watching()) S.client.sit(i);
   });
   $('#btn-start').classList.toggle('hidden', !isHost);
   $('#btn-start').disabled = open > 0;
   const modeTxt = MODE_HINT[lb.mode] || '';
   $('#lobby-hint').textContent = isHost
     ? (open ? `${modeTxt} বন্ধুদের কোড বা লিংক পাঠাও।${aiOn() && !(lb.entry > 0) ? ' খালি ঘরে AI খেলোয়াড়ও বসাতে পারো।' : ''}` : `${modeTxt} সবাই তৈরি, শুরু করো!`)
-    : `${modeTxt} হোস্ট খেলা শুরু করবে।`;
+    : watching() ? 'তুমি দেখছ। খেলা শুরু হলে বোর্ড দেখা যাবে।' : `${modeTxt} হোস্ট খেলা শুরু করবে।`;
+  if (watching()) $('#btn-share2').classList.add('hidden');
   const le = $('#lobby-entry');
   le.classList.toggle('hidden', !(lb.entry > 0));
   if (lb.entry > 0) le.innerHTML = `<span class="coin"></span><b>প্রবেশ ফি ${bn(lb.entry)} কয়েন</b><small>জিতলে পাবে ${bn(tablePay(lb.entry, lb.mode).win)} কয়েন, অ্যাডমিন ফি ${bn(tableCfg().fee)}%। কয়েন টাকায় তোলা যায় না।</small>`;
@@ -1078,8 +1085,11 @@ function renderSetupSeats() {
 }
 function startLocal(restore = null) {
   endSession();
-  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, timing: gameTiming(), ai: aiList(), aiLevel: aiLevel(), variant: quickOn() ? setupVariant : 'classic', win: setupWin, sixFor, onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m) });
+  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, timing: gameTiming(), ai: aiList(), aiLevel: aiLevel(), variant: quickOn() ? setupVariant : 'classic', win: setupWin, sixFor, broadcast: m => hubFeed(m), onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m) });
   S = { kind: 'local', host };
+  hostWatchHooks(host);
+  const wc = store.get('wcode');   // a watch link shared before the app restarted keeps working
+  if (restore && wc && wc.code && Date.now() - wc.t < 3 * 3600e3) openHub(wc.code);
   if (!restore) {
     setupSeats.forEach((s, i) => {
       if (i === 0) return;
@@ -1246,7 +1256,7 @@ function startHost(mode, restore = null, code = null) {
     onError: (type) => {
       if (type === 'unavailable-id') {
         if (restore) { netbar('আগের রুম আবার খুলছি…'); setTimeout(() => { try { net.peer.destroy(); } catch {} net.open(); }, 4000); }
-        else { const nc = makeCode(); net.code = nc; S.code = nc; host.code = nc; try { net.peer.destroy(); } catch {} net.open(); setUrl(nc); onChange(); }
+        else { const nc = makeCode(); net.code = nc; S.code = nc; host.code = nc; try { net.peer.destroy(); } catch {} net.open(); setUrl(nc); if (HUB) { closeHub(); openHub(nc); } onChange(); }
       } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
         netbar('সার্ভারের সাথে সংযোগ নেই। ' + ICE_HINT);
       } else if (type === 'browser-incompatible') {
@@ -1256,12 +1266,14 @@ function startHost(mode, restore = null, code = null) {
   });
   host = new HostCore({
     me: me(), mode, code, restore, timing: gameTiming(), ai: aiList(), entry: tableOn() ? onlineEntry : 0, variant: MM || !quickOn() ? 'classic' : roomVariant, sixFor, win: onlineWin, aiLevel: aiLevel(),
-    send: (pid, m) => net.send(pid, m), broadcast: m => net.broadcast(m),
+    send: (pid, m) => net.send(pid, m), broadcast: m => { net.broadcast(m); hubFeed(m); },
     onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m),
     onChat: m => onChat(m), chat: { on: chatCfgOn(), free: chatFree() },
   });
   host.onTalk = m => { talkSeats = m.seats; showTalking(); };
   S = { kind: 'host', host, net, code };
+  hostWatchHooks(host);
+  if (!MM && watchOn()) setTimeout(() => { if (S && S.host === host) openHub(S.code); }, 1500);   // v65: anyone with the room code can watch
   setUrl(code);
   $('#btn-share2').classList.remove('hidden');
   if (restore && restore.state) { netbar('খেলা আবার চালু হলো', true, 2500); }
@@ -1300,6 +1312,7 @@ function startClient(code) {
     onRematch: () => overlay('result', false),
   });
   client.onTalk = m => { talkSeats = m.seats; showTalking(); };
+  client.onCheer = m => showCheer(m);
   S = { kind: 'client', client, net, code };
   store.set('room', { code, t: Date.now() });
   setUrl(code);
@@ -1462,7 +1475,7 @@ function tableGate(lb) {
 }
 // hold this player's entry when the game starts (the host's upload can lag a moment)
 function stakeTick(lb, st) {
-  if (!lb || !(lb.entry > 0) || S.kind === 'local' || !C.on() || st.phase === 'over') return;
+  if (!lb || !(lb.entry > 0) || S.kind === 'local' || watching() || !C.on() || st.phase === 'over') return;
   if (STAKE && STAKE.gid === game.gameId) return;
   const my = STAKE = { gid: game.gameId, code: S.code, entry: lb.entry, state: 'holding' };
   my.done = (async () => {
@@ -1924,7 +1937,7 @@ let throwTab = 0;
 function renderThrows(i) {
   const box = $('#pcd-throws'), st = stateOf();
   const allowed = !C.on() || (cloud.cfg('throws_enabled', true) !== false && cloud.cfg('throws_enabled', true) !== 'false');
-  const show = allowed && st && st.phase !== 'over' && throwFromSeat() !== i && !(S.kind !== 'local' && mySeats().includes(i));
+  const show = allowed && !watching() && st && st.phase !== 'over' && throwFromSeat() !== i && !(S.kind !== 'local' && mySeats().includes(i));
   box.classList.toggle('hidden', !show);
   if (!show) return;
   const tabs = box.querySelector('.pt-tabs'), row = box.querySelector('.pt-row');
@@ -2602,6 +2615,273 @@ function chatWire() {
     renderChat();
   };
   $$('#ch-reasons button').forEach(b => b.onclick = () => reportChat(b.dataset.r));
+}
+
+// ---------- v65: watching a game ----------
+// The device that runs the game (the online host, or the phone with a local or AI game) opens a
+// second door just for watchers ('w' + code). Watchers get the board as the players see it, never
+// the players' chat, ids or photos, and nothing they send reaches the game. They may send an emoji
+// or a ready cheer line a few times a minute; signed-in watchers may also chat among themselves.
+let HUB = null, HUBN = { n: 0, list: [] }, WS = { n: 0, chat: false, free: true, msgs: [], unread: 0, slowUntil: 0, flag: null };
+const cfgYes = (k) => !(C.on() || cloud.enabled) || (cloud.cfg(k, true) !== false && cloud.cfg(k, true) !== 'false');
+const watchOn = () => cfgYes('watch_enabled');
+const watchChatOn = () => chatCfgOn() && cfgYes('watch_chat_enabled');
+const watchMuted = () => !!store.get('mute_watch');
+const watchAcct = () => !!(C.on() && cloud.ready && cloud.uid && !cloud.isGuest());
+function watchUrl(code) { return (isNativeApp() ? WEB_URL : location.origin + location.pathname) + '?w=' + code; }
+// what the host shows its players also goes to the watchers, cleaned
+function hubFeed(m) {
+  if (!HUB || !HUB.net) return;
+  const w = forWatchers(m);
+  if (w) HUB.net.broadcast(w);
+}
+function hostWatchHooks(host) {
+  host.onCheer = m => showCheer(m);
+  host.onWatchOn = () => { if (S && S.host === host && S.kind === 'host') { S.watchStop = false; openHub(S.code); } };
+}
+function openHub(code) {
+  if (!S || !S.host || !code || typeof Peer === 'undefined' || !watchOn()) return null;
+  if (HUB && HUB.code === code && HUB.host === S.host) return HUB;
+  closeHub();
+  const host = S.host;
+  const hub = HUB = { code, host, open: false };
+  const send = (wid, m) => { if (hub.net && m) hub.net.send(wid, m); };
+  hub.room = new WatchRoom({
+    send, toAll: m => hub.net && hub.net.broadcast(m),
+    cheer: m => host.cheer(m),
+    onCount: (n, list) => { if (HUB !== hub) return; HUBN = { n, list }; host.setWatchers(n); renderWatchSheet(); },
+    chatOn: () => watchChatOn(), chatFree: () => chatFree(),
+  });
+  const catchUp = wid => { send(wid, forWatchers(host.lobbyMsg())); if (host.state) send(wid, host.stateMsg()); };
+  hub.net = new PeerHostNet('w' + code, {
+    onOpen: () => { hub.open = true; dbg('watch door ' + code); },
+    onData: (wid, m) => {
+      if (HUB !== hub || !m) return;
+      if (m.t === 'hello') { if (hub.room.join(wid, m)) catchUp(wid); return; }
+      if (m.t === 'sync') { catchUp(wid); return; }
+      hub.room.handle(wid, m);
+    },
+    onClose: wid => { if (HUB === hub) hub.room.leave(wid); },
+    onError: type => {
+      // a local game's watch code taken by someone else: pick another
+      if (type === 'unavailable-id' && HUB === hub && S && S.kind === 'local') { closeHub(); openHub(makeCode()); }
+    },
+  });
+  if (S.kind === 'local') { S.wcode = code; store.set('wcode', { code, t: Date.now() }); }
+  return hub;
+}
+// stop: the player closed watching (the watchers are told); otherwise the game itself is ending
+function closeHub(stop = false) {
+  const hub = HUB;
+  if (!hub) return;
+  HUB = null; HUBN = { n: 0, list: [] };
+  try { hub.net && hub.net.destroy(); } catch {}
+  if (stop) { store.del('wcode'); if (S) S.wcode = null; try { hub.host.setWatchers(0); } catch {} }
+  else hub.host.wn = 0;
+}
+function canShareWatch() { return watchOn() && !!S && ['local', 'host', 'client'].includes(S.kind) && typeof Peer !== 'undefined'; }
+async function shareWatch() {
+  if (!canShareWatch()) return;
+  let code;
+  if (S.kind === 'client') { S.client.watchOn(); code = S.code; }
+  else {
+    if (S.kind === 'host') S.watchStop = false;
+    const hub = openHub(S.kind === 'local' ? (S.wcode || makeCode()) : S.code);
+    if (!hub) { message('এখন খেলা দেখার লিংক চালু করা যাচ্ছে না।'); return; }
+    code = hub.code;
+  }
+  renderWatchSheet();
+  const url = watchUrl(code);
+  const text = `লুডু আড্ডায় আমার খেলা দেখো! দেখার কোড: ${code}`;
+  if (navigator.share) { try { await navigator.share({ title: 'লুডু আড্ডা', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  copy(url, 'দেখার লিংক কপি হয়েছে');
+}
+
+// a cheer arrives (emoji or a ready line): a bubble by the watchers' eye, and the line's recorded voice
+let cheerT = null;
+function showCheer(m) {
+  if (!m || watchMuted() || curScreen !== 'game') return;
+  const L = getLang();
+  const text = m.e ? m.e : cheerText(m.l, L);
+  if (!text) return;
+  const box = $('#watch-say');
+  box.innerHTML = `<span class="ws-who" data-no-tr>${esc(m.a || '👤')} ${esc(m.n || 'অতিথি')}</span><b${m.e ? '' : ' data-no-tr'}>${esc(text)}</b>`;
+  box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
+  clearTimeout(cheerT); cheerT = setTimeout(() => box.classList.remove('show'), m.e ? 2200 : 3200);
+  if (m.e) sfx.emoji();
+  else { const t = cheerTake(m.l, L); if (t) FV.sayTake(t[0], t[1], t[2]); }
+}
+
+// the watcher's own session
+function startWatch(code) {
+  refreshTurn();
+  if (typeof Peer === 'undefined') { message('অনলাইন খেলার ফাইল লোড হয়নি। পেজটা আবার খোলো।'); return; }
+  mmStop();
+  endSession();
+  WS = { n: 0, chat: false, free: true, msgs: [], unread: 0, slowUntil: 0, flag: null, code };
+  let client;
+  const net = new PeerClientNet('w' + code, {
+    onOpen: () => { netbar('খেলার সাথে যুক্ত হলাম', true, 1500); client.hello(); },
+    onData: m => client.handle(m),
+    onStatus: s => {
+      if (!S || S.net !== net) return;
+      if (s === 'nohost') netbar(S.client.lobby ? 'খেলার সাথে সংযোগ নেই, আবার চেষ্টা করছি…' : `খেলা ${code} খুঁজছি… যে খেলছে তার অ্যাপ খোলা আছে তো?`);
+      else if (s === 'lost') netbar('সংযোগ কেটে গেছে, আবার জোড়া লাগাচ্ছি…');
+      else if (s === 'net') netbar('ইন্টারনেট নেই? আবার চেষ্টা করছি…');
+      else if (s === 'p2p') netbar('খেলা পাওয়া গেছে, কিন্তু সরাসরি জোড়া লাগছে না। আবার চেষ্টা করছি…', false, 6000);
+      else if (s === 'closed') { endSession(); message('খেলা দেখা বন্ধ হয়ে গেছে।', goHome); }
+      else if (s === 'giveup') { endSession(); message('খেলাটা পাওয়া গেল না। কোডটা ঠিক আছে কিনা দেখো।', goHome); }
+    },
+  });
+  client = new ClientCore({ me: me(), send: m => net.send(m), onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m), onRematch: () => overlay('result', false) });
+  client.hello = () => net.send({ t: 'hello', watch: 1, pid: PID, name: myName(), avatar: PROFILE.avatar || '', uid: cloud.ready ? cloud.uid || '' : '', acct: watchAcct() });
+  client.onCheer = m => showCheer(m);
+  client.onWatch = m => onWatchMsg(m);
+  S = { kind: 'watch', client, net, code };
+  history.replaceState(null, '', '?w=' + code + (TAB ? '&tab=' + TAB : ''));
+  setRoomCode('👁');
+  $('#lobby-seats').innerHTML = '';
+  $('#lobby-hint').textContent = 'খেলার সাথে যুক্ত হচ্ছি…';
+  $('#lobby-entry').classList.add('hidden');
+  for (const id of ['#btn-start', '#seg-lobby-mode', '#seg-lobby-var', '#seg-lobby-win', '#btn-share2']) $(id).classList.add('hidden');
+  $('#scr-lobby').classList.add('watching');
+  show('lobby');
+  watchUi();
+  netbar(`খেলা ${code} খুঁজছি…`);
+}
+function onWatchMsg(m) {
+  if (!watching()) return;
+  switch (m.t) {
+    case 'wwelcome': WS.chat = !!m.chat && watchAcct(); WS.free = m.free !== false; WS.n = m.n | 0; break;
+    case 'wcount': WS.n = m.n | 0; break;
+    case 'wslow': WS.slowUntil = Date.now() + Math.min(60000, m.ms | 0); toast('একটু থামো, একটু পরে আবার পাঠাতে পারবে'); break;
+    case 'wfull': endSession(); message(`এই খেলা এখন অনেকে দেখছে (সবচেয়ে বেশি ${bn(WATCH_MAX)} জন)। একটু পরে আবার চেষ্টা করো।`, goHome); return;
+    case 'wchat': {
+      const text = cleanChat(m.text);
+      if (!text || (m.uid && mutedSet().has(m.uid))) return;
+      const mine = m.from === PID.slice(0, 24);
+      WS.msgs.push({ id: m.id | 0, n: String(m.n || '').slice(0, 16), a: [...String(m.a || '')].slice(0, 2).join(''), uid: String(m.uid || '').slice(0, 36), text, mine });
+      if (WS.msgs.length > 80) WS.msgs.shift();
+      if (!$('#ov-wchat').classList.contains('hidden')) renderWChat(); else if (!mine) WS.unread++;
+      break;
+    }
+  }
+  watchUi();
+}
+// the eye on the board (how many watch), and the watcher's own bar
+function watchUi() {
+  if (!S) return;
+  const w = watching(), lb = lobbyOf();
+  $('#scr-game').classList.toggle('watching', w);
+  $('#scr-lobby').classList.toggle('watching', w);
+  $('#watch-bar').classList.toggle('hidden', !w);
+  const n = w ? Math.max(1, WS.n) : S.host ? HUBN.n : (lb && lb.wn) || 0;
+  $('#watch-chip').classList.toggle('hidden', !n);
+  $('#watch-chip').classList.toggle('muted', watchMuted());
+  $('#watch-n').textContent = bn(n);
+  if (w) { $('#wb-chat').classList.toggle('hidden', !WS.chat); $('#wb-chat').dataset.n = WS.unread ? (WS.unread > 9 ? '৯+' : bn(WS.unread)) : ''; }
+}
+function renderWatchSheet() {
+  if (!S) return;
+  const w = watching(), lb = lobbyOf();
+  const n = w ? Math.max(1, WS.n) : S.host ? HUBN.n : (lb && lb.wn) || 0;
+  $('#ws-n').textContent = n ? `এখন ${bn(n)} জন দেখছে।` : 'এখন কেউ দেখছে না।';
+  const list = !w && S.host ? HUBN.list : [];
+  $('#ws-list').innerHTML = list.map(x => `<span data-no-tr>${esc(x.avatar || '👤')} ${esc(x.name)}</span>`).join('');
+  $('#ws-list').classList.toggle('hidden', !list.length);
+  $('#ws-mute').classList.toggle('on', watchMuted());
+  $('#ws-share').classList.toggle('hidden', w || !canShareWatch());
+  $('#ws-stop').classList.toggle('hidden', w || !HUB);
+  watchUi();
+}
+function openCheer() {
+  if (!watching()) return;
+  $('#ch-lines').innerHTML = CHEERS.map((c, i) => `<button data-l="${i}" data-no-tr>${esc(cheerText(i, getLang()))}</button>`).join('');
+  $$('#ch-lines button').forEach(b => b.onclick = () => { sendCheer({ l: +b.dataset.l }); overlay('cheer', false); });
+  overlay('cheer', true);
+}
+function sendCheer(c) {
+  if (!watching()) return;
+  if (Date.now() < WS.slowUntil) { toast('একটু থামো, একটু পরে আবার পাঠাতে পারবে'); return; }
+  sfx.click();
+  S.net.send({ t: 'cheer', ...c });
+  WS.slowUntil = Date.now() + 1500;   // the host says how long to wait if it's too soon
+}
+// the watchers' chat: signed-in watchers only, and the players never see it
+function openWChat() {
+  if (!watching() || !WS.chat) return;
+  WS.unread = 0;
+  overlay('wchat', true);
+  renderWChat();
+  watchUi();
+}
+function renderWChat() {
+  const terms = !chatTermsOk();
+  $('#wc-terms').classList.toggle('hidden', !terms);
+  for (const id of ['#wc-list', '#wc-quick', '#wc-form', '#wc-reasons']) $(id).classList.toggle('gone', terms);
+  if (terms) return;
+  const blocked = chatBlocked();
+  $('#wc-list').innerHTML = WS.msgs.length ? WS.msgs.map(m => `<div class="ch-msg${m.mine ? ' me' : ''}">${m.mine ? '' : `<span class="ch-from" data-no-tr><span class="ch-av">${esc(m.a || '👤')}</span>${esc(m.n)}</span>`}<p${WATCH_QUICK.includes(m.text) ? '' : ' data-no-tr'}>${esc(m.text)}</p>${m.mine ? '' : `<button class="ch-flag" data-id="${m.id}" aria-label="এই বার্তা রিপোর্ট করো">🚩</button>`}</div>`).join('')
+    : '<p class="ch-empty">অন্য দর্শকদের কিছু বলো 👋</p>';
+  $$('#wc-list .ch-flag').forEach(b => b.onclick = () => {
+    const m = WS.msgs.find(x => String(x.id) === b.dataset.id && !x.mine);
+    if (!m) return;
+    sfx.click(); WS.flag = m;
+    $('#wc-r-h').textContent = `${m.n}-এর এই বার্তা কেন রিপোর্ট করছ?`;
+    $('#wc-reasons').classList.remove('hidden');
+  });
+  if (!WS.flag) $('#wc-reasons').classList.add('hidden');
+  const box = $('#wc-list'); box.scrollTop = box.scrollHeight;
+  $('#wc-form').classList.toggle('hidden', !WS.free || blocked);
+  $('#wc-quick').classList.toggle('hidden', blocked);
+  $('#wc-off').classList.toggle('hidden', !blocked);
+}
+let wcLast = 0;
+function sendWChat(text) {
+  if (!watching() || !WS.chat || chatBlocked()) return false;
+  const raw = String(text || '').trim(), clean = cleanChat(raw);
+  if (!clean) return false;
+  if (Date.now() - wcLast < CHAT_GAP + 150) { toast('একটু থেমে লেখো'); return false; }
+  wcLast = Date.now();
+  if (wasCleaned(raw, clean)) netbar('কিছু শব্দ, নম্বর বা লিংক ঢেকে দেওয়া হয়েছে', false, 3000);
+  S.net.send({ t: 'wchat', text: clean });
+  return true;
+}
+async function reportWChat(reason) {
+  const m = WS.flag;
+  WS.flag = null;
+  if (!m) return;
+  const block = () => { if (m.uid) setMuted({ uid: m.uid }, true); WS.msgs = WS.msgs.filter(x => !m.uid || x.uid !== m.uid); };
+  if (!m.uid || !C.on()) { block(); message('দর্শককে তোমার জন্য ব্লক করা হলো।'); renderWChat(); return; }
+  const lines = [m.text, ...WS.msgs.filter(x => x.uid === m.uid && x.id !== m.id).slice(-5).map(x => x.text)];
+  try {
+    const r = await cloud.reportChat(m.uid, 'w' + (S && S.code), reason, lines.map(t => '[দর্শক] ' + t));
+    block();
+    message(r && r.ok ? `রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ। ${m.n}-কে তোমার জন্য ব্লক করা হলো।` : 'রিপোর্ট পাঠানো গেল না। দর্শককে ব্লক করা হয়েছে।');
+  } catch { block(); message('রিপোর্ট এখন পাঠানো গেল না। দর্শককে তোমার জন্য ব্লক করা হলো।'); }
+  renderWChat();
+}
+function watchWire() {
+  $('#btn-watchshare').onclick = () => { overlay('menu', false); shareWatch(); };
+  $('#watch-chip').onclick = () => { sfx.click(); renderWatchSheet(); overlay('watch', true); };
+  $('#ws-x').onclick = () => overlay('watch', false);
+  $('#ws-mute').onclick = () => { sfx.click(); store.set('mute_watch', !watchMuted()); if (watchMuted()) $('#watch-say').classList.remove('show'); renderWatchSheet(); };
+  $('#ws-share').onclick = () => { overlay('watch', false); shareWatch(); };
+  $('#ws-stop').onclick = () => { sfx.click(); if (S && S.kind === 'host') S.watchStop = true; closeHub(true); renderWatchSheet(); overlay('watch', false); netbar('খেলা দেখা বন্ধ করা হলো', true, 2000); };
+  $('#ov-watch').addEventListener('click', e => { if (e.target.id === 'ov-watch') overlay('watch', false); });
+  $('#wb-emo').innerHTML = CHEER_EMOJI.map(e => `<button data-e="${e}" data-no-tr>${e}</button>`).join('');
+  $$('#wb-emo button').forEach(b => b.onclick = () => sendCheer({ e: b.dataset.e }));
+  $('#wb-cheer').onclick = () => openCheer();
+  $('#wb-chat').onclick = () => { sfx.click(); openWChat(); };
+  $('#cheer-x').onclick = () => overlay('cheer', false);
+  $('#ov-cheer').addEventListener('click', e => { if (e.target.id === 'ov-cheer') overlay('cheer', false); });
+  $('#wc-x').onclick = () => overlay('wchat', false);
+  $('#ov-wchat').addEventListener('click', e => { if (e.target.id === 'ov-wchat') overlay('wchat', false); });
+  $('#wc-quick').innerHTML = WATCH_QUICK.map(q => `<button>${q}</button>`).join('');
+  $$('#wc-quick button').forEach(b => b.onclick = () => { if (sendWChat(b.textContent)) sfx.click(); });
+  $('#wc-form').onsubmit = e => { e.preventDefault(); const i = $('#wc-text'); if (sendWChat(i.value)) { i.value = ''; sfx.click(); } };
+  $('#wc-accept').onclick = () => { sfx.click(); store.set('chat_terms', 1); if (C.on()) cloud.rpcSoon('accept_chat_terms').then(p => p && p.id && cloud.setProfile(p)).catch(() => {}); renderWChat(); };
+  $$('#wc-reasons button').forEach(b => b.onclick = () => reportWChat(b.dataset.r));
 }
 
 // ---------- v39: challenge a friend who is online ----------
@@ -3523,14 +3803,21 @@ function wire() {
     startClient(code);
   };
   $('#in-code').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-join').click(); });
+  $('#btn-watchjoin').onclick = () => {
+    sfx.unlock();
+    const code = $('#in-code').value.trim().toUpperCase();
+    if (code.length !== 5) { message('যে খেলা দেখবে তার ৫ অক্ষরের কোড লেখো।'); return; }
+    startWatch(code);
+  };
   $('#btn-setup-start').onclick = () => { sfx.unlock(); setupSeats[0].name = myName(); store.del('local'); startLocal(); };
   $('#btn-resume').onclick = () => { sfx.unlock(); const snap = store.get('local'); if (snap) { setupMode = snap.mode; startLocal(snap); } };
   $('#btn-start').onclick = () => { sfx.unlock(); S && S.kind === 'host' && S.host.start(); };
   $('#btn-share').onclick = () => S && share(S.code);
   $('#btn-share2').onclick = () => { overlay('menu', false); S && S.code && share(S.code); };
+  watchWire();
   $('#btn-copy').onclick = () => S && copy(S.code, 'কোড কপি হয়েছে');
   $('#btn-lobby-leave').onclick = () => quitGame();
-  $('#btn-menu').onclick = () => { $('#btn-share2').classList.toggle('hidden', !(S && S.code)); overlay('menu', true); };
+  $('#btn-menu').onclick = () => { $('#btn-share2').classList.toggle('hidden', !(S && S.code) || watching()); $('#btn-watchshare').classList.toggle('hidden', !canShareWatch()); overlay('menu', true); };
   $('#btn-close-menu').onclick = () => overlay('menu', false);
   $('#btn-rules2').onclick = () => message($$('.rules li').map(l => '• ' + l.textContent).join('\n'));
   $('#btn-quit').onclick = () => {
@@ -3644,6 +3931,8 @@ function boot() {
   wire();
   refreshResume();
   hideSplash();
+  const wcode = (new URLSearchParams(location.search).get('w') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  if (wcode.length === 5) { appNav.onBack(appBack); routeReady = true; startWatch(wcode); return; }
   const code = (new URLSearchParams(location.search).get('r') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   if (code.length === 5) {
     const h = store.get('host');
@@ -3654,7 +3943,7 @@ function boot() {
     netbar('নাম লিখে "যোগ দাও" চাপো', true, 4000);
     $('#in-name').focus();
     // the name box is on the home screen; put a copy here
-    const card = $('#btn-join').parentElement;
+    const card = $('#in-code').parentElement;
     if (!card.querySelector('.name-copy')) {
       const inp = document.createElement('input');
       inp.className = 'name-copy'; inp.placeholder = 'তোমার নাম'; inp.maxLength = 16;
@@ -3671,5 +3960,5 @@ function boot() {
   if (!PROFILE.name && curScreen === 'home') setTimeout(openProfile, 900);
 }
 
-window.__ludo = { get S() { return S; }, game, R, cloud, FUN, FV, audioState: () => { const c = audioCtx(); return c ? c.state : 'none'; } };
+window.__ludo = { get S() { return S; }, get HUB() { return HUB; }, game, R, cloud, FUN, FV, audioState: () => { const c = audioCtx(); return c ? c.state : 'none'; } };
 boot();

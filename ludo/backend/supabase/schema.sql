@@ -1514,7 +1514,10 @@ alter table public.chat_reports enable row level security;
 insert into public.app_config (key, value, note) values
   ('chat_enabled', 'true', 'অনলাইন খেলায় চ্যাট চালু'),
   ('chat_free_text', 'true', 'চ্যাটে নিজে লেখা যায় (বন্ধ করলে শুধু তৈরি কথাগুলো)'),
-  ('chat_auto_off', '5', 'দিনে কতজন আলাদা খেলোয়াড় রিপোর্ট করলে চ্যাট নিজে থেকে বন্ধ হবে (০ = কখনো না)')
+  ('chat_auto_off', '5', 'দিনে কতজন আলাদা খেলোয়াড় রিপোর্ট করলে চ্যাট নিজে থেকে বন্ধ হবে (০ = কখনো না)'),
+  -- v65: watching a game by link or code; watchers only see the board, and their chat stays among watchers
+  ('watch_enabled', 'true', 'লিংক বা কোড দিয়ে অন্যরা খেলা দেখতে পারবে'),
+  ('watch_chat_enabled', 'true', 'লগইন করা দর্শকেরা নিজেদের মধ্যে চ্যাট করতে পারবে (খেলোয়াড়েরা দেখে না)')
 on conflict (key) do nothing;
 
 create or replace function public.report_chat(p_user uuid, p_room text, p_reason text, p_lines jsonb default '[]') returns jsonb
