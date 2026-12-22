@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=60';
-import { nativeAuth } from './native.js?v=60';
+import { CONFIG, cloudConfigured } from './config.js?v=62';
+import { nativeAuth } from './native.js?v=62';
 const NATIVE_BACK = 'com.ludoadda.game://auth';
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=60', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=62', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -277,6 +277,18 @@ export const cloud = {
     const r = await this.rpc('stake_report', { p_room: room, p_winner: winner | 0 });
     this.setCoins(r && r.coins);
     return r || {};
+  },
+  // v62: coin packs bought on the website with bKash (the bkash-pay function checks every payment with bKash)
+  async bkash(body) {
+    if (!this.ready || !this.sb.functions) return { ok: false, reason: 'net' };
+    try {
+      const { data, error } = await this.sb.functions.invoke('bkash-pay', { body });
+      let r = data;
+      if (error) { try { r = await error.context.json(); } catch { r = null; } }
+      r = r || { ok: false, reason: 'net' };
+      if (typeof r.coins === 'number') this.setCoins(r.coins);
+      return r;
+    } catch { return { ok: false, reason: 'net' }; }
   },
   async claimAd() {
     const r = await this.rpc('claim_ad_reward');

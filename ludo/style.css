@@ -1835,3 +1835,27 @@ img.av-ph { width: 100%; height: 100%; object-fit: cover; border-radius: inherit
 .ti > img.av-ph { width: 1.2em; height: 1.2em; border-radius: 50%; }
 .home.v37 .coins.hb-pill .coin { flex: none; }
 #ov-profile .sheet button.pf-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #4b22b8; }
+
+/* v61: how a game is won (online), and the AI strength (settings) */
+.win-seg { margin-top: 6px; padding: 3px; gap: 3px; }
+.win-seg button { padding: 6px 4px; font-size: 13px; }
+.win-seg button[data-w="kill1"].on { background: linear-gradient(135deg, #ff6b6b, #e0355a); box-shadow: 0 6px 16px -6px #e0355acc; }
+.win-seg button[data-w="home1"].on { background: linear-gradient(135deg, #2fc47a, #1a9c5e); box-shadow: 0 6px 16px -6px #1a9c5ecc; }
+.win-hint { margin: 4px 2px 0; font-size: 12px; color: var(--muted); text-align: center; min-height: 15px; }
+.lobby-win { margin-top: 6px; }
+#scr-game .topbar { position: relative; }
+.rule-tag { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: #fff; background: #00000055; border: 1px solid #ffffff30; white-space: nowrap; pointer-events: none; z-index: 2; }
+.res-why { margin: -4px 0 6px; font-size: 13.5px; font-weight: 700; color: #6b6880; text-align: center; }
+.mm-rule { display: block; font-size: 12.5px; font-weight: 700; color: #c2304f; margin-top: -2px; }
+.ai-lvl-row { grid-template-columns: auto 1fr !important; }
+.ai-lvl-row .sl { white-space: nowrap; }
+.ai-lvl { padding: 3px; gap: 3px; min-width: 0; }
+.ai-lvl button { padding: 7px 2px; font-size: 13px; min-width: 0; }
+#seg-ai-level { background: #1d1a2b0f; border-color: #1d1a2b18; }
+#seg-ai-level button { color: #5b5870; background: transparent; box-shadow: none; }
+#seg-ai-level button.on { background: linear-gradient(135deg, #8b6cff, #5b8cff); color: #fff; box-shadow: 0 4px 12px -4px #7c5cffcc; }
+#seg-ai-level button[data-l="1"].on { background: linear-gradient(135deg, #2fc47a, #1a9c5e); }
+#seg-ai-level button[data-l="3"].on { background: linear-gradient(135deg, #ff6b6b, #e0355a); }
+/* v62: the bKash price button on the website shop */
+.sh-buy.bk { background: linear-gradient(180deg, #e2136e, #b40f57); color: #fff; box-shadow: 0 3px 0 #7d0a3c; font-weight: 800; }
+.sh-buy.bk:active { transform: translateY(2px); box-shadow: 0 1px 0 #7d0a3c; }

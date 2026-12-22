@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=60">
+<link rel="stylesheet" href="style.css?v=62">
 </head>
 <body>
 <script>/* v59: in the Android app the ad strip's slot is ready before the first frame, so nothing jumps */try{if(localStorage.getItem('ludo:ad-slot')==='1'&&window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){var h=+localStorage.getItem('ludo:banner-h');document.documentElement.style.setProperty('--banner-h',(h>=32&&h<=120?h:60)+'px');document.body.classList.add('has-banner')}}catch(e){}</script>
@@ -87,6 +87,7 @@
         <button data-mode="3p">৩ জন</button>
         <button data-mode="4p">৪ জন</button>
       </div>
+      <div class="seg win-seg" id="seg-online-win"><button data-w="classic">সাধারণ নিয়ম</button><button data-w="kill1">🗡️ এক কাটায় জয়</button><button data-w="home1">🏠 এক ঘরে জয়</button></div>
       <button class="entry-sum hidden" id="entry-sum"><span class="coin"></span><span class="es-tx"><b id="entry-sum-b">প্রবেশ ফি: ফ্রি</b><small id="entry-sum-s"></small></span><em>বদলাও</em></button>
       <button class="primary green quick" id="btn-quick"><span class="bi">⚡</span>অটো ম্যাচ<small>অচেনা খেলোয়াড়ের সাথে, কোড লাগবে না</small></button>
       <div class="duo">
@@ -134,6 +135,8 @@
       <button data-mode="3p">৩ জন</button>
       <button data-mode="4p">৪ জন</button>
     </div>
+    <div class="seg win-seg hidden" id="seg-lobby-win"><button data-w="classic">সাধারণ নিয়ম</button><button data-w="kill1">🗡️ এক কাটায় জয়</button><button data-w="home1">🏠 এক ঘরে জয়</button></div>
+    <p class="win-hint lobby-win hidden" id="lobby-win"></p>
     <div class="seg var-seg hidden" id="seg-lobby-var"><button data-v="classic">সাধারণ লুডু</button><button data-v="quick">⚡ দ্রুত লুডু</button></div>
     <p class="var-tag hidden" id="lobby-var">⚡ দ্রুত লুডু</p>
     <div class="voice-row hidden" id="lobby-voice">
@@ -151,6 +154,7 @@
     <div class="topbar">
       <button class="icon" id="btn-menu" aria-label="মেনু">☰</button>
       <div class="banner" id="banner"></div>
+      <span class="rule-tag hidden" id="game-rule"></span>
       <button class="icon vbtn hidden" id="btn-mic" aria-label="মাইক"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path class="slash" d="M4 4l16 16"/></svg></button>
       <button class="icon vbtn hidden" id="btn-spk" aria-label="অন্যদের কথা শোনা"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="slash" d="M4 4l16 16"/></svg></button>
       <button class="icon vbtn" id="btn-snd" aria-label="শব্দ আর ভয়েস"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="slash" d="M4 4l16 16"/></svg></button>
@@ -214,6 +218,7 @@
       <div class="trophy-wrap"><i class="rays"></i><div class="trophy">🏆</div></div>
       <div class="res-congrats hidden" id="res-congrats">🎊 অভিনন্দন! 🎊</div>
       <h2 id="res-title"></h2>
+      <p class="res-why hidden" id="res-why"></p>
       <div class="res-coins hidden" id="res-coins"></div>
       <ol id="res-list"></ol>
       <button class="primary" id="btn-again">আবার খেলো</button>
@@ -293,6 +298,7 @@
       <div class="set-row"><span class="sl wide">🎲 খেলার সময়ও গান</span><button class="tog" id="tog-gmusic" aria-label="খেলার সময় গান চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl">🔔 শব্দ</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05"><button class="tog" id="tog-sfx" aria-label="শব্দ চালু/বন্ধ"></button></div>
       <div class="set-row"><span class="sl wide">🗣️ AI-র কথা শোনো</span><button class="tog" id="tog-aivoice" aria-label="AI-র কথা চালু/বন্ধ"></button></div>
+      <div class="set-row ai-lvl-row"><span class="sl">🤖 AI-এর শক্তি</span><div class="seg ai-lvl" id="seg-ai-level"><button data-l="1">সহজ</button><button data-l="2">মাঝারি</button><button data-l="3">কঠিন</button></div></div>
       <div class="set-row"><span class="sl wide">😄 খেলার সময় মজার কথা</span><button class="tog" id="tog-funvoice" aria-label="মজার কথা চালু/বন্ধ"></button></div>
       <p class="fine" id="aivoice-note" hidden>এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।</p>
       <div class="set-row"><span class="sl">🎧 ভয়েস</span><input type="range" id="vol-voice" min="0" max="1" step="0.05"><span class="tog-sp"></span></div>
@@ -382,6 +388,7 @@
       <div class="radar"><i></i><i></i><i></i><span class="r-sweep"></span><span class="r-me" id="mm-me">🦊</span></div>
       <b class="mm-title" id="mm-title">খেলোয়াড় খুঁজছি…</b>
       <small class="mm-sub" id="mm-sub"></small>
+      <small class="mm-rule hidden" id="mm-rule"></small>
       <div class="mm-seats" id="mm-seats"></div>
       <div class="mm-time" id="mm-time">০:০০</div>
       <div class="mm-acts" id="mm-acts"></div>
@@ -429,6 +436,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=60"></script>
+<script type="module" src="src/app.js?v=62"></script>
 </body>
 </html>

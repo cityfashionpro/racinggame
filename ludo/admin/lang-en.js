@@ -1,6 +1,19 @@
 // v55: English for the Ludo Adda admin panel: each Bangla phrase the panel shows, and its English.
 // Made from the phrases in admin.js and index.html; a phrase missing here stays in Bangla.
 export default {
+  "সীমিত":"Limited",
+  "ওয়েবসাইটে bKash পেমেন্ট":"bKash payments on the website",
+  "পাওয়া গেছে":"Paid",
+  "শেষ হয়নি":"Unfinished",
+  "ব্যর্থ":"Failed",
+  "আজ bKash-এ পাওয়া":"Received by bKash today",
+  "৭ দিনে bKash-এ পাওয়া":"Received by bKash in 7 days",
+  "সফল পেমেন্ট":"Successful payments",
+  "শেষ হয়নি এমন পেমেন্ট":"Unfinished payments",
+  "এই খোঁজে কোনো bKash পেমেন্ট নেই।":"No bKash payments match this search.",
+  "এখনো ওয়েবসাইটে কেউ bKash দিয়ে কেনেনি।":"Nobody has bought with bKash on the website yet.",
+  "bKash-এর তালিকা আনা গেল না। Supabase-এ নতুন schema.sql চালানো হয়েছে কিনা দেখো।":"Couldn't load the bKash list. Check that the new schema.sql has been run in Supabase.",
+  "ওয়েবসাইটে bKash দিয়ে কয়েন কেনা (শুধু ওয়েবসাইটে, অ্যাপে কখনো না)। Supabase-এ bKash-এর চাবি বসানোর পরে চালু করো।":"Coin purchases with bKash on the website (website only, never in the app). Turn on after the bKash keys are set in Supabase.",
   // v57: the language boxes
   "শেষ হয়েছে":"Ended",
   "অন্য ভাষায়:":"Other languages:",
@@ -743,6 +756,13 @@ export default {
 };
 // the settings notes, whole (they mix Bangla with English words)
 export const whole = {
+  "ওয়েবসাইটে bKash পেমেন্ট":"bKash payments on the website",
+  "আজ bKash-এ পাওয়া":"Received by bKash today",
+  "৭ দিনে bKash-এ পাওয়া":"Received by bKash in 7 days",
+  "এই খোঁজে কোনো bKash পেমেন্ট নেই।":"No bKash payments match this search.",
+  "এখনো ওয়েবসাইটে কেউ bKash দিয়ে কেনেনি।":"Nobody has bought with bKash on the website yet.",
+  "bKash-এর তালিকা আনা গেল না। Supabase-এ নতুন schema.sql চালানো হয়েছে কিনা দেখো।":"Couldn't load the bKash list. Check that the new schema.sql has been run in Supabase.",
+  "ওয়েবসাইটে bKash দিয়ে কয়েন কেনা (শুধু ওয়েবসাইটে, অ্যাপে কখনো না)। Supabase-এ bKash-এর চাবি বসানোর পরে চালু করো।":"Coin purchases with bKash on the website (website only, never in the app). Turn on after the bKash keys are set in Supabase.",
   "নিচের ব্যানার বিজ্ঞাপন (মূল মেনুতে; খেলার পাতারটা আলাদা সুইচে)":"Bottom banner ad (main menu; the game page one has its own switch)",
   "বিজ্ঞাপন দেখলে কয়েন":"Coins for watching an ad",
   "খেলার পাতায় নিচে একটা ছোট ব্যানার (ছক্কা আর ঘুঁটি থেকে দূরে)":"One small banner at the bottom of the game page (away from the dice and tokens)",

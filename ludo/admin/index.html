@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=60">
+<link rel="stylesheet" href="admin.css?v=62">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -80,6 +80,8 @@
           <div class="card glass"><div class="ch-h"><b>কোন প্যাক বেশি বিক্রি</b></div><div id="pack-bars" class="hbars"></div></div>
           <div class="card glass wide"><div class="ch-h"><b>কেনার তালিকা</b></div><div id="buy-list" class="buy-list"></div></div>
         </div>
+        <div class="card glass" id="bk-card"><div class="ch-h"><b>ওয়েবসাইটে bKash পেমেন্ট</b><span class="seg sm" id="bk-seg"><button data-s="" class="on">সব</button><button data-s="paid">পাওয়া গেছে</button><button data-s="open">শেষ হয়নি</button><button data-s="cancelled">বাতিল</button><button data-s="failed">ব্যর্থ</button></span></div>
+          <div class="kpis small" id="bk-kpis"></div><div class="list" id="bk-list"></div></div>
       </section>
 
       <section id="tab-rooms" class="page hidden">
@@ -257,6 +259,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=60"></script>
+<script type="module" src="admin.js?v=62"></script>
 </body>
 </html>

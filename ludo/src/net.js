@@ -2,11 +2,11 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=60';
-import { chooseMove } from './bot.js?v=60';
-import { DEFAULT_AI, pickLine } from './ai.js?v=60';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=60';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=60';
+import * as R from './rules.js?v=62';
+import { chooseMove } from './bot.js?v=62';
+import { DEFAULT_AI, pickLine } from './ai.js?v=62';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=62';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=62';
 
 export const PROTO = 1;
 // v54: a player's photo travels as its storage path, and only one in their own folder counts
@@ -67,7 +67,7 @@ export class HostCore {
    * me: {pid, name}; send(pid, msg) and broadcast(msg) deliver to remote players.
    * local: true for a game on one device (no remote players, no turn timer).
    */
-  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onThrow = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null, entry = 0, variant = 'classic', sixFor = () => null, onChat = () => {}, chat = null }) {
+  constructor({ me, mode = '1v1', send = () => {}, broadcast = () => {}, timing = {}, local = false, code = null, onChange = () => {}, onEmoji = () => {}, onThrow = () => {}, onSay = () => {}, ai = DEFAULT_AI, restore = null, entry = 0, variant = 'classic', sixFor = () => null, onChat = () => {}, chat = null, win = 'classic', aiLevel = 0 }) {
     // v43: chat between people at an online table (never on one phone): {on, free}
     this.chatCfg = { on: !local && !!(chat && chat.on), free: !(chat && chat.free === false) };
     this.onChat = onChat; this.chatAt = {}; this.chatSeq = 0;
@@ -92,6 +92,9 @@ export class HostCore {
     // the game mode (classic or quick); its six chance comes from the admin and is fixed at the start
     this.variant = R.VARIANTS[restore && restore.variant] ? restore.variant : R.VARIANTS[variant] ? variant : 'classic';
     this.sixFor = sixFor;
+    // v61: how the game is won (classic, first capture, first piece home), and the AI strength the host picked (0 = each AI's own)
+    this.win = R.WIN_RULES[restore && restore.win] ? restore.win : R.WIN_RULES[win] ? win : 'classic';
+    this.aiLevel = [1, 2, 3].includes(aiLevel) ? aiLevel : 0;
     if (restore) {
       this.mode = restore.mode;
       this.seats = restore.seats.map(s => ({ ...s, connected: s.pid === me.pid || s.kind === 'bot' || (local && s.kind === 'human') }));
@@ -109,11 +112,12 @@ export class HostCore {
     }
   }
 
-  snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code, entry: this.entry, variant: this.variant }; }
+  snapshot() { return { mode: this.mode, seats: this.seats, state: this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win }; }
+  setWin(v) { if (this.state || !R.WIN_RULES[v] || v === this.win) return; this.win = v; this.publish(); }
   setVariant(v) { if (this.state || !R.VARIANTS[v] || v === this.variant) return; this.variant = v; this.publish(); }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win };
   }
 
   stateMsg() {
@@ -158,7 +162,7 @@ export class HostCore {
     let idx = which != null ? which % this.ai.length : this.ai.findIndex((_, k) => !used.has(k));
     if (idx < 0) idx = i % this.ai.length;
     const a = this.ai[idx];
-    return { aiIdx: idx, name: a.name, avatar: a.avatar, level: a.level, voice: [a.pitch, a.rate] };
+    return { aiIdx: idx, name: a.name, avatar: a.avatar, level: this.aiLevel || a.level, voice: [a.pitch, a.rate] };
   }
 
   // AI players comment on what happens (sent to every device)
@@ -281,7 +285,7 @@ export class HostCore {
   start() {
     if (!this.canStart()) return false;
     let six = null; try { six = this.sixFor(this.variant); } catch {}
-    this.state = R.createGame(this.mode, this.seats.map(s => ({ name: s.name, kind: s.kind, id: s.pid })), { variant: this.variant, sixPct: six });
+    this.state = R.createGame(this.mode, this.seats.map(s => ({ name: s.name, kind: s.kind, id: s.pid })), { variant: this.variant, sixPct: six, win: this.win });
     this.state.seq = 1;
     this.saidAt = {};
     this.publish();

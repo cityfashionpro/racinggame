@@ -1810,6 +1810,7 @@ begin
 end $$;
 
 -- only the send-push function (service role) may call this: it returns phone tokens
+drop function if exists public.admin_push_targets(text, uuid, boolean, uuid, int);   -- v62: the file can be run again after v57
 create or replace function public.admin_push_targets(p_segment text, p_user uuid, p_promo boolean, p_after uuid, p_limit int default 500)
 returns table (id uuid, push_token text)
 language sql stable security definer set search_path = public as $$
@@ -2135,5 +2136,130 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.admin_push_targets(text, uuid, boolean, uuid, int) from public, anon, authenticated;
 grant execute on function public.admin_push_targets(text, uuid, boolean, uuid, int) to service_role;
+
+-- ======================================================================
+-- v62: coin packs bought on the website with bKash
+-- One row per payment. The bkash-pay function (service role) is the only writer; the price comes
+-- from the coin packs here, and the coins are added once, through credit_purchase, only after bKash
+-- itself says the payment is Completed.
+-- ======================================================================
+create table if not exists public.web_payments (
+  id bigint generated always as identity primary key,
+  invoice text unique not null,
+  user_id uuid not null references public.profiles on delete cascade,
+  product_id text not null,
+  coins int not null,
+  amount_tk int not null check (amount_tk > 0),
+  method text not null default 'bkash',
+  status text not null default 'new' check (status in ('new', 'open', 'paid', 'failed', 'cancelled')),
+  payment_id text unique,
+  trx_id text unique,
+  paid_tk numeric,
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  done_at timestamptz
+);
+create index if not exists web_payments_user on public.web_payments (user_id, created_at desc);
+alter table public.web_payments enable row level security;
+drop policy if exists "own web payments" on public.web_payments;
+create policy "own web payments" on public.web_payments for select to authenticated using (user_id = auth.uid());
+
+-- a pack is opened for payment: checks the account and the pack, sets the price
+create or replace function public.web_pay_start(p_user uuid, p_product text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare o public.offers; p public.profiles; inv text; tk int; anon boolean;
+begin
+  select * into p from public.profiles where id = p_user;
+  if p.id is null then return jsonb_build_object('ok', false, 'reason', 'login'); end if;
+  if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+  select coalesce(u.is_anonymous, false) into anon from auth.users u where u.id = p_user;
+  if anon then return jsonb_build_object('ok', false, 'reason', 'guest'); end if;   -- coins must not be lost with a guest's browser
+  if coalesce((select value from public.app_config where key = 'bkash_enabled'), 'false'::jsonb) not in ('true'::jsonb, '"true"'::jsonb) then
+    return jsonb_build_object('ok', false, 'reason', 'off');
+  end if;
+  select * into o from public.offers where product_id = p_product and active and now() >= starts_at and (ends_at is null or now() < ends_at) order by sort, id limit 1;
+  if o.id is null then return jsonb_build_object('ok', false, 'reason', 'pack'); end if;
+  tk := public.pack_tk(o.product_id, o.coins);
+  if tk is null or tk < 1 then return jsonb_build_object('ok', false, 'reason', 'pack'); end if;
+  if not public.rate_ok(p_user, 'web_pay', 6, interval '10 minutes') then return jsonb_build_object('ok', false, 'reason', 'too_fast'); end if;
+  inv := 'LA' || to_char(now() at time zone 'Asia/Dhaka', 'YYMMDD') || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 8));
+  insert into public.web_payments (invoice, user_id, product_id, coins, amount_tk) values (inv, p_user, o.product_id, o.coins + o.bonus, tk);
+  return jsonb_build_object('ok', true, 'invoice', inv, 'amount', tk, 'coins', o.coins + o.bonus);
+end $$;
+
+create or replace function public.web_pay_opened(p_invoice text, p_payment text) returns void
+language sql security definer set search_path = public as $$
+  update public.web_payments set payment_id = p_payment, status = 'open' where invoice = p_invoice and status = 'new';
+$$;
+create or replace function public.web_pay_fail(p_invoice text, p_note text) returns void
+language sql security definer set search_path = public as $$
+  update public.web_payments set status = 'failed', note = left(coalesce(p_note, ''), 200), done_at = now() where invoice = p_invoice and status = 'new';
+$$;
+
+-- bKash answered: add the coins once (paid), or close the payment when bKash says it failed.
+-- A payment bKash still shows as unfinished stays open, so it can be finished later.
+create or replace function public.web_pay_finish(p_payment text, p_ok boolean, p_trx text, p_amount numeric, p_note text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare w public.web_payments; r jsonb;
+begin
+  perform pg_advisory_xact_lock(hashtext('webpay:' || p_payment));
+  select * into w from public.web_payments where payment_id = p_payment for update;
+  if w.id is null then return jsonb_build_object('ok', false, 'reason', 'unknown'); end if;
+  if w.status = 'paid' then return jsonb_build_object('ok', true, 'added', 0, 'duplicate', true, 'coins', (select coins from public.profiles where id = w.user_id)); end if;
+  if w.status <> 'open' then return jsonb_build_object('ok', false, 'reason', w.status); end if;
+  if p_ok and p_trx is not null and p_amount >= w.amount_tk then
+    r := public.credit_purchase(w.user_id, 'bkash:' || p_trx, w.product_id, 'bkash:' || p_payment);
+    update public.web_payments set status = 'paid', trx_id = p_trx, paid_tk = p_amount, note = left(coalesce(p_note, ''), 200), done_at = now() where id = w.id;
+    return jsonb_build_object('ok', true, 'added', case when coalesce((r->>'duplicate')::boolean, false) then 0 else (r->>'added')::int end, 'coins', (r->>'coins')::bigint, 'trx', p_trx);
+  end if;
+  if coalesce(p_note, '') in ('Failure', 'Failed', 'Cancelled', 'Expired', 'Declined') then
+    update public.web_payments set status = case when p_note = 'Cancelled' then 'cancelled' else 'failed' end, note = left(p_note, 200), done_at = now() where id = w.id;
+    return jsonb_build_object('ok', false, 'reason', 'not_paid', 'status', p_note);
+  end if;
+  update public.web_payments set note = left(coalesce(p_note, ''), 200) where id = w.id;
+  return jsonb_build_object('ok', false, 'reason', 'pending', 'status', p_note);
+end $$;
+
+revoke execute on function public.web_pay_start(uuid, text) from public, anon, authenticated;
+revoke execute on function public.web_pay_opened(text, text) from public, anon, authenticated;
+revoke execute on function public.web_pay_fail(text, text) from public, anon, authenticated;
+revoke execute on function public.web_pay_finish(text, boolean, text, numeric, text) from public, anon, authenticated;
+grant execute on function public.web_pay_start(uuid, text) to service_role;
+grant execute on function public.web_pay_opened(text, text) to service_role;
+grant execute on function public.web_pay_fail(text, text) to service_role;
+grant execute on function public.web_pay_finish(text, boolean, text, numeric, text) to service_role;
+
+-- the player's own bKash purchases
+create or replace function public.my_web_payments() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('at', w.created_at, 'coins', w.coins, 'tk', w.amount_tk, 'status', w.status, 'trx', w.trx_id) order by w.created_at desc), '[]')
+  from (select * from public.web_payments where user_id = auth.uid() and status <> 'new' order by created_at desc limit 20) w
+$$;
+grant execute on function public.my_web_payments() to authenticated;
+
+-- admin: every bKash payment, with totals
+create or replace function public.admin_web_payments(p_q text default '', p_status text default '', p_limit int default 50, p_offset int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare qq text := lower(trim(coalesce(p_q, ''))); ss text := coalesce(p_status, '');
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'today_tk', (select coalesce(sum(amount_tk), 0) from public.web_payments where status = 'paid' and (done_at at time zone 'Asia/Dhaka')::date = public.today_bd()),
+    'week_tk', (select coalesce(sum(amount_tk), 0) from public.web_payments where status = 'paid' and done_at > now() - interval '7 days'),
+    'paid', (select count(*) from public.web_payments where status = 'paid'),
+    'open', (select count(*) from public.web_payments where status = 'open'),
+    'list', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+        select w.created_at, w.done_at, w.invoice, w.product_id, w.coins, w.amount_tk, w.status, w.trx_id, w.payment_id, w.note,
+               p.id as user_id, p.name, p.avatar, p.code
+        from public.web_payments w join public.profiles p on p.id = w.user_id
+        where w.status <> 'new' and (ss = '' or w.status = ss)
+          and (qq = '' or lower(p.name) like '%' || qq || '%' or lower(p.code) = qq or lower(coalesce(w.trx_id, '')) = qq or lower(w.invoice) = qq)
+        order by w.created_at desc
+        limit greatest(1, least(coalesce(p_limit, 50), 200)) offset greatest(0, coalesce(p_offset, 0))) x));
+end $$;
+grant execute on function public.admin_web_payments(text, text, int, int) to authenticated;
+
+-- off until the owner has put the bKash keys in and switched it on in the admin panel
+insert into public.app_config (key, value, note) values ('bkash_enabled', 'false', 'ওয়েবসাইটে bKash দিয়ে কয়েন কেনা (শুধু ওয়েবসাইটে, অ্যাপে কখনো না)। Supabase-এ bKash-এর চাবি বসানোর পরে চালু করো।') on conflict (key) do nothing;
 
 notify pgrst, 'reload schema';

@@ -58,7 +58,7 @@ export function createGame(mode, players, opts = {}) {
     winnerTeam: null,
     seq: 0,             // increases on every change
     last: null,         // last event, for the UI
-    opts: { threeSixes: opts.threeSixes !== false, partnerPlay: opts.partnerPlay !== false, variant: VARIANTS[opts.variant] ? opts.variant : 'classic', sixPct: sixPctOf(opts) },
+    opts: { threeSixes: opts.threeSixes !== false, partnerPlay: opts.partnerPlay !== false, variant: VARIANTS[opts.variant] ? opts.variant : 'classic', sixPct: sixPctOf(opts), win: ['kill1', 'home1'].includes(opts.win) ? opts.win : 'classic' },
     // live counts for everyone to see (and for the admin): rolls, sixes, captures by colour
     stats: { rolls: {}, sixes: {}, caps: {} },
   };
@@ -215,6 +215,11 @@ export function applyMove(state, move) {
   if (to === HOME) bonus = true;
   s.last = { type: 'move', player, color, token: move.token, from, to, dice: s.dice, captures };
   if (allHome(s, color) && !s.finished.includes(color)) s.finished.push(color);
+  // v61: the quick-win rules end the game at the first capture, or the first piece home
+  const rule = winRule(s);
+  if ((rule === 'kill1' && captures.length) || (rule === 'home1' && to === HOME)) {
+    s.phase = 'over'; s.winnerTeam = s.teams[player]; s.winBy = rule; s.dice = null; return s;
+  }
   if (checkOver(s)) { s.dice = null; return s; }
   if (bonus && controlledColors(s, player).length) {
     s.phase = 'roll';
@@ -231,6 +236,10 @@ export function applyMove(state, move) {
 // The admin sets each mode's six chance (17 to 33 %); it is fixed when a game starts
 // and is the same for every player at the table for the whole game.
 export const VARIANTS = { classic: { name: 'সাধারণ লুডু' }, quick: { name: 'দ্রুত লুডু' } };
+// v61: how a game is won. classic: all four pieces home. kill1: the first to capture any piece wins.
+// home1: the first to bring one piece home wins. The same rule for everyone at the table, set before the start.
+export const WIN_RULES = { classic: { name: 'সাধারণ নিয়ম', short: 'সাধারণ' }, kill1: { name: 'এক কাটায় জয়', short: '🗡️ এক কাটায় জয়' }, home1: { name: 'এক ঘরে জয়', short: '🏠 এক ঘরে জয়' } };
+export const winRule = s => (s && s.opts && WIN_RULES[s.opts.win] ? s.opts.win : 'classic');
 export const SIX_MIN = 17, SIX_MAX = 33;
 function sixPctOf(opts) {
   const p = Number(opts.sixPct);

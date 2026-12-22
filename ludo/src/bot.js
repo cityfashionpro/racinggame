@@ -1,5 +1,5 @@
 // Computer player: scores every legal move and picks the best.
-import { legalMoves, absPos, isSafeAbs, isOut, HOME, LAST_TRACK, START } from './rules.js?v=60';
+import { legalMoves, absPos, isSafeAbs, isOut, HOME, LAST_TRACK, START, winRule } from './rules.js?v=62';
 
 // How many squares behind `abs` (1..6) an opponent token sits, on the main track.
 function threatsAt(s, color, abs) {
@@ -22,8 +22,28 @@ function threatsAt(s, color, abs) {
   return n;
 }
 
-export function scoreMove(s, m) {
+// v61: opponents my piece could catch on the next roll from abs (for the hard AI)
+function preyAhead(s, color, abs) {
+  if (abs < 0) return 0;
+  let n = 0;
+  for (const c of s.colors) {
+    if (s.teams[c] === s.teams[color] || isOut(s, c)) continue;
+    for (const p of s.tokens[c]) {
+      const a = absPos(c, p);
+      if (a < 0 || isSafeAbs(a)) continue;
+      const d = (a - abs + 52) % 52;
+      if (d >= 1 && d <= 6) n++;
+    }
+  }
+  return n;
+}
+
+export function scoreMove(s, m, level = 2) {
   let score = 0;
+  const rule = winRule(s);
+  // the quick-win rules: the winning move beats everything, and in "first capture" safety counts for much more
+  if (rule === 'kill1' && m.captures.length) return 10000;
+  if (rule === 'home1' && m.to === HOME) return 10000;
   const absTo = absPos(m.color, m.to);
   const absFrom = absPos(m.color, m.from);
   if (m.captures.length) score += 60 + 0.4 * Math.max(...m.captures.map(c => s.tokens[c.color][c.token]));
@@ -32,8 +52,17 @@ export function scoreMove(s, m) {
   if (m.from <= LAST_TRACK && m.to > LAST_TRACK && m.to !== HOME) score += 25; // into the home column, safe
   const dangerNow = m.from >= 0 && m.from <= LAST_TRACK ? threatsAt(s, m.color, absFrom) : 0;
   const dangerNext = m.to <= LAST_TRACK ? threatsAt(s, m.color, absTo) : 0;
-  score += dangerNow * (12 + m.from * 0.3);
-  score -= dangerNext * (14 + m.to * 0.35);
+  const careful = rule === 'kill1' ? 4 : 1;
+  score += dangerNow * (12 + m.from * 0.3) * careful;
+  score -= dangerNext * (14 + m.to * 0.35) * careful;
+  if (rule === 'home1') score += Math.max(m.from, 0) * 0.6;   // race one piece home
+  if (level === 3) {
+    // hard: line up the next capture, don't step onto an opponent's start square, finish what's close
+    if (m.to <= LAST_TRACK) score += preyAhead(s, m.color, absTo) * (rule === 'kill1' ? 20 : 6);
+    for (const c of s.colors) if (s.teams[c] !== s.teams[m.color] && absTo === START[c] && s.tokens[c].some(p => p === -1)) score -= 10;
+    if (m.to > LAST_TRACK) score += 6;
+    if (m.from >= 0 && m.from <= LAST_TRACK && isSafeAbs(absFrom) && dangerNext) score -= 8;
+  }
   if (absTo >= 0 && isSafeAbs(absTo)) score += 8;
   // block an opponent's start square only lightly
   score += (m.to - Math.max(m.from, 0)) * 0.5;
@@ -49,12 +78,12 @@ export function chooseMove(s, rand = Math.random, level = 2) {
   const moves = legalMoves(s);
   if (!moves.length) return null;
   level = level === 1 || level === 3 ? level : 2;
-  // easy: about half the time it just moves any token
-  if (level === 1 && rand() < 0.5) return moves[Math.floor(rand() * moves.length)];
-  const noise = level === 1 ? 30 : level === 2 ? 2 : 0.2;
+  // easy: most of the time it just moves any piece (v61: clearly easier than before)
+  if (level === 1 && rand() < 0.7) return moves[Math.floor(rand() * moves.length)];
+  const noise = level === 1 ? 40 : level === 2 ? 2 : 0;
   let best = null, bestScore = -Infinity;
   for (const m of moves) {
-    const sc = scoreMove(s, m) + rand() * noise;
+    const sc = scoreMove(s, m, level) + rand() * noise;
     if (sc > bestScore) { bestScore = sc; best = m; }
   }
   return best;
