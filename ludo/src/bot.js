@@ -1,5 +1,5 @@
 // Computer player: scores every legal move and picks the best.
-import { legalMoves, absPos, isSafeAbs, isOut, HOME, LAST_TRACK, START, winRule } from './rules.js?v=63';
+import { legalMoves, absPos, isSafeAbs, isOut, HOME, LAST_TRACK, START, winRule } from './rules.js?v=64';
 
 // How many squares behind `abs` (1..6) an opponent token sits, on the main track.
 function threatsAt(s, color, abs) {

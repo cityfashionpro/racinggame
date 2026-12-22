@@ -2,11 +2,11 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=63';
-import { chooseMove } from './bot.js?v=63';
-import { DEFAULT_AI, pickLine } from './ai.js?v=63';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=63';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=63';
+import * as R from './rules.js?v=64';
+import { chooseMove } from './bot.js?v=64';
+import { DEFAULT_AI, pickLine } from './ai.js?v=64';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=64';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=64';
 
 export const PROTO = 1;
 // v54: a player's photo travels as its storage path, and only one in their own folder counts
@@ -117,7 +117,7 @@ export class HostCore {
   setVariant(v) { if (this.state || !R.VARIANTS[v] || v === this.variant) return; this.variant = v; this.publish(); }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, level: s.kind === 'bot' ? s.level || 2 : undefined, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win };
   }
 
   stateMsg() {

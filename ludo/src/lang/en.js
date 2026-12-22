@@ -854,6 +854,7 @@ export default {
   "bKash পেমেন্ট হয়নি। টাকা কাটা গেলে ট্রানজেকশন আইডিসহ আমাদের জানাও।":"The bKash payment didn't go through. If money was taken, tell us with the transaction ID.",
   "পেমেন্ট এখনো শেষ হয়নি। টাকা কাটা গেলে পরে এই পেজটা আবার খুললে কয়েন নিজেই যোগ হবে।":"The payment hasn't finished yet. If money was taken, open this page again later and the coins will be added by themselves.",
   "পেমেন্ট দেখতে সার্ভারের সাথে যোগাযোগ হলো না। একটু পরে পেজটা আবার খোলো।":"Couldn't reach the server to check the payment. Open the page again in a little while.",
+  "জেতার নিয়ম":"How to win",
   "AI-র কথা":"AI talk",
   "আমার মাইক":"My mic",
   "ভয়েস চ্যাট শুধু অনলাইন রুমে চলে।":"Voice chat works in online rooms only.",

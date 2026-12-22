@@ -1,24 +1,24 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=63';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=63';
-import { Board, PAL } from './board.js?v=63';
-import { sfx, sound, setSound } from './sound.js?v=63';
-import { chooseMove } from './bot.js?v=63';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=63';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=63';
-import { music } from './music.js?v=63';
-import { VoiceHost, VoiceClient } from './voice.js?v=63';
-import { cloud } from './cloud.js?v=63';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=63';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=63';
-import * as FV from './funvoice.js?v=63';
-import { CONFIG } from './config.js?v=63';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=63';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=63';
-import { probe, Door } from './match.js?v=63';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=63';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=63';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=63';
+import * as R from './rules.js?v=64';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=64';
+import { Board, PAL } from './board.js?v=64';
+import { sfx, sound, setSound } from './sound.js?v=64';
+import { chooseMove } from './bot.js?v=64';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=64';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=64';
+import { music } from './music.js?v=64';
+import { VoiceHost, VoiceClient } from './voice.js?v=64';
+import { cloud } from './cloud.js?v=64';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=64';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=64';
+import * as FV from './funvoice.js?v=64';
+import { CONFIG } from './config.js?v=64';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=64';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=64';
+import { probe, Door } from './match.js?v=64';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=64';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=64';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=64';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -365,17 +365,8 @@ const FUN = {
       if (e.from === -1) { this.say(st, c, 'token_out', { chance: 0.45 }); return; }
       const abs = R.absPos(c, e.to);
       if (abs >= 0 && R.isSafeAbs(abs) && this.threatened(prev, c).has(e.token)) { this.say(st, c, 'safe', { chance: 0.8 }); return; }
-      // the AI's piece now sits right behind one of yours
-      const s2 = { ...st, turn: st.colors.indexOf(c), phase: 'move' };
-      let hunts = false;
-      for (let n = 1; n <= 6 && !hunts; n++) hunts = R.legalMoves(s2, n).some(m => m.token === e.token && m.color === c && m.captures.some(x => this.isHuman(st, x.color)));
-      if (hunts) this.say(st, c, 'threat', { chance: 0.45 });
-    } else if (this.isHuman(st, e.player)) {
-      // you stopped right in front of an AI's piece: it calls it a mistake
-      for (const b of this.bots(st)) {
-        const now = this.chances(st, b).hit, before = this.chances(prev, b).hit;
-        if ([...now].some(k => k.startsWith(c + ':' + e.token) && !before.has(k))) { this.say(st, b, 'mistake', { chance: 0.4 }); break; }
-      }
+      // no 'threat' or 'mistake' lines: they would tell you which piece is in danger,
+      // and nobody, AI or watcher, may hint a move (Ludo is a game of mistakes)
     }
   },
   after(st, myTurn) {
@@ -569,7 +560,7 @@ const game = {
       const home = st.tokens[c].filter(p => p === R.HOME).length;
       setAv(b.querySelector('.av span'), seat && seat.kind === 'bot' ? (seat.avatar || '🤖') : (seat && seat.avatar) || [...(st.players[i].name || '?')][0], seat && seat.kind === 'human' ? (mine.includes(i) && S.kind !== 'local' ? myPhoto() : seat.ph) : '');
       const cc = seat && seat.kind === 'human' ? (mine.includes(i) && S.kind !== 'local' ? PROFILE.country : seat.cc) : '';
-      b.querySelector('.nm').innerHTML = (cc ? '<i class="flag">' + ccFlag(cc) + '</i>' : '') + '<span class="nmt">' + esc((seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '')) + '</span>' + (seat && seat.kind === 'bot' ? AI_BADGE : '');
+      b.querySelector('.nm').innerHTML = (cc ? '<i class="flag">' + ccFlag(cc) + '</i>' : '') + '<span class="nmt">' + esc((seat ? seat.name : st.players[i].name) + (mine.includes(i) && S.kind !== 'local' ? ' (তুমি)' : '')) + '</span>' + (seat && seat.kind === 'bot' ? AI_BADGE + lvlBadge(seat.level) : '');
       let sub = `${COLOR_BN[c]} · ঘরে ${bn(home)}/৪`;
       if (st.mode === '2v2') sub = (st.teams[c] === 0 ? 'দল ১' : 'দল ২') + ' · ' + sub;
       b.classList.toggle('out', R.isOut(st, c));
@@ -1014,6 +1005,9 @@ function quickOn() { return !C.on() || (cloud.cfg('quick_mode_enabled', true) !=
 let setupVariant = 'classic', roomVariant = 'classic';
 // v61: how online games are won, picked by whoever makes the room (or searches in quick match)
 let onlineWin = R.WIN_RULES[store.get('online_win')] ? store.get('online_win') : 'classic';
+// v64: the same three ways to win for games against the AI and on one phone
+let setupWin = R.WIN_RULES[store.get('setup_win')] ? store.get('setup_win') : 'classic';
+function renderSetupWin() { $$('#seg-setup-win button').forEach(b => b.classList.toggle('on', b.dataset.w === setupWin)); }
 const WIN_HINT = { classic: 'চারটা গুটি ঘরে তুললে জয়, এখনকার নিয়ম', kill1: 'যে প্রথম কারও গুটি কাটবে, সে জিতবে', home1: 'যে প্রথম একটা গুটি ঘরে তুলবে, সে জিতবে' };
 function renderOnlineWin() {
   $$('#seg-online-win button').forEach(b => b.classList.toggle('on', b.dataset.w === onlineWin));
@@ -1027,6 +1021,9 @@ function aiList() {
   return all >= 1 && all <= 3 ? list.map(a => ({ ...a, level: all })) : list;
 }
 const AI_BADGE = '<i class="ai-badge">AI</i>';
+// v64: how strong an AI player is, shown beside its name in the game
+const LVL_BN = ['', 'সহজ', 'মাঝারি', 'কঠিন'];
+const lvlBadge = l => LVL_BN[l] ? `<i class="lvl-badge l${l}">${LVL_BN[l]}</i>` : '';
 
 // game settings that the admin panel can change (when the server is set up)
 function gameTiming() {
@@ -1081,7 +1078,7 @@ function renderSetupSeats() {
 }
 function startLocal(restore = null) {
   endSession();
-  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, timing: gameTiming(), ai: aiList(), aiLevel: aiLevel(), variant: quickOn() ? setupVariant : 'classic', sixFor, onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m) });
+  const host = new HostCore({ me: me(), mode: setupMode, local: true, restore, timing: gameTiming(), ai: aiList(), aiLevel: aiLevel(), variant: quickOn() ? setupVariant : 'classic', win: setupWin, sixFor, onChange: () => onChange(), onEmoji: m => game.emoji(m), onThrow: m => game.throwFx(m), onSay: m => game.say(m) });
   S = { kind: 'local', host };
   if (!restore) {
     setupSeats.forEach((s, i) => {
@@ -2041,7 +2038,7 @@ function renderSettings() {
   $('#tog-aivoice').classList.toggle('on', settings.aiVoice);
   $('#tog-funvoice').classList.toggle('on', settings.funVoice !== false);
   $$('#seg-ai-level button').forEach(b => b.classList.toggle('on', +b.dataset.l === aiLevel()));
-  $('#aivoice-note').hidden = !settings.aiVoice || canSpeak();
+  $('#aivoice-note').hidden = !settings.aiVoice || settings.funVoice !== false || canSpeak();   // v64: the recorded voices need no phone voice
 }
 function renderLang() {
   $('#sel-lang').value = getLang();
@@ -2614,7 +2611,7 @@ let CHAL = null, chalPick = null;
 function openChallenge(f) {
   if (!f || !C.on()) return;
   const t = tableCfg();
-  chalPick = { f, v: 'classic', e: 0 };
+  chalPick = { f, v: 'classic', e: 0, w: onlineWin };
   setAv($('#chal-me'), PROFILE.avatar, myPhoto(), '🦊');
   setAv($('#chal-av'), f.avatar, f.photo);
   $('#chal-title').textContent = `${f.name}-কে চ্যালেঞ্জ`;
@@ -2627,6 +2624,7 @@ function openChallenge(f) {
 function renderChalSheet() {
   const c = chalPick, t = tableCfg(), have = PROFILE.coins || 0;
   $$('#chal-var button').forEach(b => b.classList.toggle('on', b.dataset.v === c.v));
+  $$('#chal-wrule button').forEach(b => b.classList.toggle('on', b.dataset.w === c.w));
   const list = ENTRY_CHIPS.filter(v => v === 0 || (v >= t.min && v <= t.max));
   $('#chal-ent').innerHTML = list.map(v => `<button data-e="${v}" class="${v === c.e ? 'on' : ''}${v > have ? ' off' : ''}">${v ? bn(v) : 'ফ্রি'}</button>`).join('');
   $$('#chal-ent button').forEach(b => b.onclick = () => { sfx.click(); c.e = +b.dataset.e; renderChalSheet(); });
@@ -2642,6 +2640,7 @@ async function sendChallenge() {
   if (!c) return;
   const go = $('#chal-go'); go.disabled = true;
   onlineEntry = c.e; entryCustom = false; roomVariant = quickOn() ? c.v : 'classic';
+  if (R.WIN_RULES[c.w]) { onlineWin = c.w; store.set('online_win', onlineWin); renderOnlineWin(); }   // v64: the room is made with the rule picked here
   overlay('chal', false);
   myName(); startHost('1v1');
   if (!S || !S.code) { go.disabled = false; return; }
@@ -3492,6 +3491,9 @@ function wire() {
     else goHome();
   }));
   let onlineMode = '1v1';
+  $$('#seg-setup-win button').forEach(b => b.onclick = () => { sfx.click(); setupWin = b.dataset.w; store.set('setup_win', setupWin); renderSetupWin(); netbar(WIN_HINT[setupWin], true, 3500); });
+  renderSetupWin();
+  $$('#chal-wrule button').forEach(b => b.onclick = () => { if (!chalPick) return; sfx.click(); chalPick.w = b.dataset.w; renderChalSheet(); });
   $$('#seg-online-win button').forEach(b => b.onclick = () => { sfx.click(); onlineWin = b.dataset.w; store.set('online_win', onlineWin); renderOnlineWin(); netbar(WIN_HINT[onlineWin], true, 3500); });
   renderOnlineWin();
   $$('#seg-lobby-win button').forEach(b => b.onclick = () => { if (S && S.kind === 'host' && !MM) { sfx.click(); onlineWin = b.dataset.w; store.set('online_win', onlineWin); renderOnlineWin(); S.host.setWin(b.dataset.w); } });
@@ -3605,6 +3607,15 @@ function wire() {
     $('#ov-' + id).onclick = e => { if (e.target.id === 'ov-' + id) overlay(id, false); };
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeUp(); });
+  // v64: music, sounds and voices stop while the game isn't on the screen, and come back with it
+  const goAway = () => { setAway(true); FV.stop(); try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch {} };
+  const comeBack = () => { if (document.hidden) return; setAway(false); };
+  document.addEventListener('visibilitychange', () => (document.hidden ? goAway() : comeBack()));
+  document.addEventListener('pause', goAway);    // the Android app went to the background
+  document.addEventListener('resume', comeBack);
+  window.addEventListener('pagehide', goAway);
+  window.addEventListener('pageshow', comeBack);
+  if (document.hidden) goAway();
   window.addEventListener('pageshow', () => wakeUp());
 }
 
@@ -3660,5 +3671,5 @@ function boot() {
   if (!PROFILE.name && curScreen === 'home') setTimeout(openProfile, 900);
 }
 
-window.__ludo = { get S() { return S; }, game, R, cloud, FUN, FV };
+window.__ludo = { get S() { return S; }, game, R, cloud, FUN, FV, audioState: () => { const c = audioCtx(); return c ? c.state : 'none'; } };
 boot();

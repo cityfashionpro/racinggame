@@ -25,9 +25,19 @@ export function audioCtx() {
     bus.music = ctx.createGain(); bus.music.connect(bus.master);
     apply();
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  if (ctx.state === 'suspended' && !away) ctx.resume().catch(() => {});
   return ctx;
 }
+// v64: nothing plays while the game is off the screen (another app, the home screen, the screen off,
+// the tab hidden); everything carries on when it comes back
+let away = false;
+export function setAway(on) {
+  if (on === away) return;
+  away = on;
+  if (!ctx) return;
+  if (on) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
+}
+export const isAway = () => away;
 
 let duck = 1;
 function apply() {

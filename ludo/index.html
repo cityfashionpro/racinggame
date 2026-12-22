@@ -8,7 +8,7 @@
 <meta name="description" content="বন্ধুদের সাথে অনলাইনে লুডু খেলো: 1vs1, 2vs2, ৩ বা ৪ জন, AI-এর সাথে বা এক ফোনে।">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=63">
+<link rel="stylesheet" href="style.css?v=64">
 </head>
 <body>
 <script>/* v59: in the Android app the ad strip's slot is ready before the first frame, so nothing jumps */try{if(localStorage.getItem('ludo:ad-slot')==='1'&&window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){var h=+localStorage.getItem('ludo:banner-h');document.documentElement.style.setProperty('--banner-h',(h>=32&&h<=120?h:60)+'px');document.body.classList.add('has-banner')}}catch(e){}</script>
@@ -113,6 +113,7 @@
       <button data-mode="4p">৪ জন</button>
     </div>
     <div class="seg var-seg hidden" id="seg-setup-var"><button data-v="classic" class="on">সাধারণ লুডু</button><button data-v="quick">⚡ দ্রুত লুডু</button></div>
+    <div class="seg win-seg" id="seg-setup-win"><button data-w="classic">সাধারণ নিয়ম</button><button data-w="kill1">🗡️ এক কাটায় জয়</button><button data-w="home1">🏠 এক ঘরে জয়</button></div>
     <p class="hint" id="setup-hint"></p>
     <div id="setup-seats" class="seats"></div>
     <button class="primary green" id="btn-setup-start"><span class="bi">▶</span>খেলা শুরু</button>
@@ -260,6 +261,7 @@
       <h3 id="chal-title">চ্যালেঞ্জ</h3>
       <p class="chal-sub">১ vs ১ · বন্ধু মেনে নিলেই খেলা শুরু</p>
       <div class="chal-grp" id="chal-var-grp"><small>খেলার ধরন</small><div class="seg" id="chal-var"><button data-v="classic" class="on">সাধারণ লুডু</button><button data-v="quick">দ্রুত লুডু</button></div></div>
+      <div class="chal-grp" id="chal-win-grp"><small>জেতার নিয়ম</small><div class="seg win-seg" id="chal-wrule"><button data-w="classic">সাধারণ নিয়ম</button><button data-w="kill1">🗡️ এক কাটায় জয়</button><button data-w="home1">🏠 এক ঘরে জয়</button></div></div>
       <div class="chal-grp" id="chal-ent-grp"><small>টেবিল</small><div class="chips" id="chal-ent"></div></div>
       <p class="chal-win" id="chal-win"></p>
       <button class="primary" id="chal-go">⚔️ চ্যালেঞ্জ পাঠাও</button>
@@ -293,20 +295,22 @@
   <div class="overlay hidden" id="ov-settings">
     <div class="sheet settings">
       <h3>সেটিংস</h3>
-      <div class="set-row lang-row"><span class="sl">🌐 ভাষা</span><select class="lang-sel" id="sel-lang" data-no-tr aria-label="ভাষা"></select></div>
-      <div class="set-row"><span class="sl">🎵 গান</span><input type="range" id="vol-music" min="0" max="1" step="0.05"><button class="tog" id="tog-music" aria-label="গান চালু/বন্ধ"></button></div>
-      <div class="set-row"><span class="sl wide">🎲 খেলার সময়ও গান</span><button class="tog" id="tog-gmusic" aria-label="খেলার সময় গান চালু/বন্ধ"></button></div>
-      <div class="set-row"><span class="sl">🔔 শব্দ</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05"><button class="tog" id="tog-sfx" aria-label="শব্দ চালু/বন্ধ"></button></div>
-      <div class="set-row"><span class="sl wide">🗣️ AI-র কথা শোনো</span><button class="tog" id="tog-aivoice" aria-label="AI-র কথা চালু/বন্ধ"></button></div>
-      <div class="set-row ai-lvl-row"><span class="sl">🤖 AI-এর শক্তি</span><div class="seg ai-lvl" id="seg-ai-level"><button data-l="1">সহজ</button><button data-l="2">মাঝারি</button><button data-l="3">কঠিন</button></div></div>
-      <div class="set-row"><span class="sl wide">😄 খেলার সময় মজার কথা</span><button class="tog" id="tog-funvoice" aria-label="মজার কথা চালু/বন্ধ"></button></div>
-      <p class="fine" id="aivoice-note" hidden>এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।</p>
-      <div class="set-row"><span class="sl">🎧 ভয়েস</span><input type="range" id="vol-voice" min="0" max="1" step="0.05"><span class="tog-sp"></span></div>
-      <p class="fine">গানগুলো লুডু আড্ডার জন্য নিজে বানানো। খেলার সময় গান বন্ধ থাকে, চাইলে উপরে চালু করো। ভয়েস চ্যাট শুধু অনলাইন রুমে, মাইক চালু করলে তবেই অনুমতি চাওয়া হয়।</p>
-      <div class="set-row hidden" id="set-notif-row"><span class="sl wide">🔔 নোটিফিকেশন</span><button class="tog" id="tog-notif" aria-label="নোটিফিকেশন চালু/বন্ধ"></button></div>
-      <div class="set-row hidden" id="set-push-row"><span class="sl wide">📣 অফার আর খবরের নোটিফিকেশন</span><button class="tog" id="tog-push" aria-label="অফার আর খবরের নোটিফিকেশন চালু/বন্ধ"></button></div>
-      <button class="hidden" id="btn-ad-privacy">🛡️ বিজ্ঞাপনের গোপনীয়তা</button>
-      <p class="fine set-links"><a href="terms.html" target="_blank" rel="noopener">ব্যবহারের নিয়ম</a> · <a href="privacy.html" target="_blank" rel="noopener">গোপনীয়তা নীতি</a></p>
+      <div class="set-scroll" id="set-scroll">   <!-- v64: the rows scroll on a short screen; the button below always shows -->
+        <div class="set-row lang-row"><span class="sl">🌐 ভাষা</span><select class="lang-sel" id="sel-lang" data-no-tr aria-label="ভাষা"></select></div>
+        <div class="set-row"><span class="sl">🎵 গান</span><input type="range" id="vol-music" min="0" max="1" step="0.05"><button class="tog" id="tog-music" aria-label="গান চালু/বন্ধ"></button></div>
+        <div class="set-row"><span class="sl wide">🎲 খেলার সময়ও গান</span><button class="tog" id="tog-gmusic" aria-label="খেলার সময় গান চালু/বন্ধ"></button></div>
+        <div class="set-row"><span class="sl">🔔 শব্দ</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05"><button class="tog" id="tog-sfx" aria-label="শব্দ চালু/বন্ধ"></button></div>
+        <div class="set-row"><span class="sl wide">🗣️ AI-র কথা শোনো</span><button class="tog" id="tog-aivoice" aria-label="AI-র কথা চালু/বন্ধ"></button></div>
+        <div class="set-row ai-lvl-row"><span class="sl">🤖 AI-এর শক্তি</span><div class="seg ai-lvl" id="seg-ai-level"><button data-l="1">সহজ</button><button data-l="2">মাঝারি</button><button data-l="3">কঠিন</button></div></div>
+        <div class="set-row"><span class="sl wide">😄 খেলার সময় মজার কথা</span><button class="tog" id="tog-funvoice" aria-label="মজার কথা চালু/বন্ধ"></button></div>
+        <p class="fine" id="aivoice-note" hidden>এই ফোনে বাংলা কণ্ঠ নেই, তাই AI-র কথা শুধু লেখায় দেখাবে।</p>
+        <div class="set-row"><span class="sl">🎧 ভয়েস</span><input type="range" id="vol-voice" min="0" max="1" step="0.05"><span class="tog-sp"></span></div>
+        <p class="fine">গানগুলো লুডু আড্ডার জন্য নিজে বানানো। খেলার সময় গান বন্ধ থাকে, চাইলে উপরে চালু করো। ভয়েস চ্যাট শুধু অনলাইন রুমে, মাইক চালু করলে তবেই অনুমতি চাওয়া হয়।</p>
+        <div class="set-row hidden" id="set-notif-row"><span class="sl wide">🔔 নোটিফিকেশন</span><button class="tog" id="tog-notif" aria-label="নোটিফিকেশন চালু/বন্ধ"></button></div>
+        <div class="set-row hidden" id="set-push-row"><span class="sl wide">📣 অফার আর খবরের নোটিফিকেশন</span><button class="tog" id="tog-push" aria-label="অফার আর খবরের নোটিফিকেশন চালু/বন্ধ"></button></div>
+        <button class="hidden" id="btn-ad-privacy">🛡️ বিজ্ঞাপনের গোপনীয়তা</button>
+        <p class="fine set-links"><a href="terms.html" target="_blank" rel="noopener">ব্যবহারের নিয়ম</a> · <a href="privacy.html" target="_blank" rel="noopener">গোপনীয়তা নীতি</a></p>
+      </div>
       <button class="primary" id="btn-close-settings">ঠিক আছে</button>
     </div>
   </div>
@@ -436,6 +440,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=63"></script>
+<script type="module" src="src/app.js?v=64"></script>
 </body>
 </html>
