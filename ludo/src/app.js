@@ -1,24 +1,24 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=62';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=62';
-import { Board, PAL } from './board.js?v=62';
-import { sfx, sound, setSound } from './sound.js?v=62';
-import { chooseMove } from './bot.js?v=62';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=62';
-import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=62';
-import { music } from './music.js?v=62';
-import { VoiceHost, VoiceClient } from './voice.js?v=62';
-import { cloud } from './cloud.js?v=62';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=62';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=62';
-import * as FV from './funvoice.js?v=62';
-import { CONFIG } from './config.js?v=62';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=62';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=62';
-import { probe, Door } from './match.js?v=62';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=62';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=62';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=62';
+import * as R from './rules.js?v=63';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=63';
+import { Board, PAL } from './board.js?v=63';
+import { sfx, sound, setSound } from './sound.js?v=63';
+import { chooseMove } from './bot.js?v=63';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=63';
+import { settings, setSetting, duckMusic, audioCtx } from './audio.js?v=63';
+import { music } from './music.js?v=63';
+import { VoiceHost, VoiceClient } from './voice.js?v=63';
+import { cloud } from './cloud.js?v=63';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=63';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=63';
+import * as FV from './funvoice.js?v=63';
+import { CONFIG } from './config.js?v=63';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=63';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=63';
+import { probe, Door } from './match.js?v=63';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=63';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=63';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=63';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -275,18 +275,25 @@ function endSession() {
 }
 
 // ---------- the game view ----------
-// v60: the recorded fun lines, each at the moment it fits. They always speak for me (the player on this
-// phone; in a one-phone game, for whichever person just played), never for the others.
+// v60/v63: the recorded fun lines
 const FUN = {
-  prev: null, behind: false, noSix: {}, hurryT: [], saidSeq: -1,
-  mineCol(st, c) {
-    const i = st.colors.indexOf(c), lb = lobbyOf();
-    if (i < 0) return false;
-    if (S && S.kind === 'local') return !!(lb && lb.seats[i] && lb.seats[i].kind === 'human');
-    return mySeats().includes(i);
-  },
+  // v63: the recorded fun lines are the AI players' own voices. An AI taunts you when it captures your
+  // piece, groans when you capture its piece, cheers its own six, asks for the number it needs, nudges
+  // you when you're slow, and gloats or sulks at the end. They never speak as if you were talking about
+  // your own move. In a game with no AI player, only the nudge to roll plays.
+  prev: null, behind: {}, noSix: {}, hurryT: [], saidSeq: -1,
+  seatOf(st, c) { const lb = lobbyOf(); const i = st.colors.indexOf(c); return lb && lb.seats[i] ? lb.seats[i] : null; },
+  isBot(st, c) { const s = this.seatOf(st, c); return !!(s && s.kind === 'bot'); },
+  bots(st) { return st.colors.filter(c => this.isBot(st, c) && !R.isOut(st, c)); },
+  isHuman(st, c) { const s = this.seatOf(st, c); return !!(s && s.kind === 'human'); },
   live() { return curScreen === 'game' && !AUTO; },
-  // which dice values let `color`'s side capture right now, and whose tokens
+  pick(a) { return a.length ? a[Math.floor(Math.random() * a.length)] : null; },
+  // an AI says a line: its voice, with the words in its speech bubble
+  say(st, c, ev, opt = {}) {
+    if (!c || !this.live()) return Promise.resolve(false);
+    return FV.say(ev, { ...opt, onPlay: r => { if (r.words && this.isBot(stateOf() || st, c)) game.bubble(c, r.words, r.ms); } });
+  },
+  // which dice values let `color`'s side capture right now, and whose pieces
   chances(st, color) {
     const idx = st.colors.indexOf(color);
     if (idx < 0 || R.isOut(st, color)) return { ns: [], hit: new Set() };
@@ -298,11 +305,11 @@ const FUN = {
     }
     return { ns, hit };
   },
-  // my tokens that someone could capture on their next roll
+  // pieces of `color` that some other side could capture on its next roll
   threatened(st, color) {
     const out = new Set();
     for (const oc of st.colors) {
-      if (oc === color || st.teams[oc] === st.teams[color] || this.mineCol(st, oc)) continue;
+      if (oc === color || st.teams[oc] === st.teams[color]) continue;
       for (const k of this.chances(st, oc).hit) if (k.startsWith(color + ':')) out.add(+k.split(':')[1]);
     }
     return out;
@@ -310,66 +317,64 @@ const FUN = {
   homeOf(st, c) { return st.tokens[c].filter(p => p === R.HOME).length; },
   clearHurry() { this.hurryT.forEach(clearTimeout); this.hurryT = []; },
   begin(st) {
-    this.prev = st; this.behind = false; this.noSix = {}; this.saidSeq = -1; this.clearHurry();
+    this.prev = st; this.behind = {}; this.noSix = {}; this.saidSeq = -1; this.clearHurry();
     FV.setFunLang(getLang()); FV.preload();
-    if (st.seq <= 1) setTimeout(() => { if (this.live()) FV.say('start', { chance: 0.8, late: 1500 }); }, 1100);
+    if (st.seq <= 1) setTimeout(() => { const s = stateOf() || st; const b = this.pick(this.bots(s)); if (b) this.say(s, b, 'start', { chance: 0.8, late: 1500 }); }, 1100);
   },
   roll(st, e) {
-    this.clearHurry();
-    if (!this.live()) return;
-    const me = this.mineCol(st, e.color);
-    if (e.type === 'threeSixes') return;
-    if (e.dice === 6) {
-      this.noSix[e.color] = 0;
-      if (me) { if (st.sixes >= 2) FV.say('six_streak'); else FV.say('six', { chance: 0.65 }); }
-      else if (st.sixes >= 2) FV.say('brag', { chance: 0.3 });
-      return;
-    }
-    if (!me) return;
-    // still waiting for a six to bring a piece out
-    if (st.tokens[e.color].every(p => p === -1)) {
-      const n = this.noSix[e.color] = (this.noSix[e.color] || 0) + 1;
-      if (n >= 3 && n % 3 === 0) FV.say('no_six');
+    if (!this.live() || e.type === 'threeSixes') return;
+    const c = e.color;
+    if (this.isBot(st, c)) {
+      // the AI's own roll
+      if (e.dice === 6) { this.noSix[c] = 0; this.say(st, c, st.sixes >= 2 ? 'six_streak' : 'six', { chance: st.sixes >= 2 ? 1 : 0.6 }); return; }
+      if (st.tokens[c].every(p => p === -1)) {
+        const n = this.noSix[c] = (this.noSix[c] || 0) + 1;
+        if (n >= 3 && n % 3 === 0) this.say(st, c, 'no_six');
+      }
+    } else if (this.isHuman(st, c) && e.dice === 6 && st.sixes >= 2) {
+      // you roll six after six: an AI tells you not to get too excited
+      this.say(st, this.pick(this.bots(st)), 'brag', { chance: 0.45 });
     }
   },
   capture(st, e) {
     if (!this.live()) return;
-    const meMoved = this.mineCol(st, e.player);
-    const meHit = (e.captures || []).some(c => this.mineCol(st, c.color));
-    if (meMoved) {
-      // a real choice that paid off gets the "what a move" lines now and then
+    const victims = [...new Set((e.captures || []).map(c => c.color))];
+    if (this.isBot(st, e.player)) {
+      // the AI captured: it gloats
       const choices = this.prev ? new Set(R.legalMoves(this.prev).map(m => m.color + m.from)).size : 1;
-      FV.say(choices >= 2 && Math.random() < 0.4 && FV.has('good_move') ? 'good_move' : 'capture');
-    } else if (meHit) FV.say('captured');
-    else FV.say('brag', { chance: 0.3 });
+      this.say(st, e.player, choices >= 2 && Math.random() < 0.35 && FV.has('good_move') ? 'good_move' : 'capture');
+    } else {
+      // someone captured an AI's piece: that AI groans
+      const v = victims.find(c => this.isBot(st, c));
+      if (v) this.say(st, v, 'captured');
+    }
   },
   home(st, e) {
     if (!this.live()) return;
-    if (!this.mineCol(st, e.color)) { FV.say('brag', { chance: 0.25 }); return; }
-    const h = this.homeOf(st, e.color);
-    if (h >= 4) return;   // the win line comes with the results
-    FV.say(h === 3 ? 'one_left' : 'home', { chance: h === 3 ? 1 : 0.8 });
+    const c = e.color;
+    if (this.isBot(st, c)) {
+      const h = this.homeOf(st, c);
+      if (h < 4) this.say(st, c, h === 3 ? 'one_left' : 'home', { chance: h === 3 ? 1 : 0.8 });
+    } else if (this.homeOf(st, c) < 4) this.say(st, this.pick(this.bots(st)), 'brag', { chance: 0.3 });
   },
   moved(st, e) {
     const prev = this.prev;
     if (!this.live() || !prev || (e.captures && e.captures.length) || e.to === R.HOME) return;
     const c = e.color;
-    if (this.mineCol(st, e.player)) {
-      if (e.from === -1) { FV.say('token_out', { chance: 0.5 }); return; }
+    if (this.isBot(st, e.player)) {
+      if (e.from === -1) { this.say(st, c, 'token_out', { chance: 0.45 }); return; }
       const abs = R.absPos(c, e.to);
-      const wasHunted = this.threatened(prev, c).has(e.token);
-      if (abs >= 0 && R.isSafeAbs(abs) && wasHunted) { FV.say('safe', { chance: 0.8 }); return; }
-      // the piece I just moved sits right behind someone's: they can feel it coming
+      if (abs >= 0 && R.isSafeAbs(abs) && this.threatened(prev, c).has(e.token)) { this.say(st, c, 'safe', { chance: 0.8 }); return; }
+      // the AI's piece now sits right behind one of yours
       const s2 = { ...st, turn: st.colors.indexOf(c), phase: 'move' };
       let hunts = false;
-      for (let n = 1; n <= 6 && !hunts; n++) hunts = R.legalMoves(s2, n).some(m => m.token === e.token && m.color === c && m.captures.length);
-      if (hunts) FV.say('threat', { chance: 0.45 });
-    } else {
-      // someone stopped right in front of one of my pieces
-      for (const mc of st.colors) {
-        if (!this.mineCol(st, mc) || st.phase === 'over') continue;
-        const now = this.chances(st, mc).hit, before = this.chances(prev, mc).hit;
-        if ([...now].some(k => k.startsWith(c + ':' + e.token) && !before.has(k))) { FV.say('mistake', { chance: 0.35 }); break; }
+      for (let n = 1; n <= 6 && !hunts; n++) hunts = R.legalMoves(s2, n).some(m => m.token === e.token && m.color === c && m.captures.some(x => this.isHuman(st, x.color)));
+      if (hunts) this.say(st, c, 'threat', { chance: 0.45 });
+    } else if (this.isHuman(st, e.player)) {
+      // you stopped right in front of an AI's piece: it calls it a mistake
+      for (const b of this.bots(st)) {
+        const now = this.chances(st, b).hit, before = this.chances(prev, b).hit;
+        if ([...now].some(k => k.startsWith(c + ':' + e.token) && !before.has(k))) { this.say(st, b, 'mistake', { chance: 0.4 }); break; }
       }
     }
   },
@@ -377,34 +382,43 @@ const FUN = {
     const prev = this.prev;
     this.prev = st;
     if (!this.live() || st.phase === 'over') return;
-    // was I well behind at some point (for the comeback line)?
-    const mineC = st.colors.filter(c => this.mineCol(st, c));
-    if (mineC.length && S.kind !== 'local') {
-      const my = Math.max(...mineC.map(c => this.homeOf(st, c)));
-      if (st.colors.some(c => !mineC.includes(c) && this.homeOf(st, c) - my >= 2)) this.behind = true;
-    }
-    if (!myTurn || st.phase !== 'roll' || this.saidSeq === st.seq) return;
+    const bots = this.bots(st);
+    // an AI that was well behind at some point says "what a comeback" if it wins
+    for (const b of bots) if (st.colors.some(c => !this.isBot(st, c) && this.homeOf(st, c) - this.homeOf(st, b) >= 2)) this.behind[b] = true;
+    if (st.phase !== 'roll' || this.saidSeq === st.seq) return;
     this.saidSeq = st.seq;
     this.clearHurry();
-    const c = st.colors[st.turn];
-    const seq = st.seq, still = () => this.live() && stateOf() && stateOf().seq === seq;
-    // before the roll: one piece left, a capture in reach, or a piece in danger
-    setTimeout(() => {
-      if (!still()) return;
-      const t = st.tokens[c], left = t.filter(p => p !== R.HOME);
-      if (this.homeOf(st, c) === 3 && left.length === 1 && left[0] >= R.LAST_TRACK) { if (FV.say('near_win', { chance: 0.7 })) return; }
-      const ns = this.chances(st, c).ns.filter(n => FV.has('need_' + n));
-      if (ns.length) { FV.say('need_' + ns[Math.floor(Math.random() * ns.length)], { chance: 0.85 }); return; }
-      if (this.threatened(st, c).size && (!prev || !this.threatened(prev, c).size || Math.random() < 0.3)) FV.say('danger', { chance: 0.55 });
-    }, 450);
-    // nudges when I take too long to roll
-    this.hurryT.push(setTimeout(() => { if (still() && stateOf().phase === 'roll') FV.say('hurry_1'); }, 8000));
-    this.hurryT.push(setTimeout(() => { if (still() && stateOf().phase === 'roll') FV.say('hurry_2'); }, 17000));
+    const c = st.colors[st.turn], seq = st.seq;
+    const still = () => this.live() && stateOf() && stateOf().seq === seq;
+    if (this.isBot(st, c)) {
+      // before the AI rolls: its last piece is near home, it has a target in reach, or its piece is in danger
+      setTimeout(() => {
+        if (!still()) return;
+        const left = st.tokens[c].filter(p => p !== R.HOME);
+        if (this.homeOf(st, c) === 3 && left.length === 1 && left[0] >= R.LAST_TRACK) { this.say(st, c, 'near_win', { chance: 0.7 }); return; }
+        const ns = this.chances(st, c).ns.filter(n => FV.has('need_' + n));
+        if (ns.length) { this.say(st, c, 'need_' + this.pick(ns), { chance: 0.85 }); return; }
+        if (this.threatened(st, c).size && (!prev || !this.threatened(prev, c).size || Math.random() < 0.3)) this.say(st, c, 'danger', { chance: 0.55 });
+      }, 120);
+      return;
+    }
+    // your turn and you're slow to roll: the AI (or, with no AI at the table, the game) nudges you
+    if (!myTurn) return;
+    const who = () => this.pick(this.bots(stateOf() || st)) || c;
+    this.hurryT.push(setTimeout(() => { if (still() && stateOf().phase === 'roll') this.say(stateOf(), who(), 'hurry_1'); }, 8000));
+    this.hurryT.push(setTimeout(() => { if (still() && stateOf().phase === 'roll') this.say(stateOf(), who(), 'hurry_2'); }, 17000));
   },
-  result(won) {
+  // the end: a winning AI gloats (or, after being well behind, calls it a comeback); if you win, an AI sulks
+  result(st) {
     this.clearHurry();
-    const behind = this.behind;
-    setTimeout(() => FV.say(won ? (behind && FV.has('comeback') && Math.random() < 0.6 ? 'comeback' : 'win') : 'lose', { late: 1500 }), 750);
+    const winners = st.colors.filter(c => st.teams[c] === st.winnerTeam);
+    const wBot = winners.find(c => this.isBot(st, c)), lBot = this.pick(this.bots(st).filter(c => !winners.includes(c)));
+    const live = () => curScreen === 'game' || !$('#ov-result').classList.contains('hidden');
+    setTimeout(() => {
+      if (!live()) return;
+      if (wBot) FV.say(this.behind[wBot] && FV.has('comeback') && Math.random() < 0.6 ? 'comeback' : 'win', { late: 1500 });
+      else if (lBot) FV.say('lose', { late: 1500 });
+    }, 750);
   },
 };
 
@@ -776,7 +790,7 @@ const game = {
     }
     this.myCaps = 0;
     won ? sfx.win() : sfx.lose();
-    if (!this.funSaid || this.funSaid !== gameKey) { this.funSaid = gameKey; FUN.result(won); }   // v60
+    if (!this.funSaid || this.funSaid !== gameKey) { this.funSaid = gameKey; FUN.result(st); }   // v63
     if (won) confetti();
     $('.trophy').textContent = won ? '🏆' : '🎲';
     $('#res-title').textContent = title;
@@ -803,6 +817,20 @@ const game = {
     setBanner(S.kind === 'client' ? 'হোস্ট চাইলে আবার শুরু করবে' : 'খেলা শেষ');
   },
 
+  // v63: a speech bubble over a player's picture, for ms milliseconds
+  bubble(c, text, ms = 2400) {
+    const b = this.bar(c);
+    if (!b || !text) return;
+    b.querySelector('.bubble')?.remove();
+    const el = document.createElement('div');
+    el.className = 'bubble say';
+    el.setAttribute('data-no-tr', '');
+    el.textContent = text;
+    const t = Math.min(5000, Math.max(1800, ms + 700));
+    el.style.animationDuration = t + 'ms';
+    b.appendChild(el);
+    setTimeout(() => el.remove(), t);
+  },
   // an AI player talks: a speech bubble, and its voice where the phone speaks Bangla
   say(msg) {
     const st = stateOf();
@@ -810,6 +838,7 @@ const game = {
     const c = st.colors[msg.seat];
     const seat = lobbyOf()?.seats[msg.seat];
     if (!c || !seat || seat.kind !== 'bot') return;
+    if (FV.active()) return;   // v63: the recorded voices speak for the AI instead of its typed lines
     const b = this.bar(c);
     b.querySelector('.bubble')?.remove();
     const el = document.createElement('div');

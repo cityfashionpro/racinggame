@@ -1,8 +1,8 @@
 // v60: the recorded fun lines. Each game moment has a few takes per language (src/voicepack.js);
 // one is picked at random, never the same take twice in a row. Only one line plays at a time,
 // lines keep a gap between them, and an important moment (a win, a capture) can cut in over a small one.
-import { PACK } from './voicepack.js?v=62';
-import { audioCtx, bus, settings } from './audio.js?v=62';
+import { PACK, WORDS } from './voicepack.js?v=63';
+import { audioCtx, bus, settings } from './audio.js?v=63';
 
 // a moment with no take in this language uses the closest one
 const FALLBACK = { one_left: 'home', comeback: 'win', six_streak: 'six', good_move: 'capture', hurry_2: 'hurry_1' };
@@ -35,6 +35,8 @@ function find(ev) {
   return null;
 }
 export function has(ev) { return !!find(ev); }
+/** The recorded lines are on and this language has them (the AI players then speak with them). */
+export function active() { return on() && !!PACK[lang === 'hi' ? 'hi' : lang]; }
 
 const url = (L, e, i) => `voice/${L}/${e}_${i + 1}.mp3`;
 function load(u) {
@@ -69,7 +71,7 @@ export function stop() { try { cur && cur.stop(); } catch {} cur = null; busyUnt
  * Say the line for this moment, maybe. chance: how often it is said at all; a line too late to fit
  * the moment (still loading after `late` ms) is dropped instead of playing out of place.
  */
-export async function say(ev, { chance = 1, late = 700, cool } = {}) {
+export async function say(ev, { chance = 1, late = 700, cool, onPlay } = {}) {
   if (window.__fvsure) chance = 1;   // tests only
   if (!on() || Math.random() > chance) return false;
   const f = find(ev);
@@ -107,5 +109,8 @@ export async function say(ev, { chance = 1, late = 700, cool } = {}) {
   busyUntil = performance.now() + buf.duration * 1000;
   endAt = busyUntil;
   src.onended = () => { if (cur === src) { cur = null; curPrio = 0; } };
-  return true;
+  // v63: the words go in the speaking AI's bubble, only when the voice is in the game's own language
+  const words = L === lang && WORDS[L] && WORDS[L][e] ? WORDS[L][e][i] : '';
+  try { onPlay && onPlay({ ev: e, words, ms: buf.duration * 1000 }); } catch {}
+  return { ev: e, words };
 }
