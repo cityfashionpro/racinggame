@@ -2001,3 +2001,68 @@ body.ingame .overlay { backdrop-filter: none; -webkit-backdrop-filter: none; bac
 .bg-blobs i:nth-child(3) { background: radial-gradient(closest-side, #ffc83d66, #ffc83d24 55%, #ffc83d00); left: -2vmax; bottom: -34vmax; }
 .bg-blobs i:nth-child(4) { background: radial-gradient(closest-side, #7b5cff99, #7b5cff36 55%, #7b5cff00); right: -22vmax; bottom: -28vmax; }
 body.ingame .bg-blobs i { animation: none; }
+
+/* ---------- v69: every popup in the middle of the space the ad strip leaves, nothing under the strip ---------- */
+/* the space a popup may use: below the strip (when it shows) and above the phone's bottom edge */
+body.has-banner .overlay, body.has-banner #ov-shop, body.has-banner #ov-match { padding-top: calc(var(--banner-h, 60px) + 14px + var(--safe-t, 0px)); }
+.overlay { padding-bottom: calc(16px + var(--safe-b, 0px)); }
+/* a sheet with a ribbon title: the ribbon sticks out above the sheet, so the sheet leaves room for it */
+.overlay > .sheet:has(> h3:first-child) { margin-top: 18px; max-height: calc(100% - 18px); }
+/* the coin shop stands in the middle like the others; if the packs don't fit, only the packs scroll */
+#ov-shop { overflow: hidden; place-items: center; }
+#ov-shop .shop-sheet { max-height: calc(100% - 18px); overflow: visible; display: flex; flex-direction: column; min-height: 0; gap: 8px; padding-bottom: 14px; }
+#ov-shop .shop-grid { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 8px 12px; margin: -6px -8px -4px; scrollbar-width: none; }
+#ov-shop .shop-grid::-webkit-scrollbar { display: none; }
+#ov-shop .pack { box-shadow: 0 5px 0 #e0a200; }
+#ov-shop .pack.hot { box-shadow: 0 5px 0 #d94a6b; }
+#ov-shop .shop-grid.settled .pack { animation: none; }
+#ov-shop .shop-bal { padding: 6px; }
+#ov-shop .shop-bal b { font-size: 20px; }
+#ov-shop .cz-open { padding-top: 8px; padding-bottom: 8px; }
+#ov-shop .sh-ad { padding: 8px 10px; }
+#ov-shop .pack { padding: 11px 6px 8px; }
+#ov-shop .pack .pile { height: 38px; margin-bottom: 2px; }
+#ov-shop .pack .sh-buy { margin-top: 4px; padding: 7px 4px; }
+#ov-shop .fine { font-size: 11.5px; line-height: 1.4; margin: 0; }
+#ov-shop #btn-close-shop { flex: none; }
+#ov-shop .fine { flex: none; }
+/* a short phone: each pack is one row (coins, amount, button), so all four fit */
+@media (max-height: 760px) {
+  #ov-shop .cz-open small { display: none; }
+  #ov-shop .sh-ad .sh-play { width: 34px; height: 34px; font-size: 14px; }
+  #ov-shop .shop-grid { grid-template-columns: 1fr; gap: 9px; padding-top: 10px; }
+  #ov-shop .pack { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; align-items: center; justify-items: start; text-align: left; padding: 7px 10px 7px 8px; border-radius: 16px; }
+  #ov-shop .pack .pile { grid-column: 1; grid-row: 1 / 4; width: 64px; height: 46px; margin: 0 0 0 -10px; transform: scale(.7); transform-origin: 50% 50%; }
+  #ov-shop .pack b { grid-column: 2; grid-row: 1; font-size: 17px; line-height: 1.15; }
+  #ov-shop .pack small { grid-column: 2; line-height: 1.25; }
+  #ov-shop .pack .sh-buy { grid-column: 3; grid-row: 1 / 4; width: auto; max-width: 132px; margin: 0; padding: 8px 10px; font-size: 12.5px; }
+  #ov-shop .pack em { left: auto; right: 14px; transform: none; top: -9px; }
+  #ov-shop .sh-top { display: flex; gap: 8px; align-items: stretch; }
+  #ov-shop .sh-top .shop-bal { flex: 1; min-width: 0; }
+  #ov-shop .sh-top .cz-open { flex: none; width: auto; margin: 0; padding: 6px 14px; font-size: 15px; }
+  #ov-shop .sh-ad { padding: 6px 10px; }
+  #ov-shop .sh-ad .sh-tx b { font-size: 15px; }
+  #ov-shop .pack { padding-top: 5px; padding-bottom: 5px; }
+  #ov-shop .fine { font-size: 11px; line-height: 1.35; }
+}
+.sh-top { display: contents; }
+/* the profile and other tall sheets: never taller than the space left */
+#ov-profile .profile-sheet.pf54 { max-height: 100%; }
+#ov-closet .closet-sheet, .profile-sheet.pf54 { max-height: 100%; }
+#ov-closet .closet-sheet:has(> h3:first-child) { max-height: calc(100% - 18px); }
+#ov-chat .chat-sheet, #ov-wchat .chat-sheet { max-height: min(72dvh, 620px, 100%); }
+/* the win page: the same sheet, in the middle below the strip; on a short phone it gets tighter */
+#ov-result { place-items: center; }
+#ov-result .sheet.result { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 760px) {
+  #ov-result .sheet.result { gap: 7px; padding: 14px 18px; }
+  #ov-result .trophy-wrap { height: 70px; margin-top: 0; }
+  #ov-result .trophy-wrap .trophy { font-size: 54px; }
+  #ov-result .trophy-wrap .rays { width: 170px; height: 170px; margin: -85px 0 0 -85px; }
+  #ov-result .res-congrats { font-size: 22px; }
+  #ov-result #res-list li { padding-top: 6px; padding-bottom: 6px; }
+}
+/* the player card waiting for its numbers keeps its full size: dashes, and the button held in place */
+.pcard-sheet .pc-stats > span.wait b { opacity: .35; }
+.pcard-sheet #pcd-friend.wait { visibility: hidden; }
+#friend-list:has(> li.wait) { min-height: 96px; }

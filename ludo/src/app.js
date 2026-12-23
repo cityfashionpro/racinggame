@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=68';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=68';
-import { Board, PAL } from './board.js?v=68';
-import { sfx, sound, setSound } from './sound.js?v=68';
-import { chooseMove } from './bot.js?v=68';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=68';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=68';
-import { music } from './music.js?v=68';
-import { VoiceHost, VoiceClient } from './voice.js?v=68';
-import { cloud } from './cloud.js?v=68';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=68';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=68';
-import * as FV from './funvoice.js?v=68';
-import { CONFIG } from './config.js?v=68';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=68';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=68';
-import { probe, Door } from './match.js?v=68';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=68';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=68';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=68';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=68';
+import * as R from './rules.js?v=69';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=69';
+import { Board, PAL } from './board.js?v=69';
+import { sfx, sound, setSound } from './sound.js?v=69';
+import { chooseMove } from './bot.js?v=69';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=69';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=69';
+import { music } from './music.js?v=69';
+import { VoiceHost, VoiceClient } from './voice.js?v=69';
+import { cloud } from './cloud.js?v=69';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=69';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=69';
+import * as FV from './funvoice.js?v=69';
+import { CONFIG } from './config.js?v=69';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=69';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=69';
+import { probe, Door } from './match.js?v=69';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=69';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=69';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=69';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=69';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -846,7 +846,7 @@ const game = {
     $('#res-why').classList.toggle('hidden', !wb);
     $('#res-congrats').classList.toggle('hidden', !won);   // v50: a real congratulations page for a win
     mrecWanted = won && isNativeApp() && ads.started && !adsOff() && cfgOn('ad_win_mrec_on');
-    if (mrecWanted) adPending = false;   // a win page with its square ad gets no full-screen ad after it
+    if (mrecWanted) adPending = false;   // a win page with its ad strip gets no full-screen ad after it
     // order: finished first, then by progress
     const prog = c => st.tokens[c].reduce((a, p) => a + (p < 0 ? 0 : p + 1), 0);
     const order = st.finished.concat(st.colors.filter(c => !st.finished.includes(c)).sort((a, b) => prog(b) - prog(a)));
@@ -1998,21 +1998,41 @@ async function openPlayerCard(i) {
   if (seat.kind === 'bot') note = 'এটা কম্পিউটার (AI) খেলোয়াড়, মানুষ নয়।';
   else if (mine) s = { played: (cloud.profile && cloud.profile.played) ?? PROFILE.stats.played, won: (cloud.profile && cloud.profile.won) ?? PROFILE.stats.won, xp: PROFILE.xp || 0 };
   else if (!cardSeat.uid || !C.on()) note = S.kind === 'local' ? 'এক ফোনের খেলা: এই খেলোয়াড়ের অনলাইন হিসাব নেই।' : 'এই খেলোয়াড়ের হিসাব দেখা যাচ্ছে না।';
-  showCardStats(s, note);
+  // v69: a card that still waits for its numbers opens at its full size (the last numbers known, or dashes),
+  // and the numbers fill in place, so the card doesn't open, jump and load a second time
+  const uid = cardSeat.uid, wait = !s && !note, old = wait && cardCache(uid);
+  const fill = r => {
+    if (r.country && !cc) $('#pcd-cc').textContent = `${ccFlag(r.country)} ${countryName(r.country, LANG())}`;
+    if (r.photo && !mine && r.photo !== seat.ph && $('#pcd-av').dataset.ph !== r.photo) { setAv($('#pcd-av'), seat.avatar, r.photo); $('#pcd-av').dataset.ph = r.photo; photoReport(uid, r.photo); }
+    showCardStats({ played: r.played, won: r.won, xp: r.xp }, '');
+    const fr = { none: ['বন্ধু হিসেবে যোগ করো', false], sent: ['অনুরোধ পাঠানো আছে', true], incoming: ['অনুরোধ মেনে নাও', false], yes: ['✓ তোমার বন্ধু', true] }[r.friend];
+    fb.classList.toggle('wait', false);
+    if (fr) { fb.classList.remove('hidden'); fb.textContent = fr[0]; fb.disabled = fr[1]; }
+    else fb.classList.add('hidden');
+  };
+  $('#pcd-av').dataset.ph = '';
+  if (old) fill(old);
+  else showCardStats(s || (wait ? { wait: true } : null), note);
+  if (wait && !old) { fb.classList.remove('hidden'); fb.classList.add('wait'); fb.disabled = true; }
   renderThrows(i);
   overlay('pcard', true);
-  if (!s && !note) {
-    $('#pcd-note').textContent = 'লোড হচ্ছে…';
+  if (wait) {
     try {
-      const r = await cloud.playerCard(cardSeat.uid);
-      if (!r || !r.ok || !cardSeat || cardSeat.i !== i) { if (r && !r.ok) showCardStats(null, 'এই খেলোয়াড়ের হিসাব পাওয়া গেল না।'); return; }
-      if (r.country && !cc) $('#pcd-cc').textContent = `${ccFlag(r.country)} ${countryName(r.country, LANG())}`;
-      if (r.photo && !mine) { setAv($('#pcd-av'), seat.avatar, r.photo); photoReport(cardSeat.uid, r.photo); }
-      showCardStats({ played: r.played, won: r.won, xp: r.xp }, '');
-      const fr = { none: ['বন্ধু হিসেবে যোগ করো', false], sent: ['অনুরোধ পাঠানো আছে', true], incoming: ['অনুরোধ মেনে নাও', false], yes: ['✓ তোমার বন্ধু', true] }[r.friend];
-      if (fr) { fb.classList.remove('hidden'); fb.textContent = fr[0]; fb.disabled = fr[1]; }
-    } catch { showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
+      const r = await cloud.playerCard(uid);
+      if (!cardSeat || cardSeat.i !== i) return;
+      if (!r || !r.ok) { fb.classList.add('hidden'); fb.classList.remove('wait'); if (!old) showCardStats(null, 'এই খেলোয়াড়ের হিসাব পাওয়া গেল না।'); return; }
+      cardCache(uid, r);
+      fill(r);
+    } catch { if (cardSeat && cardSeat.i === i && !old) { fb.classList.add('hidden'); fb.classList.remove('wait'); showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); } }
   }
+}
+// v69: the numbers last seen on a player's card, so opening it again shows them at once
+const CARD_CACHE = new Map();
+function cardCache(uid, r) {
+  if (!uid) return null;
+  if (r) { CARD_CACHE.set(uid, { r, at: Date.now() }); if (CARD_CACHE.size > 60) CARD_CACHE.delete(CARD_CACHE.keys().next().value); return r; }
+  const c = CARD_CACHE.get(uid);
+  return c && Date.now() - c.at < 10 * 60e3 ? c.r : null;
 }
 let throwTab = 0;
 function renderThrows(i) {
@@ -2050,6 +2070,14 @@ function renderThrows(i) {
   });
 }
 function showCardStats(s, note) {
+  if (s && s.wait) {   // v69: the same rows with dashes while the numbers come
+    $('#pcd-lv').classList.add('hidden');
+    $('#pcd-stats').innerHTML = [['খেলা'], ['জয়'], ['হার']].map(([l]) => `<span class="wait"><b>–</b><small>${l}</small></span>`).join('');
+    $('#pcd-stats').classList.remove('hidden'); $('.pcd-ring').classList.remove('hidden'); $('.pc-sumrow').classList.remove('hidden');
+    $('#pcd-pct').textContent = '–'; $('#pcd-arc').style.strokeDasharray = '0 97.4';
+    $('#pcd-note').textContent = note || '';
+    return;
+  }
   const lv = s ? levelOf({ xp: s.xp || 0 }).level : null;
   $('#pcd-lv').textContent = lv ? bn(lv) : '';
   $('#pcd-lv').classList.toggle('hidden', !lv);
@@ -2083,17 +2111,21 @@ async function openFriendCard(f) {
   fb.classList.toggle('hidden', f.status !== 'accepted');
   fb.textContent = canChal ? '⚔️ চ্যালেঞ্জ করো' : '✓ তোমার বন্ধু';
   fb.disabled = !canChal;
-  showCardStats(null, 'লোড হচ্ছে…');
-  overlay('pcard', true);
-  try {
-    const r = await cloud.playerCard(f.id);
-    if (!cardSeat || cardSeat.uid !== f.id) return;
-    if (!r || !r.ok) { showCardStats(null, 'এই বন্ধুর হিসাব পাওয়া গেল না।'); return; }
+  const fill = r => {
     const cc = r.country ? `${ccFlag(r.country)} ${countryName(r.country, LANG())}` : '';
     $('#pcd-cc').textContent = [cc, seen].filter(Boolean).join(' · ');
     showCardStats({ played: r.played, won: r.won, xp: r.xp }, r.code ? `বন্ধুর কোড ${r.code}` : '');
     if (r.frame) setFrame($('#pcd-av'), r.frame);
-  } catch { if (cardSeat && cardSeat.uid === f.id) showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
+  };
+  const old = cardCache(f.id);   // v69: opens at full size, numbers fill in place
+  if (old) fill(old); else showCardStats({ wait: true }, ' ');
+  overlay('pcard', true);
+  try {
+    const r = await cloud.playerCard(f.id);
+    if (!cardSeat || cardSeat.uid !== f.id) return;
+    if (!r || !r.ok) { if (!old) showCardStats(null, 'এই বন্ধুর হিসাব পাওয়া গেল না।'); return; }
+    cardCache(f.id, r); fill(r);
+  } catch { if (cardSeat && cardSeat.uid === f.id && !old) showCardStats(null, 'এখন হিসাব আনা যাচ্ছে না, ইন্টারনেট দেখো।'); }
 }
 function closeCard() {
   const back = cardSeat && cardSeat.back;
@@ -2386,7 +2418,10 @@ const KIND_OF = id => id.startsWith('dice_') ? 'dice' : id.startsWith('tok_') ? 
 async function openCloset(opt = {}) {
   if (!czOn()) { message(C.on() ? 'সাজঘর এখন বন্ধ আছে।' : 'সাজঘর ব্যবহার করতে অনলাইন একাউন্টে ঢোকো।'); return; }
   const f = opt.friend || null;
-  CZ = { tab: opt.tab || 'dice', list: null, friend: f, pick: null, note: 0, back: opt.back || null, busy: false };
+  // v69: the shelf from last time shows at once; the fresh one replaces it only if it changed
+  const czKey = (cloud.uid || '') + '|' + (f ? f.id : '');
+  const czOld = CZ_LAST && CZ_LAST.key === czKey ? CZ_LAST.list : null;
+  CZ = { tab: opt.tab || 'dice', list: czOld, friend: f, pick: null, note: 0, back: opt.back || null, busy: false };
   $('#cz-title').textContent = f ? `${f.name || 'বন্ধু'}-কে উপহার` : 'সাজঘর';
   $('#cz-sub').textContent = f ? 'তোমার কয়েনে কেনা জিনিস সোজা বন্ধুর কাছে যাবে' : 'ছক্কা, ঘুটি আর ফ্রেম দিয়ে নিজেকে সাজাও';
   const to = $('#cz-to');
@@ -2399,12 +2434,15 @@ async function openCloset(opt = {}) {
   try {
     const r = await cloud.cosmetics(f && f.id);
     if (!$('#ov-closet').classList.contains('hidden') && CZ.friend === f) {
-      CZ.list = r;
       if (Array.isArray(r.mine)) cloud.setLooks(r.mine, null);
+      CZ_LAST = { key: czKey, list: r };
+      if (czOld && JSON.stringify(r) === JSON.stringify(czOld)) return;
+      CZ.list = r;
     }
-  } catch (e) { CZ.list = { err: cloudErr(e) }; }
+  } catch (e) { if (czOld) return; CZ.list = { err: cloudErr(e) }; }
   renderCloset();
 }
+let CZ_LAST = null;
 function renderCloset() {
   const L = CZ.list, f = CZ.friend;
   $('#cz-tabs').innerHTML = KIND_TABS.map(([k, ic, t]) => `<button role="tab" class="${k === CZ.tab ? 'on' : ''}" data-k="${k}" aria-selected="${k === CZ.tab}"><i>${ic}</i>${t}</button>`).join('');
@@ -3062,11 +3100,22 @@ async function openFriends(inviteRoom = null, pick = false) {
   overlay('friends', true);
   await renderFriends();
 }
+let friendsLast = null;
 async function renderFriends() {
   const list = $('#friend-list');
-  list.innerHTML = '<li class="empty">লোড হচ্ছে…</li>';
+  // v69: the list from last time shows at once and is redrawn only if it changed, so the sheet doesn't open,
+  // jump and load a second time
+  const last = friendsLast && friendsLast.uid === cloud.uid ? friendsLast.fs : null;
+  if (last) drawFriends(last);
+  else list.innerHTML = '<li class="empty wait">লোড হচ্ছে…</li>';
   let fs = [];
-  try { fs = await cloud.friends(); } catch (e) { list.innerHTML = `<li class="empty">${esc(cloudErr(e))}</li>`; return; }
+  try { fs = await cloud.friends(); } catch (e) { if (!last) list.innerHTML = `<li class="empty">${esc(cloudErr(e))}</li>`; return; }
+  if (last && JSON.stringify(fs) === JSON.stringify(last)) return;
+  friendsLast = { uid: cloud.uid, fs };
+  drawFriends(fs);
+}
+function drawFriends(fs) {
+  const list = $('#friend-list');
   if (friendsMode) fs = fs.filter(f => f.status === 'accepted');
   if (chalPicking) {   // online friends first; others are shown but can't be challenged now
     fs = fs.filter(f => f.status === 'accepted').sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0));
@@ -3128,9 +3177,18 @@ async function openShop() {
   overlay('shop', true);
   $('#btn-closet-shop').classList.toggle('hidden', !czOn());
   $('#shop-bal').textContent = bn((PROFILE.coins || 0).toLocaleString('en-US'));
+  // v69: the shop draws at once from what is known, and draws again only if the fresh packs or prices differ,
+  // so it doesn't open, jump and load a second time
+  drawShop(false);
+  if (C.on()) {
+    await Promise.race([cloud.refreshLive(), new Promise(r => setTimeout(r, 1500))]);   // packs changed in the admin panel show at once
+    if (!$('#ov-shop').classList.contains('hidden')) await drawShop(true);
+  }
+}
+let shopPrices = {};
+async function drawShop(fresh) {
   const app = isNativeApp();
   const online = C.on();
-  if (online) await Promise.race([cloud.refreshLive(), new Promise(r => setTimeout(r, 1500))]);   // packs changed in the admin panel show at once
   const offers = online && cloud.live && cloud.live.offers && cloud.live.offers.length ? cloud.live.offers : null;
   const shopOn = !!offers && cloud.cfg('shop_enabled', true) !== false && billing.available();
   // v62: on the website only (never in the app), the packs can be bought with bKash
@@ -3138,13 +3196,14 @@ async function openShop() {
   const adsOn = online && !adsOff() && ads.available() && ads.on.rewarded;
   const later = app ? 'শীঘ্রই' : 'অ্যাপে কেনা যাবে';
   const packs = offers || DEFAULT_PACKS;
-  const prices = shopOn ? await billing.products(packs.map(o => o.product_id)).catch(() => ({})) : {};
+  if (fresh && shopOn) shopPrices = await billing.products(packs.map(o => o.product_id)).catch(() => shopPrices) || shopPrices;
+  const prices = shopOn ? shopPrices : {};
   const adCoins = online ? cloud.cfg('ad_coins', 30) : 30;
-  $('#shop-ad').innerHTML = `<div class="sh-ad${adsOn ? '' : ' off'}"><span class="sh-play">▶</span><span class="sh-tx"><b>ফ্রি কয়েন</b><small>বিজ্ঞাপন পুরোটা দেখলে +${bn(adCoins)}</small></span><button id="btn-watch-ad" ${adsOn ? '' : 'disabled'}>${adsOn ? 'দেখো' : (app ? 'শীঘ্রই' : 'অ্যাপে পাবে')}</button></div>`;
-  $('#shop-list').innerHTML = packs.map((o, i) => {
+  const adHtml = `<div class="sh-ad${adsOn ? '' : ' off'}"><span class="sh-play">▶</span><span class="sh-tx"><b>ফ্রি কয়েন</b><small>বিজ্ঞাপন পুরোটা দেখলে +${bn(adCoins)}</small></span><button id="btn-watch-ad" ${adsOn ? '' : 'disabled'}>${adsOn ? 'দেখো' : (app ? 'শীঘ্রই' : 'অ্যাপে পাবে')}</button></div>`;
+  const listHtml = packs.map((o, i) => {
     const tk = +(o.tk || o.coins) || 0;
     const price = shopOn && prices[o.product_id] ? prices[o.product_id].price : bkOn && tk ? `bKash ৳${bn(tk.toLocaleString('en-US'))}` : '';
-    const label = shopOn ? (price ? esc(price) : 'পাওয়া যাচ্ছে না') : bkOn ? (price ? esc(price) : later) : later;
+    const label = shopOn ? (price ? esc(price) : fresh ? 'পাওয়া যাচ্ছে না' : '…') : bkOn ? (price ? esc(price) : later) : later;
     return `<div class="pack${o.badge ? ' hot' : ''}" data-pid="${esc(o.product_id)}" style="--d:${i * 70}ms">
       ${o.badge ? `<em>${esc(aT(o, 'badge'))}</em>` : ''}
       ${PILE(+o.coins < 200 ? 1 : +o.coins < 700 ? 2 : +o.coins < 1500 ? 3 : +o.coins < 3000 ? 4 : 6)}
@@ -3155,13 +3214,18 @@ async function openShop() {
       <button class="sh-buy${bkOn && price ? ' bk' : ''}" ${price ? '' : 'disabled'}>${label}</button>
     </div>`;
   }).join('');
-  $('#shop-note').textContent = bkOn
+  const note = bkOn
     ? 'bKash দিয়ে কেনা কয়েন তোমার একাউন্টে যোগ হবে, অ্যাপেও একই একাউন্টে দেখবে। কয়েন টাকায় তোলা যায় না, অন্যকে পাঠানো যায় না।'
     : shopOn
     ? 'কয়েন টাকায় তোলা যায় না। কয়েন শুধু খেলার ভেতরে মজার জন্য, অন্যকে পাঠানো যায় না। কেনাকাটা Google Play দিয়ে হয়।'
     : app
       ? 'কয়েন কেনা শীঘ্রই চালু হবে। কয়েন টাকায় তোলা যায় না, শুধু খেলার মজার জন্য।'
       : 'কয়েন কেনা আর বিজ্ঞাপন দেখে কয়েন পাওয়া Android অ্যাপে চালু হবে। অনলাইনে মানুষের সাথে খেলে জিতেও কয়েন পাবে। কয়েন টাকায় তোলা যায় না।';
+  const key = adHtml + listHtml + note, box = $('#shop-list');
+  if (fresh && box.dataset.key === key) return;
+  box.classList.toggle('settled', !!fresh && !!box.dataset.key);   // a redraw doesn't play the tiles' entrance again
+  box.dataset.key = key;
+  $('#shop-ad').innerHTML = adHtml; box.innerHTML = listHtml; $('#shop-note').textContent = note;
   const w = $('#btn-watch-ad');
   if (w && adsOn) w.onclick = watchAd;
   $$('#shop-list .sh-buy').forEach(b => { if (!b.disabled) b.onclick = () => (bkOn ? buyBkash : buyCoins)(b.closest('.pack').dataset.pid, b); });
@@ -3793,11 +3857,12 @@ let mrecWanted = false;
 function placeAds() {
   // v59: the top strip's slot follows the screen, not the ad, so nothing jumps when the ad loads, fails
   // or refreshes. Before the ad service is up, the slot from last time is kept ready.
-  const mrec = !$('#ov-result').classList.contains('hidden') && mrecWanted;
-  const strip = curScreen === 'home' || (curScreen === 'game' && cfgOn('ad_game_banner_on'));
-  if (!ads.started) { if (ads.available && ads.available()) ads.reserve(strip && !mrec && ads.slotRemembered() && !adsOff()); return; }
+  // v69: the win page shows the same small strip at the top as the menu (not the big square under the sheet),
+  // so the congratulations sheet stands in the middle of the screen below it
+  const winStrip = !$('#ov-result').classList.contains('hidden') && mrecWanted;
+  const strip = curScreen === 'home' || (curScreen === 'game' && cfgOn('ad_game_banner_on')) || winStrip;
+  if (!ads.started) { if (ads.available && ads.available()) ads.reserve(strip && ads.slotRemembered() && !adsOff()); return; }
   if (adsOff() || !ads.on.banner || !ads.units.banner || !ads.canShow) { ads.reserve(false); ads.place('none'); return; }
-  if (mrec) { ads.reserve(false); ads.place('mrec'); return; }
   ads.reserve(strip);
   ads.place(strip ? 'banner' : 'none');
 }
@@ -4041,5 +4106,5 @@ function boot() {
   if (!PROFILE.name && curScreen === 'home') setTimeout(openProfile, 900);
 }
 
-window.__ludo = { get S() { return S; }, get HUB() { return HUB; }, game, R, cloud, FUN, FV, audioState: () => { const c = audioCtx(); return c ? c.state : 'none'; } };
+window.__ludo = { get S() { return S; }, get HUB() { return HUB; }, ui: { overlay, openShop, openProfile, openFriends, openNotes, openCloset, openPlayerCard, renderSettings, message, placeAds }, game, R, cloud, FUN, FV, audioState: () => { const c = audioCtx(); return c ? c.state : 'none'; } };
 boot();

@@ -1838,8 +1838,10 @@ grant execute on function public.admin_push_targets(text, uuid, boolean, uuid, i
 -- the congratulations page. Each can be turned off here; the menu strip is still ad_banner_on.
 insert into public.app_config (key, value, note) values
   ('ad_game_banner_on', 'true', 'খেলার পাতায় নিচে একটা ছোট ব্যানার (ছক্কা আর ঘুঁটি থেকে দূরে)'),
-  ('ad_win_mrec_on', 'true', 'জিতলে অভিনন্দন পাতায় নিচে একটা চারকোনা বিজ্ঞাপন')
+  ('ad_win_mrec_on', 'true', 'জিতলে অভিনন্দন পাতায় উপরে একটা ছোট ব্যানার')
 on conflict (key) do nothing;
+-- v69: the win page shows the small strip at the top, so the congratulations sheet stays in the middle
+update public.app_config set note = 'জিতলে অভিনন্দন পাতায় উপরে একটা ছোট ব্যানার (অভিনন্দন মাঝখানে থাকে)' where key = 'ad_win_mrec_on';
 update public.app_config set note = 'নিচের ব্যানার বিজ্ঞাপন (মূল মেনুতে; খেলার পাতারটা আলাদা সুইচে)' where key = 'ad_banner_on';
 
 -- ---------------------------------------------------------------- v53: Google in one tap
