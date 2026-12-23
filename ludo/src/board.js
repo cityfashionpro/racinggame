@@ -1,6 +1,6 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=66';
-import { emblem } from './closet.js?v=66';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=67';
+import { emblem } from './closet.js?v=67';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -72,18 +72,29 @@ export class Board {
   constructor(svg) {
     this.svg = svg;
     svg.setAttribute('viewBox', '-0.25 -0.25 15.5 15.5');
+    // v67: the board is drawn once; the pieces, hints and effects move on a second picture laid over it,
+    // so a moving piece never makes the phone redraw the whole board (that made the game stutter)
+    const stack = this.stack = document.createElement('div');
+    stack.className = 'board-stack';
+    if (svg.parentNode) { svg.parentNode.insertBefore(stack, svg); stack.appendChild(svg); }
+    const top = this.top = document.createElementNS(NS, 'svg');
+    top.setAttribute('viewBox', '-0.25 -0.25 15.5 15.5');
+    top.setAttribute('class', 'board-top');
+    stack.appendChild(top);
     this.rot = el('g', {}, svg);
+    this.rot2 = el('g', {}, top);
     this.rotation = 0;
+    this.glowLayer = el('g', { 'pointer-events': 'none' }, this.rot2);
     this.drawStatic();
-    this.hintLayer = el('g', {}, this.rot);
-    this.tokenLayer = el('g', {}, this.rot);
-    this.fxLayer = el('g', { 'pointer-events': 'none' }, this.rot);
-    this.topLayer = el('g', { 'pointer-events': 'none' }, svg);   // drawn the way the screen faces, not turned with the board
+    this.hintLayer = el('g', {}, this.rot2);
+    this.tokenLayer = el('g', {}, this.rot2);
+    this.fxLayer = el('g', { 'pointer-events': 'none' }, this.rot2);
+    this.topLayer = el('g', { 'pointer-events': 'none' }, top);   // drawn the way the screen faces, not turned with the board
     this.tokens = {}; // color -> [g]
     this.shown = {};  // color -> displayed positions
     this.colors = [];
     this.onTap = null;
-    svg.addEventListener('pointerdown', e => { if (this.capturing) { this.skip = true; return; } this.pointer(e); });
+    top.addEventListener('pointerdown', e => { if (this.capturing) { this.skip = true; return; } this.pointer(e); });
   }
 
   drawStatic() {
@@ -121,7 +132,7 @@ export class Board {
         el('circle', { cx: ox + dx, cy: oy + dy, r: 0.62, fill: PAL[c].light, stroke: PAL[c].main, 'stroke-width': 0.07 }, g);
       }
       // glow ring shown while it is this colour's turn
-      el('rect', { x: ox + 0.08, y: oy + 0.08, width: 5.84, height: 5.84, rx: 0.55, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.16, class: 'yard-glow', 'data-color': c }, g);
+      el('rect', { x: ox + 0.08, y: oy + 0.08, width: 5.84, height: 5.84, rx: 0.55, fill: 'none', stroke: '#ffffff', 'stroke-width': 0.16, class: 'yard-glow', 'data-color': c }, this.glowLayer);
       // little lotus mark in the yard corner
       el('path', { d: starPath(ox + 0.55, oy + 0.55, 0.28, 0.12), fill: '#ffffff88' }, g);
     }
@@ -129,7 +140,7 @@ export class Board {
     const tri = { red: '6,6 6,9 7.5,7.5', green: '6,6 9,6 7.5,7.5', yellow: '9,6 9,9 7.5,7.5', blue: '6,9 9,9 7.5,7.5' };
     for (const c of COLORS) el('polygon', { points: tri[c], fill: PAL[c].main, stroke: '#fffaf0', 'stroke-width': 0.05 }, g);
     el('circle', { cx: 7.5, cy: 7.5, r: 0.42, fill: '#fffaf0' }, g);
-    el('path', { d: starPath(0, 0, 0.3, 0.13), fill: '#e0a92c', class: 'center-star', transform: 'translate(7.5 7.5)' }, g);
+    el('path', { d: starPath(0, 0, 0.3, 0.13), fill: '#e0a92c', transform: 'translate(7.5 7.5)' }, g);
     // defs
     const defs = el('defs', {}, this.svg);
     const lg = el('linearGradient', { id: 'yardShine', x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
@@ -146,6 +157,7 @@ export class Board {
   setRotation(quarters) {
     this.rotation = ((quarters % 4) + 4) % 4;
     this.rot.setAttribute('transform', `rotate(${this.rotation * 90} 7.5 7.5)`);
+    this.rot2.setAttribute('transform', `rotate(${this.rotation * 90} 7.5 7.5)`);
   }
 
   // screen corner (0 TL,1 TR,2 BR,3 BL) where a colour's yard shows
@@ -259,7 +271,7 @@ export class Board {
   }
 
   setActive(color) {
-    this.rot.querySelectorAll('.yard-glow').forEach(r => r.classList.toggle('on', r.dataset.color === color));
+    this.rot2.querySelectorAll('.yard-glow').forEach(r => r.classList.toggle('on', r.dataset.color === color));
   }
 
   /** pawns drop into their yards one after another */
@@ -390,7 +402,7 @@ export class Board {
    */
   async cobra(target, { mover = null, onHiss, onBite, onRetreat } = {}) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const T = reduce ? 0.3 : 1;
+    const T = reduce ? 0.3 : 0.65;   // v67: the cobra strikes faster (it took 1.6 s), so a captured piece is home within 3 s
     if (!this.cobraDefs) {
       this.cobraDefs = true;
       const defs = el('defs', {}, this.svg);
@@ -463,7 +475,7 @@ export class Board {
     };
     draw();
     // the camera leans in on the pawn a little while the cobra is up
-    const svgSt = this.svg.style, cam = !reduce;
+    const svgSt = this.stack.style, cam = !reduce;
     if (cam) svgSt.transformOrigin = `${((tgt[0] + 0.25) / 15.5) * 100}% ${((tgt[1] + 0.25) / 15.5) * 100}%`;
     const setCam = z => { if (cam) svgSt.transform = z ? `perspective(900px) rotateX(${10 * z}deg) scale(${1 + 0.22 * z})` : ''; };
 
@@ -542,9 +554,9 @@ export class Board {
 
   pointer(e) {
     if (!this.hints || !this.hints.length || !this.onTap) return;
-    const pt = this.svg.createSVGPoint();
+    const pt = this.top.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
-    const p = pt.matrixTransform(this.rot.getScreenCTM().inverse());
+    const p = pt.matrixTransform(this.rot2.getScreenCTM().inverse());
     let best = null, bd = 1.1;
     for (const m of this.hints) {
       // tap the pawn or the square it would land on

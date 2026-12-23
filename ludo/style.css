@@ -1972,3 +1972,32 @@ img.av-ph { width: 100%; height: 100%; object-fit: cover; border-radius: inherit
 #ov-wchat { backdrop-filter: none; -webkit-backdrop-filter: none; background: #05081599; animation: none; }
 #ov-wchat .chat-sheet { animation-duration: .25s; box-shadow: 0 -10px 40px #0009; }
 #ov-wchat .chat-btn[data-n]:not([data-n=""])::after { animation: none; }
+
+/* ---------- v67: smooth on phones ---------- */
+/* the board is a still picture; pieces and effects move on their own layer above it, with no blur filter
+   (a drop-shadow filter on the board was redrawn on every frame a piece moved) */
+.board-stack { position: absolute; inset: 0; border-radius: 3.4%; box-shadow: 0 18px 30px -8px #000a; }
+.board-stack > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; will-change: transform; }
+#board { filter: none; pointer-events: none; }
+.board-top { touch-action: manipulation; }
+.center-star { animation: none; }
+.yard-glow.on { opacity: .75; animation: yardglow2 1.4s ease-in-out 3; }
+@keyframes yardglow2 { 0%, 100% { opacity: .75; } 50% { opacity: .15; } }
+/* while playing, the background stands still and sheets don't blur what's behind them */
+body.ingame .bg-blobs i, body.ingame::after { animation-play-state: paused; }
+body.ingame .overlay { backdrop-filter: none; -webkit-backdrop-filter: none; background: #050815c4; }
+/* whose turn it is: a steady coloured frame and a soft glow that only fades in and out (cheap to draw) */
+.pbar.active, .pbar.active.wiggle { animation: none; }
+.pbar.active.wiggle { animation: wiggle .5s ease-in-out; }
+.pbar.active::after { content: ''; position: absolute; inset: -4px; border-radius: 23px; box-shadow: 0 0 0 2px var(--pc), 0 0 18px 2px var(--pc); opacity: 0; pointer-events: none; animation: pglow 1.6s ease-in-out infinite; will-change: opacity; }
+@keyframes pglow { 50% { opacity: .85; } }
+.pbar.hurry { animation: hurry .5s ease-in-out infinite alternate !important; }
+/* the colour blobs behind every screen: soft gradients instead of a big blur filter (the blur was redrawn
+   all the time and was the main reason the game stuttered on phones); they stand still while playing */
+.bg-blobs { filter: none; }
+.bg-blobs i { width: 70vmax; height: 70vmax; will-change: transform; }
+.bg-blobs i:nth-child(1) { background: radial-gradient(closest-side, #ff4f6d88, #ff4f6d33 55%, #ff4f6d00); left: -27vmax; top: -24vmax; }
+.bg-blobs i:nth-child(2) { background: radial-gradient(closest-side, #1fd6a077, #1fd6a02a 55%, #1fd6a000); right: -30vmax; top: -2vmax; }
+.bg-blobs i:nth-child(3) { background: radial-gradient(closest-side, #ffc83d66, #ffc83d24 55%, #ffc83d00); left: -2vmax; bottom: -34vmax; }
+.bg-blobs i:nth-child(4) { background: radial-gradient(closest-side, #7b5cff99, #7b5cff36 55%, #7b5cff00); right: -22vmax; bottom: -28vmax; }
+body.ingame .bg-blobs i { animation: none; }

@@ -2,11 +2,11 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=66';
-import { chooseMove } from './bot.js?v=66';
-import { DEFAULT_AI, pickLine } from './ai.js?v=66';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=66';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=66';
+import * as R from './rules.js?v=67';
+import { chooseMove } from './bot.js?v=67';
+import { DEFAULT_AI, pickLine } from './ai.js?v=67';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=67';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=67';
 
 export const PROTO = 1;
 // v54: a player's photo travels as its storage path, and only one in their own folder counts
@@ -14,9 +14,9 @@ const cleanPh = (ph, uid) => typeof ph === 'string' && uid && /^[0-9a-f-]{36}\/[
 export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m]) => [k, m.colors]));
 
 export const DEFAULT_TIMING = {
-  diceMs: 700,      // dice animation
-  stepMs: 160,      // one square of token movement
-  botThink: 550,    // extra pause before a bot acts
+  diceMs: 520,      // dice animation (v67: quicker, was 700)
+  stepMs: 115,      // one square of token movement (v67: quicker, was 160)
+  botThink: 350,    // extra pause before a bot acts (v67: was 550)
   turnMs: 30000,    // online human turn limit; then the game plays for them
   awayMs: 1500,     // a disconnected player's turn is played after this
   rejoinMs: 60000,  // online: a player who lost the connection has this long to come back, or their side loses
@@ -32,7 +32,7 @@ export function animMs(state, timing) {
     // v39: the cobra (about 1.6 s), then the slowest of the pawns walking home square by square
     const abs = R.absPos(e.color, e.to);
     const hops = Math.max(...e.captures.map(cp => ((abs - R.START[cp.color] + 52) % 52) + 2));
-    return steps * timing.stepMs + 1600 + R.walkHomeMs(hops);
+    return steps * timing.stepMs + 1050 + R.walkHomeMs(hops);   // v67: the cobra takes about 1 s now
   }
   if (e.type === 'roll' || e.type === 'noMove' || e.type === 'threeSixes') return timing.diceMs + (e.type === 'roll' ? 0 : 700);
   if (e.type === 'out') return 1200;

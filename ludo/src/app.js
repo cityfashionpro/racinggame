@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=66';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=66';
-import { Board, PAL } from './board.js?v=66';
-import { sfx, sound, setSound } from './sound.js?v=66';
-import { chooseMove } from './bot.js?v=66';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=66';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=66';
-import { music } from './music.js?v=66';
-import { VoiceHost, VoiceClient } from './voice.js?v=66';
-import { cloud } from './cloud.js?v=66';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=66';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=66';
-import * as FV from './funvoice.js?v=66';
-import { CONFIG } from './config.js?v=66';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=66';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=66';
-import { probe, Door } from './match.js?v=66';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=66';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=66';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=66';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=66';
+import * as R from './rules.js?v=67';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=67';
+import { Board, PAL } from './board.js?v=67';
+import { sfx, sound, setSound } from './sound.js?v=67';
+import { chooseMove } from './bot.js?v=67';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=67';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=67';
+import { music } from './music.js?v=67';
+import { VoiceHost, VoiceClient } from './voice.js?v=67';
+import { cloud } from './cloud.js?v=67';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=67';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=67';
+import * as FV from './funvoice.js?v=67';
+import { CONFIG } from './config.js?v=67';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=67';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=67';
+import { probe, Door } from './match.js?v=67';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=67';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=67';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=67';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=67';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -86,7 +86,8 @@ function show(id) {
   });
   $('#emoji-pop').classList.add('hidden');
   curScreen = id;
-  keepAwake(id === 'game' || id === 'lobby');   // v56: the screen stays on while a game or its lobby is open
+  keepAwake(id === 'game' || id === 'lobby');
+  document.body.classList.toggle('ingame', id === 'game' || id === 'lobby');   // v67: the background stands still while playing   // v56: the screen stays on while a game or its lobby is open
   playMusic();
   if (id === 'home') { refreshHome(); if (cloud.enabled) maybePromo(); if (updWaiting) showUpdate(); startPush(); setTimeout(autoGoogle, 1500); }
   else googleOneTap.webCancel();
@@ -226,6 +227,7 @@ function decorateModes() {
   });
 }
 
+const predKey = s => JSON.stringify([s.tokens, s.turn, s.phase, s.finished, s.winnerTeam || null]);
 function stateOf() { return S.client ? S.client.state : S.host.state; }
 function deadlineOf() { return S.client ? S.client.deadline : (S.host.turnDeadline || 0); }
 const watching = () => !!S && S.kind === 'watch';
@@ -436,7 +438,7 @@ const game = {
       b.querySelector('.av').addEventListener('click', e => { e.stopPropagation(); if (b.dataset.seat != null && !b.classList.contains('empty')) openPlayerCard(+b.dataset.seat); });
     });
   },
-  stop() { if (this.hissing) { this.hissing.fadeOut(150); this.hissing = null; } this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); FUN.clearHurry(); FV.stop(); },
+  stop() { if (this.hissing) { this.hissing.fadeOut(150); this.hissing = null; } this.queue = []; this.busy = false; this.shownSeq = -1; this.gameId = null; cancelAnimationFrame(this.timerRaf); clearTimeout(this.timerT); FUN.clearHurry(); FV.stop(); },
   bar(color) { return $(`.pbar[data-corner="${this.board.screenCorner(color)}"]`); },
 
   begin(state) {
@@ -464,6 +466,13 @@ const game = {
 
   push(state) {
     if (!state) return;
+    if (this.pred && !state.__pred && state.seq >= this.pred.seq) {
+      const p = this.pred; this.pred = null;
+      if (state.seq === p.seq) {
+        if (predKey(state) === p.key) return;   // already shown (or being shown) the moment it was tapped
+        this.fixTo = state; if (!this.busy) this.applyFix(); return;
+      }
+    }
     if (state.seq <= 1 && this.shownSeq > 1) { this.begin(state); return; }
     if (state.seq <= this.shownSeq) return;
     this.queue.push(state);
@@ -478,11 +487,12 @@ const game = {
       const st = this.queue.shift();
       if (st.seq <= this.shownSeq) continue;
       const gid = this.gameId;
+      this.fast = this.queue.length > 0 && !st.__pred;
       try { await this.play(st); }
       catch (err) {
         // show the board as it now stands and carry on, rather than leave the game stuck
         console.error('show move', err);
-        try { this.board.capturing = false; this.board.skip = false; this.board.reset(st); this.board.svg.style.transform = ''; } catch {}
+        try { this.board.capturing = false; this.board.skip = false; this.board.reset(st); this.board.stack.style.transform = ''; } catch {}
       }
       if (gid !== this.gameId) break;
       this.shownSeq = st.seq;
@@ -491,6 +501,30 @@ const game = {
       this.afterState(st, !this.queue.length);
     }
     this.busy = false;
+    if (this.fixTo) this.applyFix();
+  },
+  // v67: on an online guest's phone its own move is shown at once, worked out from the same rules the host
+  // uses, instead of waiting for the host's answer to come back over the internet. The host's answer is
+  // then checked: the same board is not shown twice; a different one (the host's timer moved first)
+  // replaces it.
+  predict(st, m) {
+    if (!S || S.kind !== 'client') return;
+    let pred;
+    try { pred = R.applyMove(st, { color: m.color, token: m.token }); } catch { return; }
+    pred.__pred = true;
+    this.pred = { seq: pred.seq, key: predKey(pred) };
+    this.push(pred);
+  },
+  applyFix() {
+    const fx = this.fixTo; this.fixTo = null;
+    if (!fx || this.gameId == null) return;
+    const now = stateOf();
+    const st = now && now.seq > fx.seq ? now : fx;
+    try { this.board.reset(st); } catch {}
+    this.queue = this.queue.filter(q => q.seq > st.seq);
+    this.shownSeq = st.seq;
+    this.renderBars(st);
+    this.afterState(st, true);
   },
 
   // start the dice spin the moment the player taps (online), before the host answers
@@ -519,7 +553,7 @@ const game = {
       const pre = this.pre && this.pre.c === e.color ? performance.now() - this.pre.t : 0;
       this.pre = null;
       if (!pre || pre > 2500) sfx.dice();
-      const spin = Math.max(280, DEFAULT_TIMING.diceMs - 120 - (pre > 2500 ? 0 : pre));
+      const spin = this.fast ? 180 : Math.max(240, DEFAULT_TIMING.diceMs - 120 - (pre > 2500 ? 0 : pre));
       cubeTo(d, e.dice, 2, spin);
       await wait(spin + 40);
       d.classList.remove('rolling');
@@ -537,7 +571,7 @@ const game = {
       await wait(900);
     } else if (e.type === 'move') {
       await this.board.animateTo(st, {
-        stepMs: DEFAULT_TIMING.stepMs,
+        stepMs: DEFAULT_TIMING.stepMs * (this.fast ? 0.5 : 1),   // v67: behind the game (moves waiting): catch up
         onStep: p => sfx.step(p),
         onHiss: () => { if (!this.hissing) this.hissing = sfx.cobra(); },
         onRetreat: () => { if (this.hissing) { this.hissing.fadeOut(700); this.hissing = null; } },
@@ -648,7 +682,7 @@ const game = {
     if (this.busy && this.busySince && now - this.busySince > 12000) {
       console.warn('unstick: animation took too long');
       this.busy = false; this.queue = []; this.board.capturing = false; this.board.skip = false;
-      try { this.board.reset(st); this.board.svg.style.transform = ''; } catch {}
+      try { this.board.reset(st); this.board.stack.style.transform = ''; } catch {}
       this.shownSeq = st.seq; this.afterState(st, true);
     }
     // a newer state that never got shown (nothing animating, nothing queued): show it now
@@ -683,47 +717,57 @@ const game = {
     this.sentFor = st.seq;
     this.board.setHints([]);
     act(st.turn, { type: 'move', color: m.color, token: m.token });
+    this.predict(st, m);
   },
 
   tick() {
-    // turn timer ring for online games, with a ticking sound near the end of my turn
-    cancelAnimationFrame(this.timerRaf);
-    let lastTick = -1, lastAway = 0;
+    // turn timer ring for online games, with a ticking sound near the end of my turn.
+    // v67: five times a second, and the page is only touched when something shows differently
+    // (it used to rebuild the ring and the seconds on every frame, which made the game stutter)
+    cancelAnimationFrame(this.timerRaf); clearTimeout(this.timerT);
+    let lastTick = -1, lastAway = 0, cur = { bar: null, bg: '', secs: -1, hurry: false };
+    const clear = () => {
+      const b = cur.bar;
+      if (b) { b.querySelector('.ring').style.background = ''; b.classList.remove('hurry'); const t = b.querySelector('.tleft'); if (t) t.remove(); }
+      cur = { bar: null, bg: '', secs: -1, hurry: false };
+    };
     const loop = () => {
       const st = stateOf && S ? stateOf() : null;
-      $$('.pbar .ring').forEach(r => r.style.background = '');
-      $$('.pbar.hurry').forEach(b => b.classList.remove('hurry'));
-      $$('.pbar .tleft').forEach(e => e.remove());
+      let on = false;
       if (st && st.phase !== 'over' && S && S.kind !== 'local' && !this.busy) {
         const dl = deadlineOf();
         if (dl) {
+          on = true;
           const left = Math.max(0, dl - Date.now());
           const total = (S.client ? S.client.turnMs : S.host.timing.turnMs) || DEFAULT_TIMING.turnMs;
           const frac = Math.min(1, left / total);
           const bar = this.bar(st.colors[st.turn]);
+          if (bar !== cur.bar) { clear(); cur.bar = bar; }
           const ring = bar.querySelector('.ring');
-          const col = frac < 0.3 ? '#ff5a4f' : '#ffffffcc';
-          ring.style.background = `conic-gradient(${col} ${frac * 360}deg, transparent 0)`;
-          ring.style.mask = ring.style.webkitMask = 'radial-gradient(circle, transparent 62%, #000 64%)';
+          const bg = `conic-gradient(${frac < 0.3 ? '#ff5a4f' : '#ffffffcc'} ${Math.round(frac * 180) * 2}deg, transparent 0)`;
+          if (bg !== cur.bg) { cur.bg = bg; ring.style.background = bg; if (!ring.style.mask) ring.style.mask = ring.style.webkitMask = 'radial-gradient(circle, transparent 62%, #000 64%)'; }
           const secs = Math.ceil(left / 1000);
-          const mine = mySeats().includes(st.turn);
-          if (secs <= 10 && left > 0) {
-            bar.querySelector('.av').insertAdjacentHTML('beforeend', `<b class="tleft">${bn(secs)}</b>`);
-            if (secs <= 5) bar.classList.add('hurry');
+          const show = secs <= 10 && left > 0 ? secs : -1;
+          if (show !== cur.secs) {
+            cur.secs = show;
+            let t = bar.querySelector('.tleft');
+            if (show < 0) { if (t) t.remove(); }
+            else { if (!t) { t = document.createElement('b'); t.className = 'tleft'; bar.querySelector('.av').appendChild(t); } t.textContent = bn(show); }
+          }
+          const hurry = show > 0 && show <= 5;
+          if (hurry !== cur.hurry) { cur.hurry = hurry; bar.classList.toggle('hurry', hurry); }
+          if (show > 0 && mySeats().includes(st.turn)) {
             // a tick every second from 10, twice a second in the last 5 (only on my own turn)
             const step = secs <= 5 ? Math.ceil(left / 500) : secs;
-            if (mine && step !== lastTick) {
-              lastTick = step;
-              sfx.tick(secs <= 5);
-              if (secs <= 3 && step % 2 === 0) vibrate(30);
-            }
+            if (step !== lastTick) { lastTick = step; sfx.tick(secs <= 5); if (secs <= 3 && step % 2 === 0) vibrate(30); }
           }
         }
       }
+      if (!on && cur.bar) clear();
       if (Date.now() - lastAway > 500) { lastAway = Date.now(); if (S && S.kind !== 'local' && !this.busy) this.awayTick(); }
-      this.timerRaf = requestAnimationFrame(loop);
+      this.timerT = setTimeout(loop, 200);
     };
-    this.timerRaf = requestAnimationFrame(loop);
+    loop();
   },
 
   result(st) {
