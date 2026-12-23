@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=70';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=70';
-import { Board, PAL } from './board.js?v=70';
-import { sfx, sound, setSound } from './sound.js?v=70';
-import { chooseMove } from './bot.js?v=70';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=70';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=70';
-import { music } from './music.js?v=70';
-import { VoiceHost, VoiceClient } from './voice.js?v=70';
-import { cloud } from './cloud.js?v=70';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=70';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=70';
-import * as FV from './funvoice.js?v=70';
-import { CONFIG } from './config.js?v=70';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=70';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=70';
-import { probe, Door } from './match.js?v=70';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=70';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=70';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=70';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=70';
+import * as R from './rules.js?v=71';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=71';
+import { Board, PAL } from './board.js?v=71';
+import { sfx, sound, setSound } from './sound.js?v=71';
+import { chooseMove } from './bot.js?v=71';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=71';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=71';
+import { music } from './music.js?v=71';
+import { VoiceHost, VoiceClient } from './voice.js?v=71';
+import { cloud } from './cloud.js?v=71';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=71';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=71';
+import * as FV from './funvoice.js?v=71';
+import { CONFIG } from './config.js?v=71';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=71';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=71';
+import { probe, Door } from './match.js?v=71';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=71';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=71';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=71';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=71';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -3195,7 +3195,10 @@ async function drawShop(fresh) {
   const offers = online && cloud.live && cloud.live.offers && cloud.live.offers.length ? cloud.live.offers : null;
   const shopOn = !!offers && cloud.cfg('shop_enabled', true) !== false && billing.available();
   // v62: on the website only (never in the app), the packs can be bought with bKash
-  const bkOn = !app && !!offers && cloud.cfg('shop_enabled', true) !== false && [true, 'true'].includes(cloud.cfg('bkash_enabled', false));
+  // v71: Online pay takes bKash's place on the website; bKash shows only while Online pay is off
+  const opOn = !app && !!offers && cloud.cfg('shop_enabled', true) !== false && [true, 'true'].includes(cloud.cfg('onlinepay_enabled', false));
+  const bkOn = !app && !opOn && !!offers && cloud.cfg('shop_enabled', true) !== false && [true, 'true'].includes(cloud.cfg('bkash_enabled', false));
+  const webPay = opOn || bkOn;
   const adsOn = online && !adsOff() && ads.available() && ads.on.rewarded;
   const later = app ? 'শীঘ্রই' : 'অ্যাপে কেনা যাবে';
   const packs = offers || DEFAULT_PACKS;
@@ -3205,19 +3208,21 @@ async function drawShop(fresh) {
   const adHtml = `<div class="sh-ad${adsOn ? '' : ' off'}"><span class="sh-play">▶</span><span class="sh-tx"><b>ফ্রি কয়েন</b><small>বিজ্ঞাপন পুরোটা দেখলে +${bn(adCoins)}</small></span><button id="btn-watch-ad" ${adsOn ? '' : 'disabled'}>${adsOn ? 'দেখো' : (app ? 'শীঘ্রই' : 'অ্যাপে পাবে')}</button></div>`;
   const listHtml = packs.map((o, i) => {
     const tk = +(o.tk || o.coins) || 0;
-    const price = shopOn && prices[o.product_id] ? prices[o.product_id].price : bkOn && tk ? `bKash ৳${bn(tk.toLocaleString('en-US'))}` : '';
-    const label = shopOn ? (price ? esc(price) : fresh ? 'পাওয়া যাচ্ছে না' : '…') : bkOn ? (price ? esc(price) : later) : later;
+    const price = shopOn && prices[o.product_id] ? prices[o.product_id].price : webPay && tk ? `${opOn ? 'Online pay' : 'bKash'} ৳${bn(tk.toLocaleString('en-US'))}` : '';
+    const label = shopOn ? (price ? esc(price) : fresh ? 'পাওয়া যাচ্ছে না' : '…') : webPay ? (price ? esc(price) : later) : later;
     return `<div class="pack${o.badge ? ' hot' : ''}" data-pid="${esc(o.product_id)}" style="--d:${i * 70}ms">
       ${o.badge ? `<em>${esc(aT(o, 'badge'))}</em>` : ''}
       ${PILE(+o.coins < 200 ? 1 : +o.coins < 700 ? 2 : +o.coins < 1500 ? 3 : +o.coins < 3000 ? 4 : 6)}
       <b>${bn((+o.coins).toLocaleString('en-US'))}</b>
       <small>${o.bonus ? `+${bn((+o.bonus).toLocaleString('en-US'))} বোনাস` : esc(aT(o, 'title'))}</small>
-      ${!price && !bkOn && (o.tk || o.coins) ? `<small class="tk">৳${bn((+(o.tk || o.coins)).toLocaleString('en-US'))}</small>` : ''}
+      ${!price && !webPay && (o.tk || o.coins) ? `<small class="tk">৳${bn((+(o.tk || o.coins)).toLocaleString('en-US'))}</small>` : ''}
       ${o.ends_at ? `<small class="ends">অফার শেষ ${new Date(o.ends_at).toLocaleDateString('bn-BD')}</small>` : ''}
-      <button class="sh-buy${bkOn && price ? ' bk' : ''}" ${price ? '' : 'disabled'}>${label}</button>
+      <button class="sh-buy${bkOn && price ? ' bk' : opOn && price ? ' op' : ''}" ${price ? '' : 'disabled'}>${label}</button>
     </div>`;
   }).join('');
-  const note = bkOn
+  const note = opOn
+    ? 'Online pay দিয়ে কেনা কয়েন তোমার একাউন্টে যোগ হবে, অ্যাপেও একই একাউন্টে দেখবে। কয়েন টাকায় তোলা যায় না, অন্যকে পাঠানো যায় না।'
+    : bkOn
     ? 'bKash দিয়ে কেনা কয়েন তোমার একাউন্টে যোগ হবে, অ্যাপেও একই একাউন্টে দেখবে। কয়েন টাকায় তোলা যায় না, অন্যকে পাঠানো যায় না।'
     : shopOn
     ? 'কয়েন টাকায় তোলা যায় না। কয়েন শুধু খেলার ভেতরে মজার জন্য, অন্যকে পাঠানো যায় না। কেনাকাটা Google Play দিয়ে হয়।'
@@ -3231,7 +3236,7 @@ async function drawShop(fresh) {
   $('#shop-ad').innerHTML = adHtml; box.innerHTML = listHtml; $('#shop-note').textContent = note;
   const w = $('#btn-watch-ad');
   if (w && adsOn) w.onclick = watchAd;
-  $$('#shop-list .sh-buy').forEach(b => { if (!b.disabled) b.onclick = () => (bkOn ? buyBkash : buyCoins)(b.closest('.pack').dataset.pid, b); });
+  $$('#shop-list .sh-buy').forEach(b => { if (!b.disabled) b.onclick = () => (opOn ? buyOnline : bkOn ? buyBkash : buyCoins)(b.closest('.pack').dataset.pid, b); });
 }
 async function watchAd() {
   if (shopBusy) return;
@@ -3309,6 +3314,61 @@ async function bkashCheck(pay, status, quiet) {
     return;
   }
   message(status === 'cancel' ? 'bKash পেমেন্ট বাতিল হয়েছে, টাকা কাটা হয়নি।' : 'পেমেন্ট এখনো শেষ হয়নি। টাকা কাটা গেলে পরে এই পেজটা আবার খুললে কয়েন নিজেই যোগ হবে।');
+}
+// v71: Online pay on the website. The player pays on the payment service's own page and comes back here;
+// the coins are added only after the server has checked the payment, once per payment.
+const OP_KEY = 'op_pay';
+const OP_LOGIN = 'Online pay দিয়ে কেনার আগে Google বা ফোন নম্বর দিয়ে লগইন করো, যাতে কয়েন তোমার একাউন্টে থাকে আর অ্যাপেও একই একাউন্টে পাও।';
+async function buyOnline(pid, btn) {
+  if (shopBusy || !pid || isNativeApp()) return;
+  if (cloud.isGuest()) { message(OP_LOGIN, () => openAuth('main')); return; }
+  shopBusy = true; btn.disabled = true;
+  try {
+    const r = await cloud.onlinePay({ action: 'create', productId: pid });
+    if (r.ok && /^https:\/\/[^/@\s]+\//i.test(r.url || '')) {
+      netbar('Online pay-এর পেজ খুলছে…', true, 8000);
+      location.href = r.url;
+      return;
+    }
+    message(r.reason === 'guest' ? OP_LOGIN
+      : r.reason === 'off' || r.reason === 'not_set_up' ? 'Online pay দিয়ে কেনা এখন বন্ধ আছে।'
+      : r.reason === 'too_fast' ? 'একটু পরে আবার চেষ্টা করো।'
+      : 'Online pay-এর সাথে যোগাযোগ হলো না। একটু পরে আবার চেষ্টা করো।');
+  } finally { shopBusy = false; btn.disabled = false; }
+}
+async function onlineCheck(inv, trx, how, quiet) {
+  store.set(OP_KEY, { inv, trx, t: Date.now() });
+  if (!quiet) netbar('Online pay পেমেন্ট দেখা হচ্ছে…', true, 15000);
+  const r = await cloud.onlinePay({ action: 'verify', invoice: inv, transactionId: trx });
+  if (!quiet) netbar('');
+  if (r.ok) store.del(OP_KEY);
+  if (r.ok && r.added) { sfx.coin(); confetti(); message(`Online pay পেমেন্ট সফল! ${bn(r.added)} কয়েন যোগ হয়েছে।` + (r.trx ? `\nট্রানজেকশন: ${r.trx}` : '')); renderProfile(); return; }
+  if (r.reason === 'unknown' || r.reason === 'failed' || r.reason === 'cancelled' || r.reason === 'used') store.del(OP_KEY);
+  if (quiet) return;
+  if (r.ok && r.duplicate) { message('এই পেমেন্টের কয়েন আগেই যোগ হয়েছে।'); return; }
+  if (!trx || how === 'cancel') { store.del(OP_KEY); message('Online pay পেমেন্ট বাতিল হয়েছে। টাকা কাটা গেলে ট্রানজেকশন আইডিসহ আমাদের জানাও।'); return; }
+  if (r.reason === 'used') { message('এই পেমেন্ট দিয়ে আগেই কয়েন নেওয়া হয়েছে।'); return; }
+  message('পেমেন্ট এখনো শেষ হয়নি। টাকা কাটা গেলে পরে এই পেজটা আবার খুললে কয়েন নিজেই যোগ হবে।\nট্রানজেকশন: ' + trx);
+}
+async function onlineReturn() {
+  if (isNativeApp()) return;
+  const q = location.search || '';
+  const inv = (q.match(/[?&]opay=(LA[0-9A-Z]{6,20})/) || [])[1];
+  if (inv) {
+    const trx = (q.match(/[?&]transactionId=([A-Za-z0-9_-]{4,80})/) || [])[1] || '';
+    const how = (q.match(/[?&]op=(ok|cancel)/) || [])[1] || '';
+    // the address goes back to normal at once, so a reload doesn't ask again
+    const sp = new URLSearchParams(q.replace(/\?/g, '&'));
+    ['opay', 'op', 'transactionId', 'paymentMethod', 'paymentAmount', 'paymentFee', 'status'].forEach(k => sp.delete(k));
+    history.replaceState(history.state, '', location.pathname + (sp.toString() ? '?' + sp : '') + location.hash);
+    if (!trx) { message('Online pay পেমেন্ট বাতিল হয়েছে। ভুল করে টাকা কাটা গেলে ট্রানজেকশন আইডিসহ আমাদের জানাও।'); return; }   // came back without paying
+    if (!C.on()) { message('পেমেন্ট দেখতে সার্ভারের সাথে যোগাযোগ হলো না। একটু পরে পেজটা আবার খোলো।'); store.set(OP_KEY, { inv, trx, t: Date.now() }); return; }
+    return onlineCheck(inv, trx, how, false);
+  }
+  // a payment that was still unfinished last time: look once more, quietly, for a day
+  const old = store.get(OP_KEY);
+  if (old && old.inv && old.trx && Date.now() - old.t < 86400e3 && C.on()) return onlineCheck(old.inv, old.trx, '', true);
+  if (old) store.del(OP_KEY);
 }
 async function bkashReturn() {
   if (isNativeApp()) return;
@@ -3776,6 +3836,7 @@ async function cloudStart() {
   await cloud.start({ name: PROFILE.name, avatar: PROFILE.avatar, platform: isNativeApp() ? 'android' : 'web' });
   refreshTurn();
   bkashReturn().catch(() => {});   // v62
+  onlineReturn().catch(() => {});   // v71
 }
 // v49: notifications from the admin (offers, events, news) in the Android app. The phone asks the
 // player only after their first game, not on the first screen. A tap opens the page it names.

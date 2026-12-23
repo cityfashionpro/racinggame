@@ -2,10 +2,10 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=70';
-import { Board, PAL } from '../src/board.js?v=70';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=70';
-import { startLang, loc } from './i18n.js?v=70';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=71';
+import { Board, PAL } from '../src/board.js?v=71';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=71';
+import { startLang, loc } from './i18n.js?v=71';
 // v55: English by default, Bangla by the switch in the top bar
 await startLang();
 
@@ -136,7 +136,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=70'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=71'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -579,7 +579,7 @@ async function loadBuys() {
   const rows = r.rows || [];
   $('#buy-list').innerHTML = rows.length ? rows.map((b, i) => `<div class="buy" data-id="${esc(b.user_id)}" style="--i:${i}"><span class="av">${esc(b.avatar)}</span><span><b><bdi data-no-tr>${esc(b.name)}</bdi></b><small>${esc(b.product_id)} · ${num(b.coins)} কয়েন · ${when(b.created_at)}</small><small>অর্ডার ${esc(b.order_id)}</small></span><span class="amt"><b>${tk(b.tk)}</b><small>${esc(b.code)}</small></span></div>`).join('') : '<div class="empty-chart">এই সময়ে কেউ কিছু কেনেনি। Google Play Billing চালু হলে এখানে দেখাবে।</div>';
   $$('#buy-list .buy').forEach(el => el.onclick = () => openPlayer(el.dataset.id));
-  loadBkash().catch(() => { $('#bk-list').innerHTML = '<p class="hint">bKash-এর তালিকা আনা গেল না। Supabase-এ নতুন schema.sql চালানো হয়েছে কিনা দেখো।</p>'; });
+  loadBkash().catch(() => { $('#bk-list').innerHTML = '<p class="hint">ওয়েবসাইটের পেমেন্টের তালিকা আনা গেল না। Supabase-এ নতুন schema.sql চালানো হয়েছে কিনা দেখো।</p>'; });
 }
 // v62: bKash payments made on the website (the coins also show in the list above once paid)
 let bkStatus = '';
@@ -587,18 +587,18 @@ async function loadBkash() {
   const r = await rpc('admin_web_payments', { p_q: $('#in-buy-search').value.trim(), p_status: bkStatus, p_limit: 100, p_offset: 0 });
   $$('#bk-seg button').forEach(b => b.classList.toggle('on', b.dataset.s === bkStatus));
   kpis($('#bk-kpis'), [
-    [r.today_tk, 'আজ bKash-এ পাওয়া', 'cash', '#e2136e', '#ff6a9a', tk],
-    [r.week_tk, '৭ দিনে bKash-এ পাওয়া', 'cash', '#22c87a', '#0ea5a0', tk],
+    [r.today_tk, 'আজ ওয়েবসাইটে পাওয়া', 'cash', '#e2136e', '#ff6a9a', tk],
+    [r.week_tk, '৭ দিনে ওয়েবসাইটে পাওয়া', 'cash', '#22c87a', '#0ea5a0', tk],
     [r.paid, 'সফল পেমেন্ট', 'buys', '#8b5cf6', '#22d3ee'],
     [r.open, 'শেষ হয়নি এমন পেমেন্ট', 'history', '#ffb020', '#ff6a3d'],
   ]);
   const ST = { paid: '<span class="pill good">পাওয়া গেছে</span>', open: '<span class="pill lobby">শেষ হয়নি</span>', cancelled: '<span class="pill">বাতিল</span>', failed: '<span class="pill bad">ব্যর্থ</span>' };
   const rows = r.list || [];
   $('#bk-list').innerHTML = rows.length ? rows.map(w => `<div class="item buy" data-id="${esc(w.user_id)}"><span class="em">💳</span><span class="tx">
-      <b>${esc(w.avatar || '🙂')} <bdi data-no-tr>${esc(w.name)}</bdi> <small class="code">${esc(w.code || '')}</small> ${ST[w.status] || esc(w.status)}</b>
+      <b>${esc(w.avatar || '🙂')} <bdi data-no-tr>${esc(w.name)}</bdi> <small class="code">${esc(w.code || '')}</small> ${ST[w.status] || esc(w.status)} <span class="pill" data-no-tr>${w.method === 'online' ? 'Online pay' : 'bKash'}</span></b>
       <small>${tk(w.amount_tk)} · ${num(w.coins)} কয়েন · <span data-no-tr>${esc(w.product_id)}</span> · ${when(w.created_at)}</small>
       <small><span data-no-tr>${w.trx_id ? 'TrxID ' + esc(w.trx_id) + ' · ' : ''}${esc(w.invoice)}</span>${w.note && w.status !== 'paid' ? ' · <span data-no-tr>' + esc(w.note) + '</span>' : ''}</small></span></div>`).join('')
-    : `<p class="hint">${bkStatus || $('#in-buy-search').value.trim() ? 'এই খোঁজে কোনো bKash পেমেন্ট নেই।' : 'এখনো ওয়েবসাইটে কেউ bKash দিয়ে কেনেনি।'}</p>`;
+    : `<p class="hint">${bkStatus || $('#in-buy-search').value.trim() ? 'এই খোঁজে কোনো পেমেন্ট নেই।' : 'এখনো ওয়েবসাইটে কেউ কয়েন কেনেনি।'}</p>`;
   $$('#bk-list .buy').forEach(el => el.onclick = () => openPlayer(el.dataset.id));
 }
 $$('#bk-seg button').forEach(b => b.onclick = () => { bkStatus = b.dataset.s; loadBkash(); });
@@ -1067,7 +1067,7 @@ const CFG_GROUPS = [
   { t: 'পুরস্কার: জয়ের ধারা, দিনের চ্যালেঞ্জ, লেভেল', sec: 'coins', ic: 'coin', keys: ['streak_min', 'streak_bonus', 'challenge_wins', 'challenge_coins', 'level_reward'] },
   { t: 'কয়েন আর কয়েনের টেবিল', sec: 'coins', ic: 'coin', keys: ['coins_online_only', 'stakes_enabled', 'stake_fee_pct', 'stake_min', 'stake_max'] },
   { t: 'বিজ্ঞাপন: কোনটা চালু, কত ঘন ঘন', sec: 'ads', ic: 'buys', to: '#adm-switches', keys: ['ads_enabled', 'ads_testing', 'ad_banner_on', 'ad_game_banner_on', 'ad_win_mrec_on', 'ad_interstitial_on', 'interstitial_every', 'interstitial_gap_sec', 'ad_rewarded_on', 'ad_coins', 'ads_per_day', 'ad_gap_sec'] },
-  { t: 'দোকান আর বিজ্ঞাপন', sec: 'coins', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup|bkash/.test(k) },
+  { t: 'দোকান আর বিজ্ঞাপন', sec: 'coins', ic: 'buys', test: k => /shop|ad_|ads_|purchase|offer|popup|bkash|onlinepay/.test(k) },
   { t: 'অ্যাপ আপডেট (নতুন APK এলে অ্যাপে খবর)', sec: 'app', ic: 'config', keys: ['app_update_on', 'app_update_store'] },
   { t: 'সময়', sec: 'game', ic: 'pulse', test: k => /seconds|_ms$|timeout|time/.test(k) },
   { t: 'বাকি সব', sec: 'app', ic: 'config', test: () => true },

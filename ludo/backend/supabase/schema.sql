@@ -2267,4 +2267,87 @@ grant execute on function public.admin_web_payments(text, text, int, int) to aut
 -- off until the owner has put the bKash keys in and switched it on in the admin panel
 insert into public.app_config (key, value, note) values ('bkash_enabled', 'false', 'ওয়েবসাইটে bKash দিয়ে কয়েন কেনা (শুধু ওয়েবসাইটে, অ্যাপে কখনো না)। Supabase-এ bKash-এর চাবি বসানোর পরে চালু করো।') on conflict (key) do nothing;
 
+
+-- ======================================================================
+-- v71: "Online pay" on the website, in place of bKash
+-- The same web_payments table (method 'online'). The online-pay function (service role) is the only
+-- writer; the price comes from the coin packs here, and the coins are added once, through
+-- credit_purchase, only after the payment service itself says the payment is COMPLETED for at least
+-- the price, for this very invoice.
+-- ======================================================================
+create or replace function public.online_pay_start(p_user uuid, p_product text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare o public.offers; p public.profiles; inv text; tk int; anon boolean;
+begin
+  select * into p from public.profiles where id = p_user;
+  if p.id is null then return jsonb_build_object('ok', false, 'reason', 'login'); end if;
+  if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
+  select coalesce(u.is_anonymous, false) into anon from auth.users u where u.id = p_user;
+  if anon then return jsonb_build_object('ok', false, 'reason', 'guest'); end if;
+  if coalesce((select value from public.app_config where key = 'onlinepay_enabled'), 'false'::jsonb) not in ('true'::jsonb, '"true"'::jsonb) then
+    return jsonb_build_object('ok', false, 'reason', 'off');
+  end if;
+  select * into o from public.offers where product_id = p_product and active and now() >= starts_at and (ends_at is null or now() < ends_at) order by sort, id limit 1;
+  if o.id is null then return jsonb_build_object('ok', false, 'reason', 'pack'); end if;
+  tk := public.pack_tk(o.product_id, o.coins);
+  if tk is null or tk < 1 then return jsonb_build_object('ok', false, 'reason', 'pack'); end if;
+  if not public.rate_ok(p_user, 'web_pay', 6, interval '10 minutes') then return jsonb_build_object('ok', false, 'reason', 'too_fast'); end if;
+  inv := 'LA' || to_char(now() at time zone 'Asia/Dhaka', 'YYMMDD') || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 8));
+  insert into public.web_payments (invoice, user_id, product_id, coins, amount_tk, method) values (inv, p_user, o.product_id, o.coins + o.bonus, tk, 'online');
+  return jsonb_build_object('ok', true, 'invoice', inv, 'amount', tk, 'coins', o.coins + o.bonus, 'name', p.name);
+end $$;
+
+-- the payment service answered for an invoice: add the coins once (COMPLETED), or keep it open
+create or replace function public.online_pay_finish(p_invoice text, p_ok boolean, p_trx text, p_amount numeric, p_note text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare w public.web_payments; r jsonb;
+begin
+  perform pg_advisory_xact_lock(hashtext('webpay:' || p_invoice));
+  select * into w from public.web_payments where invoice = p_invoice and method = 'online' for update;
+  if w.id is null then return jsonb_build_object('ok', false, 'reason', 'unknown'); end if;
+  if w.status = 'paid' then return jsonb_build_object('ok', true, 'added', 0, 'duplicate', true, 'coins', (select coins from public.profiles where id = w.user_id)); end if;
+  if w.status <> 'open' then return jsonb_build_object('ok', false, 'reason', w.status); end if;
+  if p_ok and p_trx is not null and p_amount >= w.amount_tk then
+    if exists (select 1 from public.web_payments where trx_id = p_trx and id <> w.id) then
+      return jsonb_build_object('ok', false, 'reason', 'used');   -- one payment counts for one pack only
+    end if;
+    r := public.credit_purchase(w.user_id, 'online:' || p_trx, w.product_id, 'online:' || w.invoice);
+    update public.web_payments set status = 'paid', trx_id = p_trx, paid_tk = p_amount, note = left(coalesce(p_note, ''), 200), done_at = now() where id = w.id;
+    return jsonb_build_object('ok', true, 'added', case when coalesce((r->>'duplicate')::boolean, false) then 0 else (r->>'added')::int end, 'coins', (r->>'coins')::bigint, 'trx', p_trx);
+  end if;
+  update public.web_payments set note = left(coalesce(p_note, ''), 200) where id = w.id;
+  return jsonb_build_object('ok', false, 'reason', 'pending', 'status', p_note);
+end $$;
+revoke execute on function public.online_pay_start(uuid, text) from public, anon, authenticated;
+revoke execute on function public.online_pay_finish(text, boolean, text, numeric, text) from public, anon, authenticated;
+grant execute on function public.online_pay_start(uuid, text) to service_role;
+grant execute on function public.online_pay_finish(text, boolean, text, numeric, text) to service_role;
+
+-- admin: the payment list shows which way each was paid
+create or replace function public.admin_web_payments(p_q text default '', p_status text default '', p_limit int default 50, p_offset int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare qq text := lower(trim(coalesce(p_q, ''))); ss text := coalesce(p_status, '');
+begin
+  perform public.admin_check();
+  return jsonb_build_object(
+    'today_tk', (select coalesce(sum(amount_tk), 0) from public.web_payments where status = 'paid' and (done_at at time zone 'Asia/Dhaka')::date = public.today_bd()),
+    'week_tk', (select coalesce(sum(amount_tk), 0) from public.web_payments where status = 'paid' and done_at > now() - interval '7 days'),
+    'paid', (select count(*) from public.web_payments where status = 'paid'),
+    'open', (select count(*) from public.web_payments where status = 'open'),
+    'list', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+        select w.created_at, w.done_at, w.invoice, w.product_id, w.coins, w.amount_tk, w.status, w.trx_id, w.payment_id, w.note, w.method,
+               p.id as user_id, p.name, p.avatar, p.code
+        from public.web_payments w join public.profiles p on p.id = w.user_id
+        where w.status <> 'new' and (ss = '' or w.status = ss)
+          and (qq = '' or lower(p.name) like '%' || qq || '%' or lower(p.code) = qq or lower(coalesce(w.trx_id, '')) = qq or lower(w.invoice) = qq)
+        order by w.created_at desc
+        limit greatest(1, least(coalesce(p_limit, 50), 200)) offset greatest(0, coalesce(p_offset, 0))) x));
+end $$;
+grant execute on function public.admin_web_payments(text, text, int, int) to authenticated;
+
+-- off until the owner has put the Online pay keys in and switched it on in the admin panel.
+-- Online pay takes bKash's place on the website: with it on, the website shop shows only Online pay.
+insert into public.app_config (key, value, note) values ('onlinepay_enabled', 'false', 'ওয়েবসাইটে Online pay দিয়ে কয়েন কেনা (bKash-এর বদলে; শুধু ওয়েবসাইটে, অ্যাপে কখনো না)। আগে Supabase-এ ONLINEPAY_API_KEY, ONLINEPAY_SECRET_KEY, ONLINEPAY_BRAND_KEY বসাও।')
+on conflict (key) do nothing;
+
 notify pgrst, 'reload schema';

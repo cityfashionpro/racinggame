@@ -1,6 +1,12 @@
 // v55: English for the Ludo Adda admin panel: each Bangla phrase the panel shows, and its English.
 // Made from the phrases in admin.js and index.html; a phrase missing here stays in Bangla.
 export default {
+  "ওয়েবসাইটের পেমেন্ট (Online pay, bKash)":"Website payments (Online pay, bKash)",
+  "আজ ওয়েবসাইটে পাওয়া":"Received on the website today",
+  "৭ দিনে ওয়েবসাইটে পাওয়া":"Received on the website in 7 days",
+  "এই খোঁজে কোনো পেমেন্ট নেই।":"No payments match this search.",
+  "এখনো ওয়েবসাইটে কেউ কয়েন কেনেনি।":"Nobody has bought coins on the website yet.",
+  "ওয়েবসাইটের পেমেন্টের তালিকা আনা গেল না। Supabase-এ নতুন schema.sql চালানো হয়েছে কিনা দেখো।":"Couldn't load the website payments. Check that the new schema.sql has been run in Supabase.",
   "সীমিত":"Limited",
   "ওয়েবসাইটে bKash পেমেন্ট":"bKash payments on the website",
   "পাওয়া গেছে":"Paid",

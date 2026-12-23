@@ -1857,8 +1857,8 @@ img.av-ph { width: 100%; height: 100%; object-fit: cover; border-radius: inherit
 #seg-ai-level button[data-l="1"].on { background: linear-gradient(135deg, #2fc47a, #1a9c5e); }
 #seg-ai-level button[data-l="3"].on { background: linear-gradient(135deg, #ff6b6b, #e0355a); }
 /* v62: the bKash price button on the website shop */
-.sh-buy.bk { background: linear-gradient(180deg, #e2136e, #b40f57); color: #fff; box-shadow: 0 3px 0 #7d0a3c; font-weight: 800; }
-.sh-buy.bk:active { transform: translateY(2px); box-shadow: 0 1px 0 #7d0a3c; }
+#ov-shop .pack .sh-buy.bk, .sh-buy.bk { background: linear-gradient(180deg, #e2136e, #b40f57); color: #fff; box-shadow: 0 3px 0 #7d0a3c; font-weight: 800; }
+#ov-shop .pack .sh-buy.bk:active, .sh-buy.bk:active { transform: translateY(2px); box-shadow: 0 1px 0 #7d0a3c; }
 
 /* v64: settings fit a phone, under the top ad too: snug rows, and on a short screen the rows scroll
    while the button below always stays in view */
@@ -2097,3 +2097,6 @@ body.ov-open .screen *, body.ov-open .screen *::before, body.ov-open .screen *::
 .token.can-move > g { animation: hop70 1.1s cubic-bezier(.45, 0, .55, 1) infinite; transform-origin: center bottom; }
 @keyframes hop70 { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.14px); } }
 .pulse-ring { animation: pring70 1.1s cubic-bezier(.2, .6, .4, 1) infinite; }
+/* v71: the Online pay button on the website shop */
+#ov-shop .pack .sh-buy.op { background: linear-gradient(180deg, #4f8bff, #2a5fe0 60%, #1d45b0); color: #fff; box-shadow: 0 3px 0 #13317e; font-weight: 800; }
+#ov-shop .pack .sh-buy.op:active { transform: translateY(2px); box-shadow: 0 1px 0 #13317e; }
