@@ -1,8 +1,8 @@
 // v33: funny things players throw at each other's picture during a game.
 // An item flies from the sender's picture to the target's, then the target's
 // picture plays a short cartoon for a few seconds. Everyone in the room sees it.
-import { throwSfx } from './sound.js?v=69';
-import { PACK_THROWS } from './closet.js?v=69';
+import { throwSfx } from './sound.js?v=70';
+import { PACK_THROWS } from './closet.js?v=70';
 
 const svg = (inner, vb = '0 0 40 40') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 
