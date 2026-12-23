@@ -2284,7 +2284,8 @@ begin
   if p.banned then return jsonb_build_object('ok', false, 'reason', 'banned'); end if;
   select coalesce(u.is_anonymous, false) into anon from auth.users u where u.id = p_user;
   if anon then return jsonb_build_object('ok', false, 'reason', 'guest'); end if;
-  if coalesce((select value from public.app_config where key = 'onlinepay_enabled'), 'false'::jsonb) not in ('true'::jsonb, '"true"'::jsonb) then
+  -- v72: the old bKash switch, if it is still on, counts as on for Online pay too (Online pay took its place)
+  if not exists (select 1 from public.app_config where key in ('onlinepay_enabled', 'bkash_enabled') and value in ('true'::jsonb, '"true"'::jsonb)) then
     return jsonb_build_object('ok', false, 'reason', 'off');
   end if;
   select * into o from public.offers where product_id = p_product and active and now() >= starts_at and (ends_at is null or now() < ends_at) order by sort, id limit 1;
@@ -2349,5 +2350,6 @@ grant execute on function public.admin_web_payments(text, text, int, int) to aut
 -- Online pay takes bKash's place on the website: with it on, the website shop shows only Online pay.
 insert into public.app_config (key, value, note) values ('onlinepay_enabled', 'false', 'ওয়েবসাইটে Online pay দিয়ে কয়েন কেনা (bKash-এর বদলে; শুধু ওয়েবসাইটে, অ্যাপে কখনো না)। আগে Supabase-এ ONLINEPAY_API_KEY, ONLINEPAY_SECRET_KEY, ONLINEPAY_BRAND_KEY বসাও।')
 on conflict (key) do nothing;
+update public.app_config set note = 'পুরোনো bKash সুইচ: এখন এটা অন থাকলেও ওয়েবসাইটে Online pay দেখায় (bKash আর দেখায় না)।' where key = 'bkash_enabled';
 
 notify pgrst, 'reload schema';

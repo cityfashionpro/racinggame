@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=71';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=71';
-import { Board, PAL } from './board.js?v=71';
-import { sfx, sound, setSound } from './sound.js?v=71';
-import { chooseMove } from './bot.js?v=71';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=71';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=71';
-import { music } from './music.js?v=71';
-import { VoiceHost, VoiceClient } from './voice.js?v=71';
-import { cloud } from './cloud.js?v=71';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=71';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=71';
-import * as FV from './funvoice.js?v=71';
-import { CONFIG } from './config.js?v=71';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=71';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=71';
-import { probe, Door } from './match.js?v=71';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=71';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=71';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=71';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=71';
+import * as R from './rules.js?v=72';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=72';
+import { Board, PAL } from './board.js?v=72';
+import { sfx, sound, setSound } from './sound.js?v=72';
+import { chooseMove } from './bot.js?v=72';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=72';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=72';
+import { music } from './music.js?v=72';
+import { VoiceHost, VoiceClient } from './voice.js?v=72';
+import { cloud } from './cloud.js?v=72';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=72';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=72';
+import * as FV from './funvoice.js?v=72';
+import { CONFIG } from './config.js?v=72';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=72';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=72';
+import { probe, Door } from './match.js?v=72';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=72';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=72';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=72';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=72';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -3189,15 +3189,17 @@ async function openShop() {
   }
 }
 let shopPrices = {};
+const cfgTrue = k => [true, 'true'].includes(cloud.cfg(k, false));
 async function drawShop(fresh) {
   const app = isNativeApp();
   const online = C.on();
   const offers = online && cloud.live && cloud.live.offers && cloud.live.offers.length ? cloud.live.offers : null;
   const shopOn = !!offers && cloud.cfg('shop_enabled', true) !== false && billing.available();
   // v62: on the website only (never in the app), the packs can be bought with bKash
-  // v71: Online pay takes bKash's place on the website; bKash shows only while Online pay is off
-  const opOn = !app && !!offers && cloud.cfg('shop_enabled', true) !== false && [true, 'true'].includes(cloud.cfg('onlinepay_enabled', false));
-  const bkOn = !app && !opOn && !!offers && cloud.cfg('shop_enabled', true) !== false && [true, 'true'].includes(cloud.cfg('bkash_enabled', false));
+  // v71: Online pay takes bKash's place on the website. v72: bKash never shows; the old bKash switch, if it
+  // is still on, turns Online pay on too
+  const opOn = !app && !!offers && cloud.cfg('shop_enabled', true) !== false && (cfgTrue('onlinepay_enabled') || cfgTrue('bkash_enabled'));
+  const bkOn = false;
   const webPay = opOn || bkOn;
   const adsOn = online && !adsOff() && ads.available() && ads.on.rewarded;
   const later = app ? 'শীঘ্রই' : 'অ্যাপে কেনা যাবে';
