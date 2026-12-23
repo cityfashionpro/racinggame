@@ -150,6 +150,18 @@ function checkOver(s) {
   return s.phase === 'over';
 }
 
+/** v68: the player whose turn it is has lost the connection: the turn passes to the next player, nothing moves. */
+export function skipTurn(state) {
+  if (state.phase === 'over') return state;
+  const s = clone(state);
+  const color = currentColor(s);
+  s.seq++;
+  s.last = { type: 'skip', color };
+  s.sixes = 0;
+  nextTurn(s);
+  return s;
+}
+
 /**
  * A player left an online game and did not come back in time.
  * In 1 vs 1 and 2 vs 2 their side loses. With three or four players they

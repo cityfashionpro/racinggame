@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=67';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=67';
-import { Board, PAL } from './board.js?v=67';
-import { sfx, sound, setSound } from './sound.js?v=67';
-import { chooseMove } from './bot.js?v=67';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=67';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=67';
-import { music } from './music.js?v=67';
-import { VoiceHost, VoiceClient } from './voice.js?v=67';
-import { cloud } from './cloud.js?v=67';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=67';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=67';
-import * as FV from './funvoice.js?v=67';
-import { CONFIG } from './config.js?v=67';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=67';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=67';
-import { probe, Door } from './match.js?v=67';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=67';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=67';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=67';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=67';
+import * as R from './rules.js?v=68';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=68';
+import { Board, PAL } from './board.js?v=68';
+import { sfx, sound, setSound } from './sound.js?v=68';
+import { chooseMove } from './bot.js?v=68';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=68';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=68';
+import { music } from './music.js?v=68';
+import { VoiceHost, VoiceClient } from './voice.js?v=68';
+import { cloud } from './cloud.js?v=68';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=68';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=68';
+import * as FV from './funvoice.js?v=68';
+import { CONFIG } from './config.js?v=68';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=68';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=68';
+import { probe, Door } from './match.js?v=68';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=68';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=68';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=68';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=68';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -566,9 +566,15 @@ const game = {
       if (e.type === 'threeSixes') { toast('পরপর তিন ছক্কা! পালা বাতিল'); await wait(900); }
     } else if (e.type === 'out') {
       const lb = lobbyOf(), i = st.colors.indexOf(e.color);
-      toast(`${(lb && lb.seats[i] && lb.seats[i].name) || COLOR_BN[e.color]} খেলা ছেড়ে চলে গেছে, খেলা থেকে বাদ`);
+      const who = (lb && lb.seats[i] && lb.seats[i].name) || COLOR_BN[e.color];
+      toast(`${who} খেলা ছেড়ে চলে গেছে`);
+      netbar(st.phase === 'over' ? `${who} খেলা ছেড়ে চলে গেছে` : `${who} খেলা ছেড়ে চলে গেছে, বাকিরা খেলা চালিয়ে যাচ্ছে`, false, 4500);   // v68: everyone sees it at once
       this.board.reset(st);
       await wait(900);
+    } else if (e.type === 'skip') {
+      const lb = lobbyOf(), i = st.colors.indexOf(e.color);
+      toast(`${(lb && lb.seats[i] && lb.seats[i].name) || COLOR_BN[e.color]}-এর সংযোগ নেই, পালা বাদ`);
+      await wait(550);
     } else if (e.type === 'move') {
       await this.board.animateTo(st, {
         stepMs: DEFAULT_TIMING.stepMs * (this.fast ? 0.5 : 1),   // v67: behind the game (moves waiting): catch up
@@ -1042,7 +1048,7 @@ const MODE_HINT = {
 };
 function awayText(seat) {
   const left = seat.awayUntil ? Math.max(0, Math.ceil((seat.awayUntil - Date.now()) / 1000)) : 0;
-  return left ? `সংযোগ নেই, ফেরার জন্য ${bn(left)} সে.` : 'সংযোগ নেই, গেম নিজে চাল দিচ্ছে';
+  return left ? `সংযোগ নেই, ফেরার জন্য ${bn(left)} সে.` : 'সংযোগ নেই, তার পালা বাদ যাচ্ছে';
 }
 // AI players: from the admin panel when the server is set up, otherwise the built-in four
 // v34: game modes. The admin sets each mode's six chance (17 to 33 %); 17 is a fair die.
@@ -1215,13 +1221,13 @@ class PeerHostNet {
   heartbeat() {
     const now = Date.now();
     for (const [pid, conn] of this.conns) {
-      if (now - (this.seen.get(pid) || now) > 25000) { this.conns.delete(pid); try { conn.close(); } catch {} this.cb.onClose(pid); continue; }
+      if (now - (this.seen.get(pid) || now) > 12000) { this.conns.delete(pid); try { conn.close(); } catch {} this.cb.onClose(pid); continue; }
       this.send(pid, { t: 'ping' });
     }
   }
   send(pid, m) { const c = this.conns.get(pid); if (c && c.open) try { c.send(m); } catch {} }
   broadcast(m) { for (const pid of this.conns.keys()) this.send(pid, m); }
-  destroy() { this.dead = true; clearInterval(this.ping); this.broadcast({ t: 'closed' }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 300); }
+  destroy() { this.dead = true; clearInterval(this.ping); this.broadcast({ t: 'closed', goesOn: !!this.goesOn }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 400); }
 }
 
 // v56: after the phone sleeps or the app comes back from the background, the game picks up again at once
@@ -1253,7 +1259,7 @@ class PeerClientNet {
       else this.cb.onStatus('error', e.type);
     });
     this.watch = setInterval(() => {
-      if (this.conn && this.conn.open && Date.now() - this.last > 25000) { try { this.conn.close(); } catch {} }
+      if (this.conn && this.conn.open && Date.now() - this.last > 12000) { try { this.conn.close(); } catch {} }
     }, 3000);
   }
   connect() {
@@ -1263,11 +1269,11 @@ class PeerClientNet {
     this.conn = conn;
     dbg('connecting…');
     const to = setTimeout(() => { if (!conn.open) { dbg('conn timeout'); this.fails = (this.fails || 0) + 1; if (this.fails >= 2) this.cb.onStatus('p2p'); try { conn.close(); } catch {} this.retry(); } }, 12000);
-    conn.on('open', () => { dbg('conn open'); clearTimeout(to); this.tries = 0; this.fails = 0; this.last = Date.now(); this.cb.onOpen(); });
+    conn.on('open', () => { dbg('conn open'); clearTimeout(to); this.hostGone = false; this.tries = 0; this.fails = 0; this.last = Date.now(); this.cb.onOpen(); });
     conn.on('data', m => {
       this.last = Date.now();
       if (m && m.t === 'ping') { try { conn.send({ t: 'pong' }); } catch {} return; }
-      if (m && m.t === 'closed') { this.cb.onStatus('closed'); return; }
+      if (m && m.t === 'closed') { this.hostGone = true; this.cb.onStatus(m.goesOn ? 'hostleft' : 'closed'); return; }   // v68: no goodbye to a host that already left
       try { this.cb.onData(m); } catch (e) { console.error('client data', m && m.t, e); }   // v56: same on the guest's side
     });
     conn.on('close', () => { clearTimeout(to); if (this.conn === conn && !this.dead) { this.cb.onStatus('lost'); this.retry(); } });
@@ -1280,7 +1286,7 @@ class PeerClientNet {
     this.retryT = setTimeout(() => { this.retryT = null; this.connect(); }, Math.min(3000, 800 + this.tries * 400));
   }
   send(m) { if (this.conn && this.conn.open) try { this.conn.send(m); } catch {} }
-  destroy() { this.dead = true; clearInterval(this.watch); clearTimeout(this.retryT); this.send({ t: 'bye' }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 300); }
+  destroy() { this.dead = true; clearInterval(this.watch); clearTimeout(this.retryT); if (!this.hostGone) this.send({ t: 'bye' }); setTimeout(() => { try { this.peer.destroy(); } catch {} }, 300); }
 }
 
 const WEB_URL = 'https://cityfashionpro.github.io/racinggame/ludo/';
@@ -1299,7 +1305,7 @@ function startHost(mode, restore = null, code = null) {
     onClose: pid => host.leave(pid),
     onError: (type) => {
       if (type === 'unavailable-id') {
-        if (restore) { netbar('আগের রুম আবার খুলছি…'); setTimeout(() => { try { net.peer.destroy(); } catch {} net.open(); }, 4000); }
+        if (restore) { netbar('আগের রুম আবার খুলছি…'); setTimeout(() => { try { net.peer.destroy(); } catch {} net.open(); }, 1500); }
         else { const nc = makeCode(); net.code = nc; S.code = nc; host.code = nc; try { net.peer.destroy(); } catch {} net.open(); setUrl(nc); if (HUB) { closeHub(); openHub(nc); } onChange(); }
       } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
         netbar('সার্ভারের সাথে সংযোগ নেই। ' + ICE_HINT);
@@ -1334,12 +1340,15 @@ function startClient(code) {
     onData: m => client.handle(m),
     onStatus: (s, x) => {
       if (!S || S.net !== net) return;   // v58: an old room's connection says nothing any more
+      if (s === 'hostleft') { if (!takeOver()) { S.hostLeft = Date.now(); netbar('হোস্ট খেলা ছেড়ে চলে গেছে, বাকিদের নিয়ে খেলা চালু হচ্ছে…', false, 6000); } return; }
+      if (S.hostLeft && Date.now() - S.hostLeft < 45000 && (s === 'nohost' || s === 'lost')) return;   // the new host's room opens in a moment
       if (MM && (s === 'nohost' || s === 'lost')) return;
       if (!['closed', 'giveup'].includes(s) && !inPlay() && curScreen !== 'online') return;   // v58: only on the game, its lobby or the online page
       if (s === 'nohost') netbar(S && S.client && S.client.lobby ? 'হোস্টের সাথে সংযোগ নেই, আবার চেষ্টা করছি…' : `রুম ${code} খুঁজছি… হোস্টের পেজ খোলা আছে তো?`);
       else if (s === 'lost') netbar('সংযোগ কেটে গেছে, আবার জোড়া লাগাচ্ছি…');
       else if (s === 'net') netbar('ইন্টারনেট নেই? আবার চেষ্টা করছি…');
       else if (s === 'p2p') netbar('রুম পাওয়া গেছে, কিন্তু সরাসরি জোড়া লাগছে না। আবার চেষ্টা করছি… না হলে ওয়াই-ফাই বা মোবাইল ডেটা বদলে দেখো।', false, 8000);
+      else if (s === 'closed' && S.client.state && S.client.state.phase === 'over') { try { net.destroy(); } catch {} netbar('হোস্ট রুম থেকে বেরিয়ে গেছে', false, 3000); }   // v68: the result stays
       else if ((s === 'closed' || s === 'giveup') && MM) { mmSearch('আগের রুমটা বন্ধ হয়ে গেছে, আরেকটা খুঁজছি'); }
       else if (s === 'closed') { endSession(); store.del('room'); message('হোস্ট রুম বন্ধ করে দিয়েছে।', goHome); }
       else if (s === 'giveup') { endSession(); message('রুমের সাথে জোড়া লাগানো গেল না। কোডটা ঠিক আছে কিনা দেখো।', goHome); }
@@ -1679,8 +1688,36 @@ function goHome() {
   show('home');
 }
 
+// v68: the host leaves a game in play: its side is out (the others are told at once), and if the game goes on,
+// the remaining players are told so that one of them takes the room over
+function hostLeaves() {
+  if (!S || S.kind !== 'host' || !S.host || S.host.local) return;
+  const h = S.host, st = h.state;
+  if (!st || st.phase === 'over') return;
+  const i = h.seats.findIndex(s => s.pid === h.me.pid);
+  if (i >= 0) h.expire(i);
+  if (h.state && h.state.phase !== 'over' && S.net) S.net.goesOn = true;
+}
+// a guest hears that the host left while the game goes on: the first person still playing takes the room
+// over on its phone; everyone else just reconnects to the same room code
+function takeOver() {
+  const c = S && S.client, lb = c && c.lobby, st = c && c.state;
+  if (!lb || !st || st.phase === 'over') return false;
+  const oldHost = lb.seats.findIndex(s => s.host);
+  const live = lb.seats.map((s, i) => ({ s, i })).filter(x => x.i !== oldHost && x.s.kind === 'human' && !x.s.gone && x.s.connected !== false && !R.isOut(st, st.colors[x.i]));
+  const next = live[0];
+  if (!next || next.s.pid !== PID) return false;
+  const code = S.code;
+  const restore = { mode: lb.mode, seats: lb.seats.map(s => { const x = { ...s }; delete x.away; delete x.awayUntil; delete x.host; return x; }), state: st, entry: lb.entry || 0, variant: lb.variant, win: lb.win };
+  store.set('host', { code, t: Date.now(), snap: { ...restore, code } });
+  startHost(lb.mode, restore, code);
+  if (oldHost >= 0 && S && S.host && S.host.state && !R.isOut(S.host.state, S.host.state.colors[oldHost])) S.host.expire(oldHost);
+  netbar('হোস্ট চলে গেছে, খেলা তোমার ফোনে চালু রাখা হলো', true, 4000);
+  return true;
+}
+
 function quitGame() {
-  if (S && S.kind === 'host') store.del('host');
+  if (S && S.kind === 'host') { hostLeaves(); store.del('host'); }
   if (S && S.kind === 'client') store.del('room');
   if (S && S.kind === 'local') store.del('local');
   goHome();
@@ -3867,7 +3904,7 @@ function wire() {
   $('#btn-quit').onclick = () => {
     overlay('menu', false);
     const online = S && S.kind !== 'local';
-    if (S && S.kind === 'host') message('তুমি হোস্ট। তুমি বেরোলে সবার খেলা বন্ধ হবে।', () => quitGame());
+    if (S && S.kind === 'host') message(stateOf() && stateOf().phase !== 'over' ? 'তুমি বেরোলে এই খেলায় তোমার হার হবে, বাকিরা খেলা চালিয়ে যাবে।' : 'তুমি হোস্ট। তুমি বেরোলে রুম বন্ধ হবে।', () => quitGame());
     else if (online) quitGame();
     else quitGame();
   };

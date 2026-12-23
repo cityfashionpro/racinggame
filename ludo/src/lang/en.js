@@ -1082,6 +1082,13 @@ export default {
   "হা হা":"Haha",
   "উফফ!":"Oof!",
   "অশ্লীল কথা":"Indecent talk",
+  // v68: leaving a game
+  "সংযোগ নেই, তার পালা বাদ যাচ্ছে":"No connection, their turn is skipped",
+  "হোস্ট চলে গেছে, খেলা তোমার ফোনে চালু রাখা হলো":"The host left; the game goes on from your phone",
+  "হোস্ট খেলা ছেড়ে চলে গেছে, বাকিদের নিয়ে খেলা চালু হচ্ছে…":"The host left; the game is going on with the rest…",
+  "হোস্ট রুম থেকে বেরিয়ে গেছে":"The host left the room",
+  "তুমি বেরোলে এই খেলায় তোমার হার হবে, বাকিরা খেলা চালিয়ে যাবে।":"If you leave, you lose this game and the others play on.",
+  "তুমি হোস্ট। তুমি বেরোলে রুম বন্ধ হবে।":"You're the host. If you leave, the room closes.",
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
@@ -1161,4 +1168,7 @@ export const rules = [
   [/^খেলা ([A-Z0-9]{5}) খুঁজছি… যে খেলছে তার অ্যাপ খোলা আছে তো\?$/g, "Looking for game $1… Is the player's app open?"],
   [/^রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ। (.+)-কে তোমার জন্য ব্লক করা হলো।$/g, "Report sent, thank you. $1 is blocked for you."],
   [/^এই খেলা এখন অনেকে দেখছে \(সবচেয়ে বেশি ([০-৯\d]+) জন\)। একটু পরে আবার চেষ্টা করো।$/g, "Too many are watching this game (at most $1). Try again a bit later."],
+  [/^(.+) খেলা ছেড়ে চলে গেছে, বাকিরা খেলা চালিয়ে যাচ্ছে$/g, "$1 left the game; the others play on"],
+  [/^(.+) খেলা ছেড়ে চলে গেছে$/g, "$1 left the game"],
+  [/^(.+)-এর সংযোগ নেই, পালা বাদ$/g, "$1 has no connection, turn skipped"],
 ];

@@ -2,11 +2,11 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=67';
-import { chooseMove } from './bot.js?v=67';
-import { DEFAULT_AI, pickLine } from './ai.js?v=67';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=67';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=67';
+import * as R from './rules.js?v=68';
+import { chooseMove } from './bot.js?v=68';
+import { DEFAULT_AI, pickLine } from './ai.js?v=68';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=68';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=68';
 
 export const PROTO = 1;
 // v54: a player's photo travels as its storage path, and only one in their own folder counts
@@ -16,9 +16,10 @@ export const SEAT_COLORS = Object.fromEntries(Object.entries(R.MODES).map(([k, m
 export const DEFAULT_TIMING = {
   diceMs: 520,      // dice animation (v67: quicker, was 700)
   stepMs: 115,      // one square of token movement (v67: quicker, was 160)
-  botThink: 350,    // extra pause before a bot acts (v67: was 550)
+  botThink: 1,      // v68: the AI takes a person's time (see think()); 0 = no pause (tests)
   turnMs: 30000,    // online human turn limit; then the game plays for them
-  awayMs: 1500,     // a disconnected player's turn is played after this
+  awayMs: 1500,     // a disconnected player's turn is passed after this
+  graceMs: 8000,    // v68: right after a connection drops, wait this long before passing their turn (they may be back at once)
   rejoinMs: 60000,  // online: a player who lost the connection has this long to come back, or their side loses
   botLevel: 2,      // computer players: 1 easy, 2 normal, 3 hard
 };
@@ -36,6 +37,7 @@ export function animMs(state, timing) {
   }
   if (e.type === 'roll' || e.type === 'noMove' || e.type === 'threeSixes') return timing.diceMs + (e.type === 'roll' ? 0 : 700);
   if (e.type === 'out') return 1200;
+  if (e.type === 'skip') return 700;
   return 0;
 }
 
@@ -99,7 +101,7 @@ export class HostCore {
     this.wn = 0; this.onCheer = () => {}; this.onWatchOn = () => {};
     if (restore) {
       this.mode = restore.mode;
-      this.seats = restore.seats.map(s => ({ ...s, connected: s.pid === me.pid || s.kind === 'bot' || (local && s.kind === 'human') }));
+      this.seats = restore.seats.map(s => ({ ...s, connected: s.pid === me.pid || s.kind === 'bot' || (local && s.kind === 'human'), awaySince: Date.now() }));
       this.state = restore.state;
       if (this.state && this.state.phase !== 'over') {
         // remote players have to come back after the host's app restarted
@@ -119,7 +121,7 @@ export class HostCore {
   setVariant(v) { if (this.state || !R.VARIANTS[v] || v === this.variant) return; this.variant = v; this.publish(); }
 
   lobbyMsg() {
-    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, level: s.kind === 'bot' ? s.level || 2 : undefined, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win, wn: this.wn };
+    return { t: 'lobby', mode: this.mode, seats: this.seats.map(s => ({ color: s.color, kind: s.kind, name: s.name, avatar: s.avatar || '', ph: s.kind === 'human' ? s.ph || '' : '', sk: s.kind === 'human' ? s.sk || undefined : undefined, uid: s.kind === 'human' ? s.uid || '' : '', cc: s.cc || '', mic: !!s.mic, level: s.kind === 'bot' ? s.level || 2 : undefined, aiIdx: s.kind === 'bot' ? s.aiIdx : undefined, host: s.pid === this.me.pid || undefined, connected: s.connected, pid: s.pid, ai: s.kind === 'bot', voice: s.kind === 'bot' && s.voice ? s.voice : undefined, away: s.awayUntil ? Math.max(0, s.awayUntil - Date.now()) : 0, gone: !!s.gone })), started: !!this.state, code: this.code, entry: this.entry, variant: this.variant, win: this.win, wn: this.wn };
   }
 
   stateMsg() {
@@ -237,7 +239,7 @@ export class HostCore {
     if (i < 0) return;
     if (!this.state) this.seats[i] = { ...this.seats[i], kind: 'open', pid: null, uid: '', name: '', avatar: '', ph: '', connected: false };
     else {
-      this.seats[i].connected = false; this.seats[i].mic = false;
+      this.seats[i].connected = false; this.seats[i].mic = false; this.seats[i].awaySince = Date.now();
       if (this.state.phase !== 'over' && !this.local) {
         if (quit) { this.expire(i); return; }
         this.startRejoin(i);
@@ -344,12 +346,32 @@ export class HostCore {
   autoAction() {
     const s = this.state;
     if (!s || s.phase === 'over') return;
+    // v68: a player whose connection dropped is not played for: their turn passes until they come back
+    const who = this.seats[s.turn];
+    if (!this.local && who && who.kind === 'human' && !who.connected) {
+      this.state = R.skipTurn(s);
+      this.turnDeadline = 0;
+      this.schedule();
+      this.publish();
+      return;
+    }
     if (s.phase === 'roll') this.doAction({ type: 'roll' });
     else {
       const seat = this.seats[s.turn];
       const m = chooseMove(s, Math.random, seat && seat.kind === 'bot' ? (seat.level || this.timing.botLevel) : 2);
       if (m) this.doAction({ type: 'move', color: m.color, token: m.token });
     }
+  }
+
+  // v68: how long an AI player takes, like a person: a short varied pause before rolling, longer before a
+  // move, and longer still when it has several pieces to choose from
+  think(s) {
+    if (this.timing.botThink === 0) return 0;   // tests
+    const r = Math.random();
+    if (s.phase === 'roll') return 650 + r * 850;
+    const choices = new Set(R.legalMoves(s).map(m => m.color + ':' + m.from)).size;
+    if (choices <= 1) return 550 + r * 500;
+    return Math.min(2600, 900 + r * 900 + (choices - 1) * 280);
   }
 
   // Decide who acts next and set a timer for bots, away players and slow players.
@@ -361,8 +383,8 @@ export class HostCore {
     const seat = this.seats[s.turn];
     const wait = animMs(s, this.timing);
     let delay = null;
-    if (seat.kind === 'bot') delay = wait + this.timing.botThink;
-    else if (!seat.connected) delay = wait + this.timing.awayMs;
+    if (seat.kind === 'bot') delay = wait + this.think(s);
+    else if (!seat.connected) delay = wait + Math.max(this.timing.awayMs, (seat.awaySince || 0) + this.timing.graceMs - Date.now());
     else if (!this.local) {
       if (!this.turnDeadline) this.turnDeadline = Date.now() + wait + this.timing.turnMs;
       delay = Math.max(0, this.turnDeadline - Date.now());
