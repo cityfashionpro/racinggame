@@ -1089,6 +1089,7 @@ export default {
   "হোস্ট রুম থেকে বেরিয়ে গেছে":"The host left the room",
   "তুমি বেরোলে এই খেলায় তোমার হার হবে, বাকিরা খেলা চালিয়ে যাবে।":"If you leave, you lose this game and the others play on.",
   "তুমি হোস্ট। তুমি বেরোলে রুম বন্ধ হবে।":"You're the host. If you leave, the room closes.",
+  "একই ঘরে কারো দুটো গুটি থাকলে তোমার একটা গুটি এসে পড়লে শুধু একটাই কাটে, অন্যটা সেখানেই থাকে। দুটোই কাটতে দুটো গুটি লাগে।":"If someone has two pieces on one square, one of your pieces landing there cuts only one; the other stays. To cut both you need two pieces."
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)

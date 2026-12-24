@@ -113,7 +113,8 @@ export function legalMoves(s, dice = s.dice) {
       if (seen.has(key)) return;
       seen.add(key);
       const abs = absPos(color, to);
-      const captures = abs >= 0 && !isSafeAbs(abs) ? opponentsAt(s, color, abs) : [];
+      // v73: one piece landing cuts one piece only; two of a player's pieces on one square need two landings
+      const captures = abs >= 0 && !isSafeAbs(abs) ? opponentsAt(s, color, abs).slice(0, 1) : [];
       moves.push({ color, token: i, from: p, to, captures });
     });
   }
