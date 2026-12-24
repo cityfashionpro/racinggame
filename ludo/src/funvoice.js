@@ -1,8 +1,8 @@
 // v60: the recorded fun lines. Each game moment has a few takes per language (src/voicepack.js);
 // one is picked at random, never the same take twice in a row. Only one line plays at a time,
 // lines keep a gap between them, and an important moment (a win, a capture) can cut in over a small one.
-import { PACK, WORDS } from './voicepack.js?v=74';
-import { audioCtx, bus, settings } from './audio.js?v=74';
+import { PACK, WORDS } from './voicepack.js?v=75';
+import { audioCtx, bus, settings } from './audio.js?v=75';
 
 // a moment with no take in this language uses the closest one
 const FALLBACK = { one_left: 'home', comeback: 'win', six_streak: 'six', good_move: 'capture', hurry_2: 'hurry_1' };
@@ -19,6 +19,28 @@ const COOL = {
   mistake: 40000, brag: 45000, need: 12000, near_win: 40000, hurry_1: 30000, hurry_2: 30000, home: 8000,
 };
 const GAP = 2200;   // quiet time after a line before a small one may play
+// v75: each AI at the table speaks the same recordings in its own voice, changed only a little so it stays
+// natural: the first AI is the recording as it is, the second a little deeper and heavier, the third a
+// little thinner and quicker. rate moves pitch and pace together; the shelf gives the weight or the brightness.
+export const VOICES = [
+  { rate: 1, shelf: null },
+  { rate: 0.91, shelf: { type: 'lowshelf', freq: 260, gain: 4 } },
+  { rate: 1.09, shelf: { type: 'highshelf', freq: 3200, gain: 3 } },
+];
+// the chain for one line: source -> (shelf) -> gain -> out
+function voiceChain(ctx, src, v, vol) {
+  const V = VOICES[v] || VOICES[0];
+  src.playbackRate.value = V.rate;
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  if (V.shelf && ctx.createBiquadFilter) {
+    const f = ctx.createBiquadFilter();
+    f.type = V.shelf.type; f.frequency.value = V.shelf.freq; f.gain.value = V.shelf.gain;
+    src.connect(f); f.connect(g);
+  } else src.connect(g);
+  g.connect(bus.master || ctx.destination);
+  return V.rate;
+}
 
 let lang = 'bn';
 const bufs = new Map(), loading = new Map(), lastTake = {}, lastAt = {};
@@ -93,7 +115,7 @@ export async function sayTake(L, e, i) {
  * Say the line for this moment, maybe. chance: how often it is said at all; a line too late to fit
  * the moment (still loading after `late` ms) is dropped instead of playing out of place.
  */
-export async function say(ev, { chance = 1, late = 700, cool, onPlay } = {}) {
+export async function say(ev, { chance = 1, late = 700, cool, onPlay, voice = 0 } = {}) {
   if (window.__fvsure) chance = 1;   // tests only
   if (!on() || Math.random() > chance) return false;
   const f = find(ev);
@@ -122,17 +144,16 @@ export async function say(ev, { chance = 1, late = 700, cool, onPlay } = {}) {
   lastTake[lk] = i;
   const src = ctx.createBufferSource();
   src.buffer = buf;
-  const g = ctx.createGain();
-  g.gain.value = Math.max(0, Math.min(1.4, (settings.sfxVol ?? 1) * 1.15));
-  src.connect(g); g.connect(bus.master || ctx.destination);
+  const rate = voiceChain(ctx, src, voice, Math.max(0, Math.min(1.4, (settings.sfxVol ?? 1) * 1.15)));
   src.start();
-  if (window.__fvlog) window.__fvlog.push(`${L}/${e}_${i + 1}`);
+  const ms = buf.duration * 1000 / rate;
+  if (window.__fvlog) window.__fvlog.push(`${L}/${e}_${i + 1}` + (voice ? ` voice${voice + 1}` : ''));
   cur = src; curPrio = p;
-  busyUntil = performance.now() + buf.duration * 1000;
+  busyUntil = performance.now() + ms;
   endAt = busyUntil;
   src.onended = () => { if (cur === src) { cur = null; curPrio = 0; } };
   // v63: the words go in the speaking AI's bubble, only when the voice is in the game's own language
   const words = L === lang && WORDS[L] && WORDS[L][e] ? WORDS[L][e][i] : '';
-  try { onPlay && onPlay({ ev: e, words, ms: buf.duration * 1000 }); } catch {}
+  try { onPlay && onPlay({ ev: e, words, ms }); } catch {}
   return { ev: e, words };
 }

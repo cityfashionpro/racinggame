@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=74';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=74';
-import { Board, PAL } from './board.js?v=74';
-import { sfx, sound, setSound } from './sound.js?v=74';
-import { chooseMove } from './bot.js?v=74';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=74';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=74';
-import { music } from './music.js?v=74';
-import { VoiceHost, VoiceClient } from './voice.js?v=74';
-import { cloud } from './cloud.js?v=74';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=74';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=74';
-import * as FV from './funvoice.js?v=74';
-import { CONFIG } from './config.js?v=74';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=74';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=74';
-import { probe, Door } from './match.js?v=74';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=74';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=74';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=74';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=74';
+import * as R from './rules.js?v=75';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=75';
+import { Board, PAL } from './board.js?v=75';
+import { sfx, sound, setSound } from './sound.js?v=75';
+import { chooseMove } from './bot.js?v=75';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=75';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=75';
+import { music } from './music.js?v=75';
+import { VoiceHost, VoiceClient } from './voice.js?v=75';
+import { cloud } from './cloud.js?v=75';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=75';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=75';
+import * as FV from './funvoice.js?v=75';
+import { CONFIG } from './config.js?v=75';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=75';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=75';
+import { probe, Door } from './match.js?v=75';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=75';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=75';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=75';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=75';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -299,9 +299,12 @@ const FUN = {
   live() { return curScreen === 'game' && !AUTO; },
   pick(a) { return a.length ? a[Math.floor(Math.random() * a.length)] : null; },
   // an AI says a line: its voice, with the words in its speech bubble
+  // v75: each AI at the table has its own voice (same recordings, a little deeper or thinner), by its place
+  // among the AI players, so the players can tell who is talking
+  voiceOf(st, c) { const all = st.colors.filter(x => this.isBot(st, x)); const k = all.indexOf(c); return k < 0 ? 0 : k % FV.VOICES.length; },
   say(st, c, ev, opt = {}) {
     if (!c || !this.live()) return Promise.resolve(false);
-    return FV.say(ev, { ...opt, onPlay: r => { if (r.words && this.isBot(stateOf() || st, c)) game.bubble(c, r.words, r.ms); } });
+    return FV.say(ev, { ...opt, voice: this.isBot(st, c) ? this.voiceOf(st, c) : 0, onPlay: r => { if (r.words && this.isBot(stateOf() || st, c)) game.bubble(c, r.words, r.ms); } });
   },
   // which dice values let `color`'s side capture right now, and whose pieces
   chances(st, color) {
@@ -417,8 +420,8 @@ const FUN = {
     const live = () => curScreen === 'game' || !$('#ov-result').classList.contains('hidden');
     setTimeout(() => {
       if (!live()) return;
-      if (wBot) FV.say(this.behind[wBot] && FV.has('comeback') && Math.random() < 0.6 ? 'comeback' : 'win', { late: 1500 });
-      else if (lBot) FV.say('lose', { late: 1500 });
+      if (wBot) FV.say(this.behind[wBot] && FV.has('comeback') && Math.random() < 0.6 ? 'comeback' : 'win', { late: 1500, voice: this.voiceOf(st, wBot) });
+      else if (lBot) FV.say('lose', { late: 1500, voice: this.voiceOf(st, lBot) });
     }, 750);
   },
 };
