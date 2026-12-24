@@ -54,7 +54,6 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
-    implementation "com.google.android.gms:play-services-games-v2:$playGamesVersion"
     implementation "com.android.billingclient:billing:$billingVersion"
     // v53: sign in with Google through Android's Credential Manager
     implementation "androidx.credentials:credentials:$credentialsVersion"

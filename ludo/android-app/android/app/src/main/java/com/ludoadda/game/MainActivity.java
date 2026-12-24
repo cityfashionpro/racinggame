@@ -7,7 +7,6 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // our own plugin must be registered before the bridge starts
-        registerPlugin(PlayGamesPlugin.class);
         registerPlugin(PlayBillingPlugin.class);
         registerPlugin(AppInfoPlugin.class);   // v45: build type and AdMob app id for the ads
         registerPlugin(GoogleSignInPlugin.class);   // v53: Google's own account picker, no browser

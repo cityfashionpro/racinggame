@@ -1,6 +1,6 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=75';
-import { emblem } from './closet.js?v=75';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=76';
+import { emblem } from './closet.js?v=76';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {

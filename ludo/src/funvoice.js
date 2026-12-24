@@ -1,8 +1,8 @@
 // v60: the recorded fun lines. Each game moment has a few takes per language (src/voicepack.js);
 // one is picked at random, never the same take twice in a row. Only one line plays at a time,
 // lines keep a gap between them, and an important moment (a win, a capture) can cut in over a small one.
-import { PACK, WORDS } from './voicepack.js?v=75';
-import { audioCtx, bus, settings } from './audio.js?v=75';
+import { PACK, WORDS } from './voicepack.js?v=76';
+import { audioCtx, bus, settings } from './audio.js?v=76';
 
 // a moment with no take in this language uses the closest one
 const FALLBACK = { one_left: 'home', comeback: 'win', six_streak: 'six', good_move: 'capture', hurry_2: 'hurry_1' };
