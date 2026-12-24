@@ -2136,3 +2136,6 @@ body.ov-open .screen *, body.ov-open .screen *::before, body.ov-open .screen *::
 #ov-profile #acc-card .acc-del { position: absolute; right: 12px; bottom: -20px; flex-basis: auto !important; margin: 0 !important; padding: 0 !important; font-size: 11px !important; }
 #ov-profile #acc-card { position: relative; margin-bottom: 14px; }
 .au-top h3 { text-align: left !important; align-self: stretch; }
+/* v78: in other languages the rule and result numbers are 1, 2, 3 (not Bangla digits) */
+html:not([lang="bn"]) .rules li::before { content: counter(r); }
+html:not([lang="bn"]) .result li::before { content: counter(p); }

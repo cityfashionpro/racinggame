@@ -4,11 +4,11 @@
 // swapped for its translation and Bangla digits become 0-9.
 // To add a language: make src/lang/xx.js like en.js and add it to LANGS.
 // v50: Hindi and Urdu too. Urdu reads right to left: its text runs that way, the board and buttons stay put.
-export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=77' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=77' }, ur: { name: 'اردو', file: './lang/ur.js?v=77', rtl: true } };
+export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=78' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=78' }, ur: { name: 'اردو', file: './lang/ur.js?v=78', rtl: true } };
 const KEY = 'ludo:lang';
 let lang = 'bn', dict = null, words = null, rules = [], observer = null, started = false, latin = [], touched = false;
 // v56: English words left in the text (AI, Google, SMS, vs…) in the language's own script, so a language has no words from another
-const LATIN_FILE = { bn: './lang/bn.js?v=77' };
+const LATIN_FILE = { bn: './lang/bn.js?v=78' };
 
 export function getLang() { return lang; }
 export function savedLang() {
@@ -53,6 +53,10 @@ export function tr(s) {
   s = String(s);
   if (lang === 'bn') return latinPass(s);
   if (!HAS_BN.test(s)) return latinPass(s);
+  // v78: a whole paragraph in the dictionary goes as one (a run of words stops at each "।", so a
+  // paragraph of several sentences would otherwise be translated word by word)
+  const whole = s.replace(/\s+/g, ' ').trim();
+  if (dict && whole.includes('।') && dict[whole] != null) { const m = s.match(/^\s*/)[0], e = s.match(/\s*$/)[0]; return latinPass(m + dict[whole] + e); }
   for (const [re, to] of rules) s = s.replace(re, to);
   return latinPass(s.replace(RUN, trRun).replace(DIGITS, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/।/g, '.'));
 }
