@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=80';
-import { nativeAuth } from './native.js?v=80';
+import { CONFIG, cloudConfigured } from './config.js?v=81';
+import { nativeAuth } from './native.js?v=81';
 const NATIVE_BACK = 'com.ludoadda.aue://auth';   // v80: the app's package on Google Play
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=80', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=81', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -133,7 +133,8 @@ export const cloud = {
         if (d && d.user) { this.user = d.user; emit('account', this.account()); }
         return { linked: true };
       } catch (e) {
-        if (!/identity_already_exists|already.*linked|already exists/i.test(String(e && (e.code || e.message)))) throw e;
+        // v81: the Google account, or its email, already has a game account: sign in to that one
+        if (!/identity_already_exists|email_exists|already.*linked|already exists|already (been )?registered/i.test(String(e && (e.code || e.message)))) throw e;
         if (!switchOk) { const x = new Error('identity_already_exists'); x.code = 'identity_already_exists'; throw x; }
       }
     }
