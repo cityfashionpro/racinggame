@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=76';
-import { nativeAuth } from './native.js?v=76';
+import { CONFIG, cloudConfigured } from './config.js?v=77';
+import { nativeAuth } from './native.js?v=77';
 const NATIVE_BACK = 'com.ludoadda.game://auth';
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=76', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=77', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -291,6 +291,16 @@ export const cloud = {
     } catch { return { ok: false, reason: 'net' }; }
   },
   // v62: coin packs bought on the website with bKash (the bkash-pay function checks every payment with bKash)
+  // v77: a Play Games code becomes a Google ID token on the server (the playgames-login function)
+  async playGames(code) {
+    if (!this.ready || !this.sb.functions) return { ok: false, reason: 'net' };
+    try {
+      const { data, error } = await this.sb.functions.invoke('playgames-login', { body: { code } });
+      let r = data;
+      if (error) { try { r = await error.context.json(); } catch { r = null; } }
+      return r || { ok: false, reason: 'net' };
+    } catch { return { ok: false, reason: 'net' }; }
+  },
   async bkash(body) {
     if (!this.ready || !this.sb.functions) return { ok: false, reason: 'net' };
     try {

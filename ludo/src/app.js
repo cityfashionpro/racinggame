@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=76';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=76';
-import { Board, PAL } from './board.js?v=76';
-import { sfx, sound, setSound } from './sound.js?v=76';
-import { chooseMove } from './bot.js?v=76';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=76';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=76';
-import { music } from './music.js?v=76';
-import { VoiceHost, VoiceClient } from './voice.js?v=76';
-import { cloud } from './cloud.js?v=76';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=76';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=76';
-import * as FV from './funvoice.js?v=76';
-import { CONFIG } from './config.js?v=76';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=76';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=76';
-import { probe, Door } from './match.js?v=76';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=76';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=76';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=76';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=76';
+import * as R from './rules.js?v=77';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=77';
+import { Board, PAL } from './board.js?v=77';
+import { sfx, sound, setSound } from './sound.js?v=77';
+import { chooseMove } from './bot.js?v=77';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=77';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=77';
+import { music } from './music.js?v=77';
+import { VoiceHost, VoiceClient } from './voice.js?v=77';
+import { cloud } from './cloud.js?v=77';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=77';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=77';
+import * as FV from './funvoice.js?v=77';
+import { CONFIG } from './config.js?v=77';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=77';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=77';
+import { probe, Door } from './match.js?v=77';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=77';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=77';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=77';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=77';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -2284,16 +2284,9 @@ function voiceUI() {
   $('#btn-spk2 b').textContent = V.speaker ? 'শুনছি' : 'শব্দ বন্ধ';
 }
 
-async function playGamesSignIn(silent) {
-  try {
-    const acc = await providers.playgames.signIn(silent);
-    if (!acc) { if (!silent) netbar('Play Games লগইন হয়নি', false, 3000); return; }
-    PROFILE.account = acc;
-    if (!PROFILE.name && acc.name) { PROFILE.name = acc.name.slice(0, 16); $('#in-name').value = PROFILE.name; store.set('name', PROFILE.name); }
-    saveProfile(PROFILE); renderProfile();
-    if (!silent) netbar('Play Games-এ লগইন হয়েছে', true, 2500);
-  } catch (e) { if (!silent) netbar('Play Games পাওয়া যাচ্ছে না', false, 3000); }
-}
+// v77: is Play Games built into this app (its project id set), checked once when the app starts
+let pgOn = false;
+async function playGamesCheck() { if (!isNativeApp() || !providers.playgames.available()) return; const r = await providers.playgames.status(); pgOn = !!(r && r.configured); }
 
 // ---------- online account: coins, daily bonus, friends, notifications, shop ----------
 // Everything here stays hidden until src/config.js has the Supabase keys.
@@ -3511,6 +3504,8 @@ function bindPromo() {
   window.addEventListener('resize', () => { if (!$('#ov-promo').classList.contains('hidden')) promoGo(promoIdx, true); });
 }
 // ---------- account: guest, Google, or email and password ----------
+// v77: a small Play-style triangle for the Play Games button (drawn here, not Google's own logo)
+const PG_LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8v16.4c0 .8.9 1.3 1.6.9l13.1-8.2c.6-.4.6-1.4 0-1.8L7.6 2.9C6.9 2.5 6 3 6 3.8z" fill="#fff"/></svg>';
 const G_LOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
 const okEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 function normPhone(v) {
@@ -3547,7 +3542,8 @@ function renderAccountCard() {
   const a = cloud.account();
   card.classList.toggle('saved', !a.guest);
   if (a.guest) {
-    card.innerHTML = `<span class="ai">🛡️</span><span class="at"><b>অতিথি হিসেবে খেলছো</b>${a.pendingEmail ? `${esc(a.pendingEmail)}-এ পাঠানো লিংকটা চাপো` : 'ফোন বদলালে কয়েন হারাবে, এক চাপে সেভ করো'}</span><button id="acc-open" class="acc-go">${G_LOGO}<span>খাতা খোলো বা লগইন</span></button>`;
+    // v77: one compact row: what it means, and one button that opens the ways to sign in
+    card.innerHTML = `<span class="ai">🛡️</span><span class="at"><b>অতিথি হিসেবে খেলছো</b>${a.pendingEmail ? `${esc(a.pendingEmail)}-এ পাঠানো লিংকটা চাপো` : 'ফোন বদলালে কয়েন হারাতে পারো'}</span><button id="acc-open" class="acc-go">সেভ করো</button>`;
     card.querySelector('#acc-open').onclick = () => { sfx.click(); openAuth('main'); };
   } else {
     card.innerHTML = `<span class="ai">${a.google ? G_LOGO : a.email ? '✉️' : '📱'}</span><span class="at"><b>${esc(a.email || a.name || a.phone || 'একাউন্ট')}</b><span class="acc-ok">✓ সেভ করা</span> ${a.google ? 'Google দিয়ে লগইন' : a.email ? 'ইমেইল দিয়ে লগইন' : 'ফোন নম্বর দিয়ে লগইন'}</span><button id="acc-out">লগআউট</button>`;
@@ -3597,18 +3593,34 @@ function openAuth(view = 'main', opt = {}) {
   if (view === 'main') {
     // v53: one clear choice. Google opens Android's own account picker in the app (no browser),
     // and is both sign-up and log-in: a new Google user gets an account on the spot.
-    const none = !google && !phone;
+    // v77: Play Games (the app only, once it is set up) opens the same account as Google
+    const pgames = isNativeApp() && pgOn && !!gClient();
+    const none = !google && !phone && !pgames;
     const lv = levelOf(PROFILE);
-    authSheet(`<div class="au-top"><span class="au-av">${avHTML(PROFILE.avatar, myPhoto())}<i>${bn(lv.level)}</i></span>
-        <h3>${guest ? 'তোমার খেলা সেভ করো' : 'তুমি লগইন করা আছো'}</h3>
-        <p class="lead">${none ? 'এখানে লগইন এখনো চালু হয়নি। ততক্ষণ এই ফোনে খেলা চালিয়ে যাও, কিছু হারাবে না।' : guest ? 'এক চাপে খাতা খোলা আর লগইন, দুটোই।' : 'অন্য খাতায় যেতে চাইলে নিচে বাছো।'}</p></div>
-      ${guest && !none ? `<div class="au-perks"><span><i>🪙</i>কয়েন সেভ</span><span><i>📱</i>যেকোনো ফোনে</span><span><i>👥</i>বন্ধুরা থাকবে</span></div>` : ''}
+    authSheet(`<button class="au-x" data-x aria-label="বন্ধ করো">✕</button>
+      <div class="au-top"><span class="au-av">${avHTML(PROFILE.avatar, myPhoto())}<i>${bn(lv.level)}</i></span>
+        <span class="au-tt"><h3>${guest ? 'তোমার খেলা সেভ করো' : 'তুমি লগইন করা আছো'}</h3>
+        <p class="lead">${none ? 'লগইন এখনো চালু হয়নি। এই ফোনে খেলা চালিয়ে যাও, কিছু হারাবে না।' : guest ? 'এক চাপে খাতা খোলা আর লগইন, দুটোই।' : 'অন্য খাতায় যেতে চাইলে নিচে বাছো।'}</p></span></div>
+      ${guest && !none ? `<div class="au-perks"><span><i class="coin"></i>কয়েন সেভ</span><span><i>📱</i>যেকোনো ফোনে</span><span><i>👥</i>বন্ধুরা থাকবে</span></div>` : ''}
+      <div class="au-list">
       ${google ? `<button class="g-btn au-big" id="au-google">${G_LOGO}<span><b>Google দিয়ে চালিয়ে যাও</b><small>নতুন হলে খাতা খুলবে, আগে থাকলে লগইন</small></span></button>` : ''}
+      ${pgames ? `<button class="pg-btn au-big" id="au-pgames">${PG_LOGO}<span><b>Google Play Games দিয়ে</b><small>Play Games-এর খাতা দিয়েই ঢোকো</small></span></button>` : ''}
       ${phone ? `<button class="ph-btn au-big" id="au-phone"><span class="ph-ic">📱</span><span><b>ফোন নম্বর দিয়ে</b><small>SMS-এ ৬ সংখ্যার কোড আসবে</small></span></button>` : ''}
+      </div>
       <p class="auth-err"></p>
-      ${google ? '<p class="auth-fine">🔒 আমরা শুধু তোমার নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>' : ''}
+      ${google || pgames ? '<p class="auth-fine">🔒 আমরা শুধু তোমার নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।</p>' : ''}
       ${oldEmail ? '<button class="link" id="au-email">আগে ইমেইলে একাউন্ট খুলেছিলে? এখানে ঢোকো</button>' : ''}
       <button class="link au-later" data-x>পরে করব</button>`, box => {
+      const pgb = box.querySelector('#au-pgames');
+      if (pgb) pgb.onclick = () => authRun(box, pgb, async () => {
+        let code = '';
+        try { code = await providers.playgames.serverCode(gClient()); }
+        catch (e) { if (/cancel/i.test(String(e && (e.message || e)))) return; throw new Error('Play Games খোলা গেল না। একটু পরে আবার চেষ্টা করো।'); }
+        if (!code) return;
+        const r = await cloud.playGames(code);
+        if (!r.ok) throw new Error(r.reason === 'not_set_up' ? 'Play Games দিয়ে লগইন এখনো চালু হয়নি।' : 'Play Games দিয়ে লগইন হলো না। একটু পরে আবার চেষ্টা করো।');
+        await googleDone({ token: r.idToken, nonce: undefined, name: r.name || '' }, { switchOk: !guest, from: 'button' });
+      });
       const g = box.querySelector('#au-google');
       if (g) g.onclick = () => authRun(box, g, async () => {
         // the app with a client id: Android's account sheet, the token goes straight to Supabase
@@ -3975,7 +3987,6 @@ function wire() {
   const first = () => { audioCtx(); music.wake(); V && V.resume(); };
   document.addEventListener('pointerdown', first, { passive: true });
   $$('.mega, .minib, .round-btn').forEach(b => b.addEventListener('click', () => sfx.click()));
-  $('#btn-pg').onclick = () => { sfx.unlock(); playGamesSignIn(false); };
   $('#in-name').addEventListener('change', () => myName());
   $$('[data-go]').forEach(b => b.addEventListener('click', () => {
     sfx.unlock();
@@ -4140,7 +4151,7 @@ function boot() {
   heroStage();
   cloudStart();
   renderProfile();
-  if (providers.playgames.available()) playGamesSignIn(true);
+  playGamesCheck().catch(() => {});
   game.init();
   setInterval(() => { try { game.unstick(); } catch {} }, 1000);
   wire();

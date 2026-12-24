@@ -68,14 +68,10 @@ export const providers = {
     label: 'Google Play Games',
     available() { return !!nativePlugin('PlayGames'); },
     // silent: only check whether Play Games already signed the player in
-    async signIn(silent = false) {
-      const pg = nativePlugin('PlayGames');
-      if (!pg) throw new Error('unavailable');
-      const r = silent ? await pg.isAuthenticated() : await pg.signIn();
-      if (!r || !r.authenticated) return null;
-      return { provider: 'playgames', id: r.playerId, name: r.displayName || '' };
-    },
-    async signOut() { /* Play Games v2 has no sign-out; the account stays linked on the device */ },
+    // v77: Play Games is a way into the game's own account: is it built into this app, and is the player in
+    async status() { const pg = nativePlugin('PlayGames'); if (!pg || !pg.status) return { configured: false }; try { return await pg.status(); } catch { return { configured: false }; } },
+    // a one-time code for the game's server (signs in to Play Games first if needed)
+    async serverCode(clientId) { const pg = nativePlugin('PlayGames'); if (!pg) throw new Error('unavailable'); const r = await pg.serverCode({ clientId }); return r && r.code; },
   },
 };
 
