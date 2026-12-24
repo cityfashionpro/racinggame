@@ -3899,6 +3899,7 @@ async function checkAppUpdate() {
   if (cloud.cfg('app_update_on', true) === false) return;
   const info = await appInfo.get();
   if (!info || !(info.build > 0)) return;
+  if (info.store === 'play') return;   // Play Store build: Play itself updates the app
   const v = await appUpdate.latest(CONFIG.UPDATE_INFO);
   if (!v || v.code <= info.build) return;
   const later = store.get('upd_later', null);

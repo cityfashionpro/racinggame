@@ -4,7 +4,4 @@
     <string name="title_activity_main">Ludo Adda</string>
     <string name="package_name">com.ludoadda.game</string>
     <string name="custom_url_scheme">com.ludoadda.game</string>
-    <!-- AdMob app id. This is Google's TEST id: replace it with yours from AdMob > Apps > App settings
-         (looks like ca-app-pub-1234567890123456~1234567890) before you publish. -->
-    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

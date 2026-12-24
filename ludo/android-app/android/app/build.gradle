@@ -15,6 +15,13 @@ android {
         // given to GitHub's build as the repo variable LUDO_PGS_ID. Without it Play Games stays off in the app.
         def pgs = (System.getenv('LUDO_PGS_ID') ?: '').trim()
         resValue "string", "game_services_project_id", (pgs ==~ /[0-9]{6,20}/ ? pgs : '000000000000')
+        // Play Store build: the AdMob app id comes from the repo variable LUDO_ADMOB_APP_ID (not secret).
+        // Without it, Google's test id stays, and the game shows only test ads.
+        def adm = (System.getenv('LUDO_ADMOB_APP_ID') ?: '').trim()
+        resValue "string", "admob_app_id", (adm ==~ /ca-app-pub-[0-9]{16}~[0-9]{10}/ ? adm : 'ca-app-pub-3940256099942544~3347511713')
+        // "play" for the Play Store bundle (.github/workflows/ludo-play.yml): Play then handles updates,
+        // so the app never offers to download a newer APK itself (Play policy)
+        resValue "string", "ludo_store", ((System.getenv('LUDO_STORE') ?: '').trim() == 'play' ? 'play' : '')
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -40,6 +47,7 @@ android {
             if (ludoKs) signingConfig signingConfigs.ludo
         }
         release {
+            if (ludoKs) signingConfig signingConfigs.ludo
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

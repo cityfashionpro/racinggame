@@ -48,6 +48,9 @@ public class AppInfoPlugin extends Plugin {
             // no meta-data: the web game treats it as a test build
         }
         r.put("admobAppId", appId);
+        // "play" when this is the Play Store build: updates then come only from Play
+        int st = getContext().getResources().getIdentifier("ludo_store", "string", pkg);
+        r.put("store", st != 0 ? getContext().getString(st) : "");
         r.put("push", getContext().getResources().getIdentifier("google_app_id", "string", pkg) != 0);
         call.resolve(r);
     }

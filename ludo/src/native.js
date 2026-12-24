@@ -51,7 +51,7 @@ export const appInfo = {
     const p = plugin('AppInfo');
     let r = null;
     if (p) try { r = await p.get(); } catch {}
-    this.info = { debug: !!(r && r.debug), version: (r && r.version) || '', build: (r && r.build) || 0, admobAppId: (r && r.admobAppId) || '', push: !!(r && r.push) };
+    this.info = { debug: !!(r && r.debug), version: (r && r.version) || '', build: (r && r.build) || 0, admobAppId: (r && r.admobAppId) || '', push: !!(r && r.push), store: (r && r.store) || '' };
     return this.info;
   },
 };

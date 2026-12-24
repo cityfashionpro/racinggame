@@ -1,0 +1,136 @@
+# Ludo Adda (ludo/ folder only): the Google Play build. Run by hand (Actions > Ludo Play > Run workflow).
+# It builds a signed .aab with the app's own key, puts it on the release "ludo-play-latest" so it can be
+# uploaded in Play Console, and, once the owner has added the secret PLAY_SERVICE_ACCOUNT_JSON, puts it
+# on a Play track as well. A "draft" release waits in Play Console for the owner to roll it out or send it
+# for review; nothing is ever sent for review from here. The racing and village games are not touched.
+name: Ludo Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Play track (internal, alpha = closed testing, beta = open testing, production)'
+        default: internal
+        type: choice
+        options: [internal, alpha, beta, production]
+      status:
+        description: 'draft = waits in Play Console for you; completed = out at once (internal testing only)'
+        default: draft
+        type: choice
+        options: [draft, completed]
+      upload:
+        description: 'Upload to Play (needs the PLAY_SERVICE_ACCOUNT_JSON secret)'
+        default: true
+        type: boolean
+      notes_bn:
+        description: 'What is new (Bangla), optional'
+        default: ''
+        type: string
+      notes_en:
+        description: 'What is new (English), optional'
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ludo-play
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      AAB_TAG: ludo-play-latest
+      AAB_NAME: LudoAdda-play.aab
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Copy the game into the Android app
+        working-directory: ludo/android-app
+        run: |
+          npm ci --no-audit --no-fund
+          node copy-web.mjs
+          npx cap sync android
+
+      # Play needs a higher number for every bundle. 10000 + this workflow's run number stays above every
+      # test APK (those use the APK workflow's run number + 2) and goes up with each run.
+      - name: Version number
+        run: |
+          echo "VC=$((10000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "VN=1.2.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      # The same fixed key as the test APK, locked with LUDO_KEY_PASS. In Play Console it is the upload key.
+      - name: Signing key
+        env:
+          P: ${{ secrets.LUDO_KEY_PASS }}
+        run: |
+          ENC=ludo/android-app/signing/ludo.keystore.enc
+          if [ -z "$P" ] || [ ! -f "$ENC" ]; then echo "::error::the app's signing key is missing (LUDO_KEY_PASS)"; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$ENC" -out "$RUNNER_TEMP/ludo.keystore" -pass env:P
+          echo "LUDO_KEYSTORE_FILE=$RUNNER_TEMP/ludo.keystore" >> "$GITHUB_ENV"
+          echo "LUDO_KEYSTORE_PASS=$P" >> "$GITHUB_ENV"
+
+      - name: Firebase file
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GS" ]; then printf '%s' "$GS" > ludo/android-app/android/app/google-services.json; echo "firebase: yes"; else echo "firebase: no"; fi
+
+      - name: Build the bundle
+        working-directory: ludo/android-app/android
+        env:
+          LUDO_STORE: play
+          LUDO_PGS_ID: ${{ vars.LUDO_PGS_ID }}
+          LUDO_ADMOB_APP_ID: ${{ vars.LUDO_ADMOB_APP_ID }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon -PludoVersionCode=$VC -PludoVersionName=$VN
+          cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/$AAB_NAME"
+          echo "AdMob: $([ -n "$LUDO_ADMOB_APP_ID" ] && echo 'own app id' || echo "Google's test id (test ads only)")"
+          echo "Play Games: $([ -n "$LUDO_PGS_ID" ] && echo on || echo off)"
+
+      - name: Put it on the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="লুডু আড্ডা $VN, Play Store-এর ফাইল (.aab, সংস্করণ কোড $VC)। Play Console > Test and release-এ নতুন রিলিজে এটা তোলো। কমিট ${GITHUB_SHA::7}"
+          if gh release view "$AAB_TAG" >/dev/null 2>&1; then
+            gh release upload "$AAB_TAG" "$AAB_NAME" --clobber
+            gh release edit "$AAB_TAG" --title "লুডু আড্ডা $VN (Play Store)" --notes "$NOTES"
+          else
+            gh release create "$AAB_TAG" "$AAB_NAME" --title "লুডু আড্ডা $VN (Play Store)" --notes "$NOTES" --target "$GITHUB_SHA" --latest=false
+          fi
+
+      - name: Upload to Google Play
+        if: ${{ inputs.upload }}
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.status }}
+          NOTES_BN: ${{ inputs.notes_bn }}
+          NOTES_EN: ${{ inputs.notes_en }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::warning::PLAY_SERVICE_ACCOUNT_JSON is not set yet, so the bundle is only on the release page"
+            exit 0
+          fi
+          if [ "$STATUS" = completed ] && [ "$TRACK" != internal ]; then
+            echo "::error::'completed' is only for the internal testing track; use draft for $TRACK"; exit 1
+          fi
+          python3 -m pip install --quiet 'google-auth>=2.29' 'requests>=2.31'
+          python3 ludo/android-app/play/upload.py --aab "$AAB_NAME" --track "$TRACK" --status "$STATUS" \
+            --name "$VN" --notes-bn "$NOTES_BN" --notes-en "$NOTES_EN"
