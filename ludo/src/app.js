@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=73';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=73';
-import { Board, PAL } from './board.js?v=73';
-import { sfx, sound, setSound } from './sound.js?v=73';
-import { chooseMove } from './bot.js?v=73';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=73';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=73';
-import { music } from './music.js?v=73';
-import { VoiceHost, VoiceClient } from './voice.js?v=73';
-import { cloud } from './cloud.js?v=73';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=73';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=73';
-import * as FV from './funvoice.js?v=73';
-import { CONFIG } from './config.js?v=73';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=73';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=73';
-import { probe, Door } from './match.js?v=73';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=73';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=73';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=73';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=73';
+import * as R from './rules.js?v=74';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=74';
+import { Board, PAL } from './board.js?v=74';
+import { sfx, sound, setSound } from './sound.js?v=74';
+import { chooseMove } from './bot.js?v=74';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=74';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=74';
+import { music } from './music.js?v=74';
+import { VoiceHost, VoiceClient } from './voice.js?v=74';
+import { cloud } from './cloud.js?v=74';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=74';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=74';
+import * as FV from './funvoice.js?v=74';
+import { CONFIG } from './config.js?v=74';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=74';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=74';
+import { probe, Door } from './match.js?v=74';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=74';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=74';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=74';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=74';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows

@@ -1089,7 +1089,7 @@ export default {
   "হোস্ট রুম থেকে বেরিয়ে গেছে":"The host left the room",
   "তুমি বেরোলে এই খেলায় তোমার হার হবে, বাকিরা খেলা চালিয়ে যাবে।":"If you leave, you lose this game and the others play on.",
   "তুমি হোস্ট। তুমি বেরোলে রুম বন্ধ হবে।":"You're the host. If you leave, the room closes.",
-  "একই ঘরে কারো দুটো গুটি থাকলে তোমার একটা গুটি এসে পড়লে শুধু একটাই কাটে, অন্যটা সেখানেই থাকে। দুটোই কাটতে দুটো গুটি লাগে।":"If someone has two pieces on one square, one of your pieces landing there cuts only one; the other stays. To cut both you need two pieces."
+  "এক ঘরে কারো দুটো গুটি থাকলে সেটা জোড়া: বিপক্ষের একটা গুটি এসে পড়লে কিছুই কাটে না, দুজনের গুটি একসাথে থাকে। বিপক্ষ সেখানে দ্বিতীয় গুটি আনলে জোড়ার দুটোই কাটা যায়। আর বিপক্ষের গুটি পাশে থাকা অবস্থায় জোড়া থেকে একটা সরালে বাকিটা সাথে সাথে কাটা যায়।":"Two of a player's pieces on one square make a pair: one opposing piece landing there cuts nothing, and both stay. If the opponent brings a second piece there, both pieces of the pair are cut. And if you move one piece out of a pair while an opposing piece sits there, the one left behind is cut at once."
 };
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)

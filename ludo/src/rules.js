@@ -98,6 +98,23 @@ function opponentsAt(s, color, abs) {
   return out;
 }
 
+// v74: who is cut on a square where `color` will have `add` more pieces: every opponent whose pieces there
+// are no more than color's own pieces there. A pair is cut by a pair, one piece by one.
+function leftBehindCut(s, color, abs) {
+  const left = [];
+  s.tokens[color].forEach((q, j) => { if (q >= 0 && q !== HOME && absPos(color, q) === abs) left.push({ color, token: j }); });
+  left.shift();   // the one that moves
+  if (!left.length) return [];
+  const byColor = {};
+  for (const o of opponentsAt(s, color, abs)) byColor[o.color] = (byColor[o.color] || 0) + 1;
+  return Object.values(byColor).some(n => n >= left.length) ? left : [];
+}
+function cutsAt(s, color, abs, add) {
+  const mine = s.tokens[color].filter(p => p >= 0 && p !== HOME && absPos(color, p) === abs).length + add;
+  const byColor = {};
+  for (const o of opponentsAt(s, color, abs)) (byColor[o.color] = byColor[o.color] || []).push(o);
+  return Object.values(byColor).filter(l => l.length <= mine).flat();
+}
 export function legalMoves(s, dice = s.dice) {
   if (s.phase === 'over' || dice == null) return [];
   const moves = [];
@@ -113,9 +130,14 @@ export function legalMoves(s, dice = s.dice) {
       if (seen.has(key)) return;
       seen.add(key);
       const abs = absPos(color, to);
-      // v73: one piece landing cuts one piece only; two of a player's pieces on one square need two landings
-      const captures = abs >= 0 && !isSafeAbs(abs) ? opponentsAt(s, color, abs).slice(0, 1) : [];
-      moves.push({ color, token: i, from: p, to, captures });
+      // v74: a pair holds: a player's pieces there are cut only when the landing player then has at least as
+      // many pieces on that square (one cuts one, a second piece brought next to the first cuts a pair)
+      const captures = abs >= 0 && !isSafeAbs(abs) ? cutsAt(s, color, abs, 1) : [];
+      // v74: splitting a pair that an opponent's piece sits beside: the piece left behind is cut at once
+      // (no extra roll for anyone from that; the mover's turn goes on as usual)
+      const fromAbs = p >= 0 ? absPos(color, p) : -1;
+      const lost = fromAbs >= 0 && !isSafeAbs(fromAbs) ? leftBehindCut(s, color, fromAbs) : [];
+      moves.push({ color, token: i, from: p, to, captures, lost });
     });
   }
   return moves;
@@ -219,14 +241,19 @@ export function applyMove(state, move) {
   const player = currentColor(s);
   const { color, to, captures } = legal;
   const from = s.tokens[color][move.token];
+  // v74: the pieces left behind when a pair splits beside an opponent: the moving one is this token,
+  // the rest of the same square go home
+  const lost = (legal.lost || []).length ? s.tokens[color].map((q, j) => ({ color, token: j, q })).filter(x => x.q === from && x.token !== move.token).map(({ color, token }) => ({ color, token })) : [];
   s.tokens[color][move.token] = to;
   for (const c of captures) s.tokens[c.color][c.token] = -1;
+  for (const c of lost) s.tokens[c.color][c.token] = -1;
   if (captures.length) count(s, 'caps', color, captures.length);
   s.seq++;
   let bonus = s.dice === 6;
   if (captures.length) bonus = true;
   if (to === HOME) bonus = true;
   s.last = { type: 'move', player, color, token: move.token, from, to, dice: s.dice, captures };
+  if (lost.length) s.last.lost = lost;
   if (allHome(s, color) && !s.finished.includes(color)) s.finished.push(color);
   // v61: the quick-win rules end the game at the first capture, or the first piece home
   const rule = winRule(s);

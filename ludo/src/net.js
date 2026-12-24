@@ -2,11 +2,11 @@
 // HostCore runs the real game (dice, rules, bots, timers). ClientCore mirrors
 // it from messages. Both talk through a tiny transport so the same code runs
 // over PeerJS (WebRTC), in one browser (local play) or in node tests.
-import * as R from './rules.js?v=73';
-import { chooseMove } from './bot.js?v=73';
-import { DEFAULT_AI, pickLine } from './ai.js?v=73';
-import { cleanSkins, PACK_THROWS } from './closet.js?v=73';
-import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=73';
+import * as R from './rules.js?v=74';
+import { chooseMove } from './bot.js?v=74';
+import { DEFAULT_AI, pickLine } from './ai.js?v=74';
+import { cleanSkins, PACK_THROWS } from './closet.js?v=74';
+import { cleanChat, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=74';
 
 export const PROTO = 1;
 // v54: a player's photo travels as its storage path, and only one in their own folder counts
@@ -29,11 +29,13 @@ export function animMs(state, timing) {
   if (!e) return 0;
   if (e.type === 'move') {
     const steps = e.from === -1 ? 1 : e.to - e.from;
-    if (!(e.captures && e.captures.length)) return steps * timing.stepMs + 120;
+    // v74: a piece left behind when a pair splits walks home after the move
+    const lostMs = e.lost && e.lost.length ? 250 + R.walkHomeMs(((R.absPos(e.color, e.from) - R.START[e.color] + 52) % 52) + 2) : 0;
+    if (!(e.captures && e.captures.length)) return steps * timing.stepMs + 120 + lostMs;
     // v39: the cobra (about 1.6 s), then the slowest of the pawns walking home square by square
     const abs = R.absPos(e.color, e.to);
     const hops = Math.max(...e.captures.map(cp => ((abs - R.START[cp.color] + 52) % 52) + 2));
-    return steps * timing.stepMs + 1050 + R.walkHomeMs(hops);   // v67: the cobra takes about 1 s now
+    return steps * timing.stepMs + 1050 + R.walkHomeMs(hops) + lostMs;   // v67: the cobra takes about 1 s now
   }
   if (e.type === 'roll' || e.type === 'noMove' || e.type === 'threeSixes') return timing.diceMs + (e.type === 'roll' ? 0 : 700);
   if (e.type === 'out') return 1200;

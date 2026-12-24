@@ -1,9 +1,11 @@
 // Computer player: scores every legal move and picks the best.
-import { legalMoves, absPos, isSafeAbs, isOut, HOME, LAST_TRACK, START, winRule, applyMove, applyRoll } from './rules.js?v=73';
+import { legalMoves, absPos, isSafeAbs, isOut, HOME, LAST_TRACK, START, winRule, applyMove, applyRoll } from './rules.js?v=74';
 
 // How many squares behind `abs` (1..6) an opponent token sits, on the main track.
-function threatsAt(s, color, abs) {
+function threatsAt(s, color, abs, extra = 0) {
   if (abs < 0 || isSafeAbs(abs)) return 0;
+  // v74: a pair holds against one piece
+  if (s.tokens[color].filter(p => p >= 0 && absPos(color, p) === abs).length + extra >= 2) return 0;
   let n = 0;
   for (const c of s.colors) {
     if (s.teams[c] === s.teams[color] || isOut(s, c)) continue;
@@ -73,7 +75,7 @@ function evaluate(s, tokens, team, rule) {
       if (!mine) { v -= val; continue; }
       v += val;
       if (p >= 0 && p <= LAST_TRACK) {
-        const risk = hitChance(tokens, s, team, absPos(c, p));
+        const risk = tokens[c].filter(q => q === p).length >= 2 ? 0 : hitChance(tokens, s, team, absPos(c, p));   // v74: a pair holds
         v -= risk * (rule === 'kill1' ? 900 : val + 14);
       }
     }
@@ -86,6 +88,7 @@ function lookAhead(s, m, rule) {
   for (const c of s.colors) tokens[c] = s.tokens[c].slice();
   tokens[m.color][m.token] = m.to;
   for (const x of m.captures) tokens[x.color][x.token] = -1;
+  for (const x of m.lost || []) tokens[x.color][x.token] = -1;   // v74: splitting a pair beside an opponent
   const team = s.teams[m.color];
   let v = evaluate(s, tokens, team, rule);
   if (m.captures.length || m.to === HOME) v += 22;   // a capture or a piece home earns another roll
@@ -118,8 +121,9 @@ export function scoreMove(s, m, level = 2) {
   if (m.to === HOME) score += 45;
   if (m.from === -1) score += 35;
   if (m.from <= LAST_TRACK && m.to > LAST_TRACK && m.to !== HOME) score += 25; // into the home column, safe
+  for (const x of m.lost || []) score -= 55 + 0.5 * s.tokens[x.color][x.token];   // v74: the piece left behind is cut
   const dangerNow = m.from >= 0 && m.from <= LAST_TRACK ? threatsAt(s, m.color, absFrom) : 0;
-  const dangerNext = m.to <= LAST_TRACK ? threatsAt(s, m.color, absTo) : 0;
+  const dangerNext = m.to <= LAST_TRACK ? threatsAt(s, m.color, absTo, 1) : 0;
   const careful = rule === 'kill1' ? 4 : 1;
   score += dangerNow * (12 + m.from * 0.3) * careful;
   score -= dangerNext * (14 + m.to * 0.35) * careful;

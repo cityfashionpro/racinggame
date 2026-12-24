@@ -1,6 +1,6 @@
 // লুডু আড্ডা: the board, drawn in SVG (1 unit = 1 square of the 15x15 grid).
-import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=73';
-import { emblem } from './closet.js?v=73';
+import { COLORS, START, HOME, LAST_TRACK, absPos, isSafeAbs, walkHomeMs } from './rules.js?v=74';
+import { emblem } from './closet.js?v=74';
 
 const NS = 'http://www.w3.org/2000/svg';
 export const PAL = {
@@ -345,6 +345,13 @@ export class Board {
           // the bitten pawns hurry back home along the track while the cobra sinks away
           await Promise.all(victims.map(({ cp, cg, at }) => this.walkHome(cg, cp.color, cp.token, at)));
         } finally { this.capturing = false; this.skip = false; }
+      }
+      // v74: a pair split beside an opponent: the piece left behind is cut and walks home
+      if (ev.lost && ev.lost.length) {
+        const left = ev.lost.map(cp => ({ cp, cg: this.tokens[cp.color] && this.tokens[cp.color][cp.token], at: this.shown[cp.color] ? this.shown[cp.color][cp.token] : -1 })).filter(v => v.cg && v.cg.pos);
+        for (const v of left) { const [bx, by] = v.cg.pos; this.burst(bx, by, PAL[v.cp.color].main, 16); v.cg.classList.add('bitten'); }
+        onCapture && onCapture();
+        await Promise.all(left.map(({ cp, cg, at }) => this.walkHome(cg, cp.color, cp.token, at)));
       }
       if (ev.to === HOME) { onHome && onHome(); this.burst(7.5, 7.5, '#f2b62c', 20, true); this.burst(7.5, 7.5, PAL[ev.color].main, 16); }
     }
