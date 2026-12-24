@@ -2139,3 +2139,16 @@ body.ov-open .screen *, body.ov-open .screen *::before, body.ov-open .screen *::
 /* v78: in other languages the rule and result numbers are 1, 2, 3 (not Bangla digits) */
 html:not([lang="bn"]) .rules li::before { content: counter(r); }
 html:not([lang="bn"]) .result li::before { content: counter(p); }
+/* v79: the new logo on the opening screen: a 3D gold die with big glossy pieces and a star in the middle */
+.sp-die { width: 100px; height: 100px; margin: -50px 0 0 -50px; border-radius: 26px; background: linear-gradient(#fff, #e6ddff);
+  box-shadow: 0 0 0 6px #ffc83d, 0 10px 0 3px #a85a00, 0 26px 34px -10px #000c, inset 0 -6px 0 #d9d0f5; }
+.sp-die b { width: 33px; height: 33px; box-shadow: 0 4px 0 var(--d), 0 7px 6px -2px #2a146066; }
+.sp-die b::after { content: ''; position: absolute; left: 22%; top: 16%; width: 34%; height: 22%; border-radius: 50%; background: #fffd; transform: rotate(-28deg); }
+.sp-die b:nth-child(1) { left: 10px; top: 9px; --d: #b3123a; background: radial-gradient(circle at 36% 30%, #ff8a9e, #ff3d61 45%, #b3123a); }
+.sp-die b:nth-child(2) { right: 10px; top: 9px; --d: #067a55; background: radial-gradient(circle at 36% 30%, #7cf2c9, #14c98e 45%, #067a55); }
+.sp-die b:nth-child(4) { left: 10px; bottom: 13px; --d: #1840b0; background: radial-gradient(circle at 36% 30%, #9cc2ff, #3c7dff 45%, #1840b0); }
+.sp-die b:nth-child(5) { right: 10px; bottom: 13px; --d: #c26f00; background: radial-gradient(circle at 36% 30%, #ffe58a, #ffb81e 45%, #c26f00); }
+.sp-die b:nth-child(3) { left: 36px; top: 34px; width: 28px; height: 28px; border-radius: 0; box-shadow: none; filter: drop-shadow(0 3px 0 #b45f00);
+  background: radial-gradient(circle at 36% 30%, #fffbe0, #ffd84a 45%, #e08a00);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.sp-die b:nth-child(3)::after { display: none; }

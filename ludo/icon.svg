@@ -1,20 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Ludo Adda app icon: a gold-rimmed die on Night Indigo, its pips in the four pawn colours -->
+  <!-- Ludo Adda app icon (v79): a 3D gold-rimmed die on Night Indigo, with big glossy pieces in the four pawn colours -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a2690"/><stop offset=".55" stop-color="#2a1b6e"/><stop offset="1" stop-color="#160e3d"/></linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset=".5" stop-color="#ffc83d"/><stop offset="1" stop-color="#e08a00"/></linearGradient>
-    <linearGradient id="die" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece6ff"/></linearGradient>
-    <radialGradient id="glow" cx=".5" cy=".42" r=".55"><stop offset="0" stop-color="#ff4f6d" stop-opacity=".45"/><stop offset="1" stop-color="#ff4f6d" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a2fb0"/><stop offset=".5" stop-color="#2c1a78"/><stop offset="1" stop-color="#140b3a"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".4" r=".6"><stop offset="0" stop-color="#ff5d8f" stop-opacity=".5"/><stop offset=".55" stop-color="#7b4dff" stop-opacity=".18"/><stop offset="1" stop-color="#7b4dff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".45" stop-color="#ffc83d"/><stop offset="1" stop-color="#e08a00"/></linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c27400"/><stop offset="1" stop-color="#7a3f00"/></linearGradient>
+    <linearGradient id="die" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6ddff"/></linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <radialGradient id="s-red" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#ff8a9e"/><stop offset=".45" stop-color="#ff3d61"/><stop offset="1" stop-color="#b3123a"/></radialGradient><radialGradient id="s-green" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#7cf2c9"/><stop offset=".45" stop-color="#14c98e"/><stop offset="1" stop-color="#067a55"/></radialGradient><radialGradient id="s-blue" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#9cc2ff"/><stop offset=".45" stop-color="#3c7dff"/><stop offset="1" stop-color="#1840b0"/></radialGradient><radialGradient id="s-yellow" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#ffe58a"/><stop offset=".45" stop-color="#ffb81e"/><stop offset="1" stop-color="#c26f00"/></radialGradient><radialGradient id="s-gold" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd84a"/><stop offset="1" stop-color="#e08a00"/></radialGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <circle cx="256" cy="236" r="230" fill="url(#glow)"/>
+  <circle cx="256" cy="230" r="250" fill="url(#glow)"/>
+  <ellipse cx="262" cy="430" rx="150" ry="22" fill="#08041c" opacity=".45"/>
   <g transform="rotate(-8 256 256)">
-    <rect x="118" y="118" width="276" height="276" rx="64" fill="url(#rim)"/>
-    <rect x="134" y="130" width="244" height="248" rx="52" fill="url(#die)"/>
-    <circle cx="196" cy="192" r="30" fill="#ff4f6d"/>
-    <circle cx="316" cy="192" r="30" fill="#1fd6a0"/>
-    <circle cx="256" cy="254" r="30" fill="#ffc83d" stroke="#e08a00" stroke-width="6"/>
-    <circle cx="196" cy="316" r="30" fill="#4c8dff"/>
-    <circle cx="316" cy="316" r="30" fill="#ffb21e"/>
+    <rect x="102" y="124" width="308" height="300" rx="72" fill="url(#side)"/>
+    <rect x="102" y="96" width="308" height="308" rx="72" fill="url(#rim)"/>
+    <rect x="118" y="110" width="276" height="280" rx="60" fill="url(#die)"/>
+    <path d="M150 128 h212 a28 28 0 0 1 22 12 q-110 -6 -248 4 a28 28 0 0 1 14 -16z" fill="url(#shine)" opacity=".7"/>
+    <ellipse cx="188" cy="221.0" rx="46.0" ry="17.0" fill="#2a1460" opacity=".28"/><circle cx="188" cy="188.0" r="50" fill="#b3123a"/><circle cx="188" cy="182" r="50" fill="url(#s-red)"/><circle cx="188" cy="182" r="31.0" fill="none" stroke="#ffffff" stroke-opacity=".28" stroke-width="4.5"/><ellipse cx="173.0" cy="161.0" rx="17.0" ry="10.0" fill="#fff" opacity=".85" transform="rotate(-28 173.0 161.0)"/><ellipse cx="324" cy="221.0" rx="46.0" ry="17.0" fill="#2a1460" opacity=".28"/><circle cx="324" cy="188.0" r="50" fill="#067a55"/><circle cx="324" cy="182" r="50" fill="url(#s-green)"/><circle cx="324" cy="182" r="31.0" fill="none" stroke="#ffffff" stroke-opacity=".28" stroke-width="4.5"/><ellipse cx="309.0" cy="161.0" rx="17.0" ry="10.0" fill="#fff" opacity=".85" transform="rotate(-28 309.0 161.0)"/><ellipse cx="188" cy="357.0" rx="46.0" ry="17.0" fill="#2a1460" opacity=".28"/><circle cx="188" cy="324.0" r="50" fill="#1840b0"/><circle cx="188" cy="318" r="50" fill="url(#s-blue)"/><circle cx="188" cy="318" r="31.0" fill="none" stroke="#ffffff" stroke-opacity=".28" stroke-width="4.5"/><ellipse cx="173.0" cy="297.0" rx="17.0" ry="10.0" fill="#fff" opacity=".85" transform="rotate(-28 173.0 297.0)"/><ellipse cx="324" cy="357.0" rx="46.0" ry="17.0" fill="#2a1460" opacity=".28"/><circle cx="324" cy="324.0" r="50" fill="#c26f00"/><circle cx="324" cy="318" r="50" fill="url(#s-yellow)"/><circle cx="324" cy="318" r="31.0" fill="none" stroke="#ffffff" stroke-opacity=".28" stroke-width="4.5"/><ellipse cx="309.0" cy="297.0" rx="17.0" ry="10.0" fill="#fff" opacity=".85" transform="rotate(-28 309.0 297.0)"/><polygon points="256.0,225.0 264.5,243.4 284.5,245.7 269.7,259.4 273.6,279.3 256.0,269.4 238.4,279.3 242.3,259.4 227.5,245.7 247.5,243.4" fill="#b45f00" stroke="#b45f00" stroke-width="8" stroke-linejoin="round"/><polygon points="256.0,220.0 264.5,238.4 284.5,240.7 269.7,254.4 273.6,274.3 256.0,264.4 238.4,274.3 242.3,254.4 227.5,240.7 247.5,238.4" fill="url(#s-gold)" stroke="url(#s-gold)" stroke-width="8" stroke-linejoin="round"/><ellipse cx="248.5" cy="239.5" rx="6.6" ry="3.9" fill="#fff" opacity=".85" transform="rotate(-28 248.5 239.5)"/>
   </g>
 </svg>
