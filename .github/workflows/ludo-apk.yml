@@ -97,6 +97,8 @@ jobs:
 
       - name: Build the APK
         working-directory: ludo/android-app/android
+        env:
+          LUDO_PGS_ID: ${{ vars.LUDO_PGS_ID }}   # v77: the Play Games project id (a plain number, not secret)
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon -PludoVersionCode=$VC -PludoVersionName=$VN

@@ -34,6 +34,11 @@
 
         </activity>
 
+        <!-- v77: Google Play Games: the project id is built in from the GitHub variable LUDO_PGS_ID -->
+        <meta-data
+            android:name="com.google.android.gms.games.APP_ID"
+            android:value="@string/game_services_project_id" />
+
         <!-- AdMob: the app id comes from strings.xml (admob_app_id). The one there now is Google's test id. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"

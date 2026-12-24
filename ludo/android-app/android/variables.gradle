@@ -13,6 +13,7 @@ ext {
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '14.0.1'
+    playGamesVersion = '21.0.0'
     billingVersion = '9.0.0'
     playServicesAdsVersion = '25.4.0'
     firebaseMessagingVersion = '25.0.1'
