@@ -5,7 +5,7 @@
 
 ## যা তৈরি আছে
 - **AAB ফাইল (Play-এর জন্য):** GitHub-এর রিলিজ `ludo-play-latest` → `LudoAdda-play.aab`।
-  প্রজেক্ট ফোল্ডারেও আছে: `ludo-play/LudoAdda-play.aab`। অ্যাপের নিজের চাবিতে সই করা, প্যাকেজ `com.ludoadda.game`।
+  প্রজেক্ট ফোল্ডারেও আছে: `ludo-play/LudoAdda-play.aab`। অ্যাপের নিজের চাবিতে সই করা, প্যাকেজ `com.ludoadda.aue`।
   নতুন করে বানাতে: GitHub > Actions > **Ludo Play** > Run workflow (বা আমাকে বলো)।
 - **স্টোরের লেখা:** `ludo/android-app/play/listing/bn-BD.md` আর `en-US.md`।
 - **ছবি:** প্রজেক্ট ফোল্ডারে `ludo-play/graphics/`: `icon-512.png` (৫১২×৫১২), `feature-bn.png` আর `feature-en.png` (১০২৪×৫০০),
@@ -27,7 +27,7 @@ Play Console > **Create app**:
 4. প্রথম সংস্করণটা হাতে তোলা লাগে; পরেরগুলো নিচের ১০ নম্বর ধাপ শেষ হলে আমি GitHub থেকে তুলতে পারব।
 
 **খুব জরুরি:** Play থেকে নামানো অ্যাপ Google-এর নিজের চাবিতে সই হয়। Setup > **App signing** পাতায় "App signing key certificate"-এর **SHA-1** দেখাবে। সেটা এই তিন জায়গায় যোগ করো, না হলে Play-এর অ্যাপে Google লগইন কাজ করবে না:
-- Google Cloud > Credentials: প্যাকেজ `com.ludoadda.game` আর নতুন SHA-1 দিয়ে আরেকটা Android OAuth client।
+- Google Cloud > Credentials: প্যাকেজ `com.ludoadda.aue` আর নতুন SHA-1 দিয়ে আরেকটা Android OAuth client।
 - Firebase > Project settings > Android app > Add fingerprint (নোটিফিকেশনের জন্য)।
 - Play Games Services > Credentials > Android (Play Games চালু করলে)।
 

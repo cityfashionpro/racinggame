@@ -11,7 +11,7 @@
 
 ## তোমার যা করতে হবে (এগুলো তোমার নিজের অ্যাকাউন্টে, আমি করিনি)
 1. **Google Play Console ডেভেলপার অ্যাকাউন্ট** খোলো: https://play.google.com/console (একবারের ফি দিতে হয়, ফি আর শর্ত Google-এর পেজে দেখো)।
-2. Play Console-এ **নতুন অ্যাপ** বানাও, প্যাকেজ নাম `com.ludoadda.game` (বদলাতে চাইলে `capacitor.config.json` আর `android/app/build.gradle`-এর `applicationId` একসাথে বদলাও)।
+2. Play Console-এ **নতুন অ্যাপ** বানাও, প্যাকেজ নাম `com.ludoadda.aue` (বদলাতে চাইলে `capacitor.config.json` আর `android/app/build.gradle`-এর `applicationId` একসাথে বদলাও)।
 
 ## অ্যাপ বানানো (কম্পিউটারে)
 দরকার: Node.js 22 বা নতুন, Android Studio।

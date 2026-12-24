@@ -5,7 +5,7 @@
 //
 // Secrets (supabase secrets set ...):
 //   PLAY_SERVICE_ACCOUNT_JSON  service account key with access to your app in Play Console
-//   PLAY_PACKAGE_NAME          optional, defaults to com.ludoadda.game
+//   PLAY_PACKAGE_NAME          optional, defaults to com.ludoadda.aue
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are set by Supabase itself.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cors, googleToken, json, serviceAccount } from '../_shared/google.ts';
@@ -29,7 +29,7 @@ Deno.serve(async req => {
       return json({ ok: false, reason: 'bad request' }, 400);
     }
 
-    const pkg = Deno.env.get('PLAY_PACKAGE_NAME') || 'com.ludoadda.game';
+    const pkg = Deno.env.get('PLAY_PACKAGE_NAME') || 'com.ludoadda.aue';
     const access = await googleToken(serviceAccount('PLAY_SERVICE_ACCOUNT_JSON'), 'https://www.googleapis.com/auth/androidpublisher');
     const base = `${API}${encodeURIComponent(pkg)}/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(token)}`;
     const g = await fetch(base, { headers: { Authorization: `Bearer ${access}` } });

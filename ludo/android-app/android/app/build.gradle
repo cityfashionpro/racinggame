@@ -4,7 +4,8 @@ android {
     namespace = "com.ludoadda.game"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.ludoadda.game"
+        // v80: com.ludoadda.game was taken on Google Play. The Java code keeps its package (namespace above).
+        applicationId "com.ludoadda.aue"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // GitHub's build passes a higher number for every new APK (see .github/workflows/ludo-apk.yml)
@@ -82,7 +83,8 @@ apply from: 'capacitor.build.gradle'
 
 try {
     def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
+    // v80: only a Firebase file made for this app's package (else the build would stop); without it no push
+    if (servicesJSON.text && servicesJSON.text.contains('"com.ludoadda.aue"')) {
         apply plugin: 'com.google.gms.google-services'
     }
 } catch(Exception e) {

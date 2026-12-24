@@ -111,7 +111,7 @@ Cloudflare-এ প্রতি মাসে প্রথম ১,০০০ GB ফ
 ad unit আইডি, কোন ধরনের বিজ্ঞাপন চালু, কত খেলা পরপর, দুটোর মাঝে কত সেকেন্ড, পরীক্ষার মোড, বিজ্ঞাপনের রেটিং।
 শুধু AdMob-এর **App ID** অ্যাপের ভেতরে বাঁধা; সেটা বদলালে নতুন বিল্ড লাগে।
 
-1. https://admob.google.com -এ অ্যাপ যোগ করো (Android, প্যাকেজ `com.ludoadda.game`)। তিনটা ad unit বানাও: Banner (Adaptive), Interstitial, Rewarded।
+1. https://admob.google.com -এ অ্যাপ যোগ করো (Android, প্যাকেজ `com.ludoadda.aue`)। তিনটা ad unit বানাও: Banner (Adaptive), Interstitial, Rewarded।
 2. App ID (`ca-app-pub-…~…`) বসাও `android-app/android/app/src/main/res/values/strings.xml`-এর `admob_app_id`-এ, তারপর নতুন **release** বিল্ড বানাও।
 3. এডমিন প্যানেল > সেটিংস > "📢 বিজ্ঞাপন (AdMob)" কার্ডে তিনটা ad unit আইডি বসাও, রেটিং T (১৩+) রাখো, সেভ করো।
 4. নতুন বিল্ড ফোনে চালিয়ে পরীক্ষার বিজ্ঞাপন ঠিকঠাক আসছে কিনা দেখো। ওই কার্ডের "ফোনে কোন অ্যাপ চলছে" অংশে তোমার App ID দেখাবে।
@@ -132,7 +132,7 @@ ad unit আইডি, কোন ধরনের বিজ্ঞাপন চা�
 অ্যাপ প্রথম খেলার পরে অনুমতি চায়। খেলোয়াড় সেটিংসে "অফার আর খবরের নোটিফিকেশন" বন্ধ করলে অফার আর ইভেন্ট তার ফোনে যায় না।
 
 1. https://console.firebase.google.com > **Add project** (নাম যেমন Ludo Adda; Analytics লাগবে না)।
-2. প্রজেক্টে **Add app > Android**, প্যাকেজ নাম `com.ludoadda.game` > **Register app** > `google-services.json` নামাও।
+2. প্রজেক্টে **Add app > Android**, প্যাকেজ নাম `com.ludoadda.aue` > **Register app** > `google-services.json` নামাও।
 3. GitHub-এ racinggame রিপো > **Settings > Secrets and variables > Actions > New repository secret**:
    নাম `GOOGLE_SERVICES_JSON`, মান হিসেবে `google-services.json` ফাইলের পুরো লেখা পেস্ট করো। পরের APK থেকে নোটিফিকেশন চালু হয়।
 4. Firebase > **Project settings > Service accounts > Generate new private key** দিয়ে JSON নামাও।

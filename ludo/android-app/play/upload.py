@@ -16,7 +16,7 @@ import requests
 from google.oauth2 import service_account
 from google.auth.transport.requests import Request
 
-PKG = 'com.ludoadda.game'
+PKG = 'com.ludoadda.aue'
 BASE = os.environ.get('PLAY_API_BASE', 'https://androidpublisher.googleapis.com')   # tests point this at a fake
 SCOPE = 'https://www.googleapis.com/auth/androidpublisher'
 
