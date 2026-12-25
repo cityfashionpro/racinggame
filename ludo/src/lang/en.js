@@ -1008,6 +1008,7 @@ export default {
   "বন্ধুরা থাকবে":"Friends stay",
   "এই ইমেইলে আগেই একাউন্ট আছে। Google বা ফোন বোতাম চাপলেই সেই একাউন্টে ঢুকবে।":"This email already has an account. Press the Google or phone button to go straight into it.",
   "তোমার আগের খাতায় ঢোকানো হচ্ছে…":"Taking you to your earlier account…",
+  "ব্রাউজারে Google খুলছে…":"Opening Google in the browser…",
   "নতুন হলে খাতা খুলবে, আগে থাকলে লগইন":"New here? You get an account. Back? You're signed in.",
   "আমরা শুধু তোমার নাম আর ইমেইল পাই, পাসওয়ার্ড কখনো না।":"We only get your name and email, never your password.",
   "অতিথি হিসেবে খেলছো":"Playing as a guest",

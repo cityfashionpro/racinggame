@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=81';
+import { CONFIG } from './config.js?v=82';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -342,7 +342,8 @@ export const googleOneTap = {
       return r && r.idToken ? { token: r.idToken, nonce: n.raw, name: r.name || '', email: r.email || '' } : null;
     } catch (e) {
       const code = e && (e.code || e.message);
-      if (code === 'canceled' || code === 'none') return null;
+      // v82: on the full sheet "no account" also means Google refused the app; let the caller try the browser
+      if (code === 'canceled' || (code === 'none' && auto)) return null;
       throw e;
     }
   },

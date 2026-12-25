@@ -75,7 +75,7 @@ export async function startLang() {
   document.documentElement.lang = l;
   if (l === 'en') {
     // the game's own English fills in item names and game words the panel shows from the database
-    const [mod, game] = await Promise.all([import('./lang-en.js?v=81'), import('../src/lang/en.js?v=81').catch(() => ({}))]);
+    const [mod, game] = await Promise.all([import('./lang-en.js?v=82'), import('../src/lang/en.js?v=82').catch(() => ({}))]);
     dict = { ...(game.default || {}), ...mod.default }; whole = mod.whole || {}; rules = mod.rules || [];
     lang = 'en';
     window.confirm = m => _confirm(tr(m));

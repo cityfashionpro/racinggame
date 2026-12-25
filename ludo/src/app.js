@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=81';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=81';
-import { Board, PAL } from './board.js?v=81';
-import { sfx, sound, setSound } from './sound.js?v=81';
-import { chooseMove } from './bot.js?v=81';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=81';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=81';
-import { music } from './music.js?v=81';
-import { VoiceHost, VoiceClient } from './voice.js?v=81';
-import { cloud } from './cloud.js?v=81';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=81';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=81';
-import * as FV from './funvoice.js?v=81';
-import { CONFIG } from './config.js?v=81';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=81';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=81';
-import { probe, Door } from './match.js?v=81';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=81';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=81';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=81';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=81';
+import * as R from './rules.js?v=82';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=82';
+import { Board, PAL } from './board.js?v=82';
+import { sfx, sound, setSound } from './sound.js?v=82';
+import { chooseMove } from './bot.js?v=82';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=82';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=82';
+import { music } from './music.js?v=82';
+import { VoiceHost, VoiceClient } from './voice.js?v=82';
+import { cloud } from './cloud.js?v=82';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=82';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=82';
+import * as FV from './funvoice.js?v=82';
+import { CONFIG } from './config.js?v=82';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=82';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=82';
+import { probe, Door } from './match.js?v=82';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=82';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=82';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=82';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=82';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -3626,7 +3626,7 @@ function openAuth(view = 'main', opt = {}) {
         // the app with a client id: Android's account sheet, the token goes straight to Supabase
         if (googleOneTap.native() && gClient()) {
           let r = null, failed = false;
-          try { r = await googleOneTap.nativeSignIn(gClient(), false); } catch (e) { console.warn('google sheet', e); failed = true; }
+          try { r = await googleOneTap.nativeSignIn(gClient(), false); } catch (e) { console.warn('google sheet', e); failed = true; const er = box.querySelector('.auth-err'); if (er) er.textContent = 'ব্রাউজারে Google খুলছে…'; }
           // v81: one button does both: a Google account that already has a game account signs straight in to it
           if (r) { await googleDone(r, { switchOk: true, from: 'button' }); return; }
           if (!failed) return;   // the player closed Google's sheet

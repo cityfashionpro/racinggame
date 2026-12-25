@@ -81,9 +81,12 @@ public class GoogleSignInPlugin extends Plugin {
 
                 @Override
                 public void onError(GetCredentialException e) {
-                    if (e instanceof GetCredentialCancellationException) call.reject("canceled", "canceled");
+                    String msg = String.valueOf(e.getMessage());
+                    // v82: "[16] Account reauth failed" comes back as a cancel, but it is Google refusing this app
+                    // (the app's SHA-1 is not on an Android OAuth client): report it as an error so the game can say so
+                    if (e instanceof GetCredentialCancellationException && !msg.contains("16") && !msg.toLowerCase().contains("reauth")) call.reject("canceled", "canceled");
                     else if (e instanceof NoCredentialException) call.reject("no account", "none");
-                    else call.reject(String.valueOf(e.getMessage()), "error");
+                    else call.reject(msg, "error");
                 }
             });
     }
