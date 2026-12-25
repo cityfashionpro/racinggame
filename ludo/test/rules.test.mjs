@@ -172,6 +172,33 @@ t('3 and 4 players each alone: games finish, the first home wins', () => {
   }
 });
 
+t('v84: with 3 or 4 each alone, the game goes on after the first home until one is left', () => {
+  for (const mode of ['3p', '4p']) {
+    for (let seed = 1; seed <= 60; seed++) {
+      const { s } = playOut(mode, seed * 7919);
+      assert.equal(s.phase, 'over');
+      assert.equal(s.finished.length, s.colors.length - 1, mode + ' all but one finished');
+      assert.equal(s.places.length, s.colors.length);
+      assert.deepEqual(s.places.slice(0, s.finished.length), s.finished);
+      assert.equal(s.winnerTeam, s.teams[s.finished[0]]);
+      assert.equal(R.placeOf(s, s.finished[0]), 1);
+    }
+  }
+  // the first home gets place 1 and the game goes on with the next player
+  let s = R.createGame('3p', []);
+  s.tokens.red = [53, 56, 56, 56];
+  s = R.applyRoll(s, 3);
+  s = R.applyMove(s, { color: 'red', token: 0 });
+  assert.equal(s.phase, 'roll'); assert.equal(s.last.place, 1); assert.equal(R.currentColor(s), 'green');
+  assert.equal(R.placeOf(s, 'red'), 1); assert.equal(R.placeOf(s, 'green'), 0);
+  // a player who is home keeps their place when they leave
+  const kept = R.forfeit(s, 'red');
+  assert.equal(kept, s);
+  // the others leave: the game ends, red 1st, the last to leave 2nd
+  s = R.forfeit(s, 'yellow');
+  assert.equal(s.phase, 'over'); assert.deepEqual(s.places, ['red', 'green', 'yellow']); assert.equal(s.winnerTeam, s.teams.red);
+});
+
 t('leaving: 1v1 and 2v2 side loses at once; with 4 the others play on', () => {
   let s = R.createGame('1v1', []);
   s = R.forfeit(s, 'yellow');

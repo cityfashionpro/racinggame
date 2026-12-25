@@ -1,6 +1,14 @@
 // English for Ludo Adda: each Bangla phrase the game shows, and its English.
 // Made from the phrases in the game's own files; a phrase missing here stays in Bangla.
 export default {
+  // v84: places at the end of a game with three or four players
+  "১ম":"1st",
+  "২য়":"2nd",
+  "৩য়":"3rd",
+  "৪র্থ":"4th",
+  "খেলা ছেড়ে গেছে":"left the game",
+  "৩ বা ৪ জনে: যে আগে চারটা গুটি পৌঁছায় সে ১ম। তারপরও খেলা চলে, শেষ একজন বাকি থাকা পর্যন্ত। এভাবে সবার ১ম, ২য়, ৩য় আর শেষ স্থান ঠিক হয়।":"3 or 4 players: whoever brings all four pieces home first is 1st. The game then goes on until only one player is left, so everyone gets a place: 1st, 2nd, 3rd and last.",
+  "তোমার স্থান ঠিক হয়ে গেছে। তুমি বেরোলেও বাকিরা খেলা চালিয়ে যাবে।":"Your place is decided. Even if you leave, the others will keep playing.",
   // v58: more phrases, and the throw sounds
   "অফার আর খবরের নোটিফিকেশন চালু/বন্ধ":"Offer and news notifications on/off",
   "কিছু লেখো":"Type something",
@@ -1097,6 +1105,14 @@ export default {
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
 export const rules = [
+  // v84: places (1st, 2nd, ...) first, then the lines that name a place
+  [/(?<![০-৯\d])(১ম)(?![\u0980-\u09FF])/g, "1st"],
+  [/(?<![০-৯\d])(২য়)(?![\u0980-\u09FF])/g, "2nd"],
+  [/(?<![০-৯\d])(৩য়)(?![\u0980-\u09FF])/g, "3rd"],
+  [/(?<![০-৯\d])(৪র্থ)(?![\u0980-\u09FF])/g, "4th"],
+  [/^তুমি (1st|2nd|3rd|4th) হয়েছ! (\S+) বাকিরা খেলছে, চাইলে শেষ পর্যন্ত দেখো$/g, "You came $1! $2 The others are still playing; watch to the end if you like."],
+  [/^(\S+) (.+) (1st|2nd|3rd|4th) হয়েছে, বাকিরা খেলা চালিয়ে যাচ্ছে$/g, "$1 $2 came $3, and the others play on"],
+  [/^তুমি (1st|2nd|3rd|4th) হয়েছ$/g, "You came $1"],
   [/bKash পেমেন্ট সফল! ([০-৯\d,]+) কয়েন যোগ হয়েছে।/g, "bKash payment done! $1 coins added."],
   [/ট্রানজেকশন: (\S+)/g, "Transaction: $1"],
   // v56: whole sentences with numbers or names inside

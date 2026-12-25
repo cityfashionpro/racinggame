@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=83';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=83';
-import { Board, PAL } from './board.js?v=83';
-import { sfx, sound, setSound } from './sound.js?v=83';
-import { chooseMove } from './bot.js?v=83';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=83';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=83';
-import { music } from './music.js?v=83';
-import { VoiceHost, VoiceClient } from './voice.js?v=83';
-import { cloud } from './cloud.js?v=83';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=83';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=83';
-import * as FV from './funvoice.js?v=83';
-import { CONFIG } from './config.js?v=83';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=83';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=83';
-import { probe, Door } from './match.js?v=83';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=83';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=83';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=83';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=83';
+import * as R from './rules.js?v=84';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=84';
+import { Board, PAL } from './board.js?v=84';
+import { sfx, sound, setSound } from './sound.js?v=84';
+import { chooseMove } from './bot.js?v=84';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=84';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=84';
+import { music } from './music.js?v=84';
+import { VoiceHost, VoiceClient } from './voice.js?v=84';
+import { cloud } from './cloud.js?v=84';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=84';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=84';
+import * as FV from './funvoice.js?v=84';
+import { CONFIG } from './config.js?v=84';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=84';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=84';
+import { probe, Door } from './match.js?v=84';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=84';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=84';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=84';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=84';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -650,6 +650,7 @@ const game = {
     if (!last) return;
     if (st.phase === 'over') { FUN.prev = st; FUN.clearHurry(); setTimeout(() => this.result(st), 600); return; }
     const mine = mySeats();
+    if (last && st.last && st.last.place && st.last.type === 'move' && this.placeSaid !== st.seq) this.placed(st, mine);
     const myTurn = mine.includes(st.turn);
     const color = st.colors[st.turn];
     const bar = this.bar(color);
@@ -782,22 +783,28 @@ const game = {
     loop();
   },
 
-  result(st) {
-    if (stateOf() !== st && stateOf()?.seq !== st.seq) return;
-    const lb = lobbyOf();
-    const mine = mySeats();
-    const winners = st.colors.filter(c => st.teams[c] === st.winnerTeam);
-    const iWon = S.kind !== 'local' && winners.some(c => mine.includes(st.colors.indexOf(c)));
-    const names = winners.map(c => lb.seats[st.colors.indexOf(c)].name);
-    let title;
-    if (S.kind === 'local' && mine.length > 1) title = `${names.join(' আর ')} জিতেছে!`;
-    else if (iWon || (S.kind === 'local' && winners.some(c => mine.includes(st.colors.indexOf(c))))) title = st.mode === '2v2' ? 'তোমার দল জিতেছে! 🎉' : 'তুমি জিতেছ! 🎉';
-    else title = `${names.join(' আর ')} জিতেছে`;
-    if (st.byForfeit && iWon) toast('অন্যরা খেলা ছেড়ে চলে গেছে, তাই তুমি জিতলে');
-    const won = title.includes('🎉') || (S.kind === 'local' && mine.length > 1);
-    const gameKey = (S.code || 'local') + ':' + st.seq + ':' + st.winnerTeam;
-    if (!(S.kind === 'local' && mine.length > 1) && mine.length && this.recorded !== gameKey) {
-      this.recorded = gameKey;
+  // v84: someone brought all four home and the others play on: everyone sees the place; a player who is
+  // done is counted at once and may watch to the end or leave (their place stays)
+  placed(st, mine) {
+    this.placeSaid = st.seq;
+    const c = st.last.color, i = st.colors.indexOf(c), p = st.last.place;
+    const lb = lobbyOf(), name = lb && lb.seats[i] ? lb.seats[i].name : '';
+    const me = mine.includes(i) && !(S.kind === 'local' && mine.length > 1);
+    if (me) {
+      netbar(`তুমি ${PLACE[p]} হয়েছ! ${MEDAL[p] || ''} বাকিরা খেলছে, চাইলে শেষ পর্যন্ত দেখো`, true, 6000);
+      if (p === 1) { confetti(); sfx.win(); }
+      if (mine.every(j => st.finished.includes(st.colors[j]))) this.record(st, p === 1, true);
+    } else netbar(`${MEDAL[p] || ''} ${name} ${PLACE[p]} হয়েছে, বাকিরা খেলা চালিয়ে যাচ্ছে`, true, 4500);
+  },
+
+  // this player's result: stats, coins and the table's entry fee. v84: with 3 or 4 each alone the game goes on
+  // after the first home, so a player whose pieces are all home is counted at once (mid = true: no ad yet)
+  record(st, won, mid = false) {
+    const lb = lobbyOf(), mine = mySeats();
+    const winner = st.winnerTeam != null ? st.winnerTeam : st.teams[st.finished[0]];
+    const ad = () => { if (mid) this.adDue = true; else maybeInterstitial(); };
+    if (!(S.kind === 'local' && mine.length > 1) && mine.length && this.recorded !== this.gameId) {
+      this.recorded = this.gameId;
       const homes = mine.reduce((a, i) => a + st.tokens[st.colors[i]].filter(p => p === R.HOME).length, 0);
       const online = S.kind !== 'local', caps = this.myCaps || 0;
       const people = lb.seats.filter(x => x.kind === 'human').length;
@@ -808,14 +815,14 @@ const game = {
       if (staked) {
         recordGame(PROFILE, { won, online, captures: caps, homes, noCoins: true });
         cloud.reportGame({ room: S.code, online, won, captures: caps, homes }).then(r => { showBonus(r); renderProfile(); }).catch(() => {});
-        stakeResult(st);
-        maybeInterstitial();
+        stakeResult(st, winner);
+        ad();
       } else if (C.on() && !pays) {
         recordGame(PROFILE, { won, online, captures: caps, homes, noCoins: true });
         $('#res-coins').innerHTML = noCoinNote;
         $('#res-coins').classList.remove('hidden');
         cloud.reportGame({ room: S.code, online, won, captures: caps, homes }).then(r => { showBonus(r); renderProfile(); }).catch(() => {});
-        maybeInterstitial();
+        ad();
       } else if (!pays) {
         recordGame(PROFILE, { won, online, captures: caps, homes, coinsOff: true });
         $('#res-coins').innerHTML = noCoinNote;
@@ -831,7 +838,7 @@ const game = {
           showBonus(r);
           renderProfile();
         }).catch(e => { $('#res-coins').textContent = cloudErr(e); });
-        maybeInterstitial();
+        ad();
       } else {
         const got = recordGame(PROFILE, { won, online, captures: caps, homes });
         $('#res-coins').innerHTML = `<span class="coin"></span> +${bn(got)} কয়েন`;
@@ -840,6 +847,28 @@ const game = {
       }
       renderProfile();
     }
+    this.myCaps = 0;
+  },
+
+  result(st) {
+    if (stateOf() !== st && stateOf()?.seq !== st.seq) return;
+    const lb = lobbyOf();
+    const mine = mySeats();
+    const winners = st.colors.filter(c => st.teams[c] === st.winnerTeam);
+    const iWon = S.kind !== 'local' && winners.some(c => mine.includes(st.colors.indexOf(c)));
+    const names = winners.map(c => lb.seats[st.colors.indexOf(c)].name);
+    let title;
+    if (S.kind === 'local' && mine.length > 1) title = `${names.join(' আর ')} জিতেছে!`;
+    else if (iWon || (S.kind === 'local' && winners.some(c => mine.includes(st.colors.indexOf(c))))) title = st.mode === '2v2' ? 'তোমার দল জিতেছে! 🎉' : 'তুমি জিতেছ! 🎉';
+    else title = `${names.join(' আর ')} জিতেছে`;
+    // v84: with 3 or 4 each alone every place is decided; a player who didn't win sees their own place
+    const myPlace = S.kind !== 'local' || mine.length === 1 ? R.placeOf(st, st.colors[mine[0]]) : 0;
+    if (!title.includes('🎉') && st.places && st.colors.length > 2 && myPlace > 1) title = `তুমি ${PLACE[myPlace]} হয়েছ`;
+    if (st.byForfeit && iWon) toast('অন্যরা খেলা ছেড়ে চলে গেছে, তাই তুমি জিতলে');
+    const won = title.includes('🎉') || (S.kind === 'local' && mine.length > 1);
+    const gameKey = (S.code || 'local') + ':' + st.seq + ':' + st.winnerTeam;
+    if (this.recorded !== this.gameId) this.record(st, won);
+    else if (this.adDue) { this.adDue = false; maybeInterstitial(); }
     this.myCaps = 0;
     won ? sfx.win() : sfx.lose();
     if (!this.funSaid || this.funSaid !== gameKey) { this.funSaid = gameKey; FUN.result(st); }   // v63
@@ -855,11 +884,16 @@ const game = {
     if (mrecWanted) adPending = false;   // a win page with its ad strip gets no full-screen ad after it
     // order: finished first, then by progress
     const prog = c => st.tokens[c].reduce((a, p) => a + (p < 0 ? 0 : p + 1), 0);
-    const order = st.finished.concat(st.colors.filter(c => !st.finished.includes(c)).sort((a, b) => prog(b) - prog(a)));
-    $('#res-list').innerHTML = order.map(c => {
+    const order = st.places || st.finished.concat(st.colors.filter(c => !st.finished.includes(c)).sort((a, b) => prog(b) - prog(a)));
+    // v84: each player's place (1st, 2nd, 3rd, last) when every place was played out
+    const ranked = !!st.places && !R.isTeamMode(st.mode);
+    $('#res-list').classList.toggle('ranked', ranked);
+    $('#res-list').innerHTML = order.map((c, k) => {
       const i = st.colors.indexOf(c);
       const home = st.tokens[c].filter(p => p === R.HOME).length;
-      return `<li><span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)}${lb.seats[i].kind === 'bot' ? AI_BADGE : ''} <small>(${COLOR_BN[c]}, ঘরে ${bn(home)}/৪)</small></li>`;
+      const pl = ranked ? `<b class="pl">${MEDAL[k + 1] || ''}${PLACE[k + 1]}</b>` : '';
+      const gone = R.isOut(st, c) ? ', খেলা ছেড়ে গেছে' : '';
+      return `<li>${pl}<span class="dot" style="background:${PAL[c].main}"></span>${esc(lb.seats[i].name)}${lb.seats[i].kind === 'bot' ? AI_BADGE : ''} <small>(${COLOR_BN[c]}, ঘরে ${bn(home)}/৪${gone})</small></li>`;
     }).join('');
     const canAgain = !S.client;
     $('#btn-again').classList.toggle('hidden', !canAgain);
@@ -1084,6 +1118,8 @@ function aiList() {
   return all >= 1 && all <= 3 ? list.map(a => ({ ...a, level: all })) : list;
 }
 const AI_BADGE = '<i class="ai-badge">AI</i>';
+// v84: the places at the end of a game with three or four players, each alone
+const PLACE = ['', '১ম', '২য়', '৩য়', '৪র্থ'], MEDAL = ['', '🥇', '🥈', '🥉', ''];
 // v64: how strong an AI player is, shown beside its name in the game
 const LVL_BN = ['', 'সহজ', 'মাঝারি', 'কঠিন'];
 const lvlBadge = l => LVL_BN[l] ? `<i class="lvl-badge l${l}">${LVL_BN[l]}</i>` : '';
@@ -1549,7 +1585,7 @@ function stakeTick(lb, st) {
     toast('এই খেলায় তোমার প্রবেশ ফি কাটা যায়নি, তাই এটা ফ্রি খেলা হিসেবে গোনা হবে');
   })();
 }
-async function stakeResult(st) {
+async function stakeResult(st, winner = st.winnerTeam) {
   const my = STAKE, el = $('#res-coins');
   el.classList.remove('hidden', 'nocoin');
   el.innerHTML = '<span class="coin"></span> টেবিলের হিসাব হচ্ছে…';
@@ -1557,7 +1593,7 @@ async function stakeResult(st) {
   if (my.state !== 'held') { el.innerHTML = '<span class="coin"></span> এই খেলায় প্রবেশ ফি কাটা হয়নি'; return; }
   for (let i = 0; i < 14; i++) {
     let r;
-    try { r = await cloud.stakeReport(my.code, st.winnerTeam); } catch { r = {}; }
+    try { r = await cloud.stakeReport(my.code, winner); } catch { r = {}; }
     if (STAKE !== my) return;
     if (r.status === 'won') { el.innerHTML = `<span class="coin"></span> +${bn(r.paid)} কয়েন জিতেছ<small>প্রবেশ ফি ছিল ${bn(r.entry)}</small>`; sfx.coin(); renderProfile(); return; }
     if (r.status === 'lost') { el.innerHTML = `<span class="coin"></span> প্রবেশ ফি ${bn(r.entry)} কয়েন গেছে<small>পরের টেবিলে আবার চেষ্টা করো</small>`; renderProfile(); return; }
@@ -4060,7 +4096,8 @@ function wire() {
   $('#btn-quit').onclick = () => {
     overlay('menu', false);
     const online = S && S.kind !== 'local';
-    if (S && S.kind === 'host') message(stateOf() && stateOf().phase !== 'over' ? 'তুমি বেরোলে এই খেলায় তোমার হার হবে, বাকিরা খেলা চালিয়ে যাবে।' : 'তুমি হোস্ট। তুমি বেরোলে রুম বন্ধ হবে।', () => quitGame());
+    const st = stateOf(), done = st && st.phase !== 'over' && !R.isTeamMode(st.mode) && mySeats().every(j => st.finished.includes(st.colors[j]));
+    if (S && S.kind === 'host') message(done ? 'তোমার স্থান ঠিক হয়ে গেছে। তুমি বেরোলেও বাকিরা খেলা চালিয়ে যাবে।' : st && st.phase !== 'over' ? 'তুমি বেরোলে এই খেলায় তোমার হার হবে, বাকিরা খেলা চালিয়ে যাবে।' : 'তুমি হোস্ট। তুমি বেরোলে রুম বন্ধ হবে।', () => quitGame());
     else if (online) quitGame();
     else quitGame();
   };

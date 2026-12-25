@@ -605,6 +605,11 @@ input::placeholder { letter-spacing: normal; text-transform: none; font-family: 
 .result li { counter-increment: p; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 12px; border-radius: 14px; background: #1d1a2b0a; }
 .result li::before { content: counter(p, bengali); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700; color: #3a2500; background: linear-gradient(180deg, #fff3b0, #ffc23d); }
 .result li:first-child { background: linear-gradient(90deg, #fff3c4, #fff8e6); box-shadow: 0 0 0 2px #ffc23d88; }
+/* v84: every place played out: a medal and 1st, 2nd, 3rd, 4th in place of the plain number */
+.result ol.ranked li::before { display: none; }
+.result li .pl { flex: none; min-width: 52px; padding: 3px 8px; border-radius: 99px; font-size: 13px; color: #3a2500; background: linear-gradient(180deg, #fff3b0, #ffc23d); text-align: center; white-space: nowrap; }
+.result li:last-child .pl { background: #1d1a2b14; color: #5a5470; }
+.result ol.ranked li:only-child .pl { background: linear-gradient(180deg, #fff3b0, #ffc23d); }
 
 /* in-game top bar buttons match the home buttons */
 .topbar .icon { border-radius: 16px; background: linear-gradient(170deg, #ffffff26, #ffffff0a); border: 1px solid #ffffff30; box-shadow: 0 4px 0 #0005, inset 0 1px 0 #ffffff30; transition: transform .12s; }

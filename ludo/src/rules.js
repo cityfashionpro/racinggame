@@ -160,17 +160,39 @@ function checkOver(s) {
   // teams still in the game (a team is out when all its players left)
   const teams = [...new Set(s.colors.map(c => s.teams[c]))];
   const alive = teams.filter(t => s.colors.some(c => s.teams[c] === t && !isOut(s, c)));
-  if (alive.length === 1) { s.phase = 'over'; s.winnerTeam = alive[0]; s.byForfeit = true; return true; }
   if (!isTeamMode(s.mode)) {
-    // every player for themselves: the first to bring all four home wins
-    if (s.finished.length >= 1) { s.phase = 'over'; s.winnerTeam = s.teams[s.finished[0]]; }
-  } else {
+    // every player for themselves. v84: the first to bring all four home wins, but the game goes on
+    // until only one player is left, so every place (1st, 2nd, 3rd, last) is decided
+    const playing = s.colors.filter(c => !isOut(s, c) && !s.finished.includes(c));
+    if (playing.length <= 1) {
+      s.phase = 'over';
+      if (s.finished.length) s.winnerTeam = s.teams[s.finished[0]];
+      else { s.winnerTeam = s.teams[playing[0] || s.colors.find(c => !isOut(s, c))]; s.byForfeit = true; }
+      s.places = placesOf(s);
+    }
+  } else if (alive.length === 1) { s.phase = 'over'; s.winnerTeam = alive[0]; s.byForfeit = true; return true; }
+  else {
     for (const team of teams) {
       const cs = s.colors.filter(c => s.teams[c] === team);
       if (cs.every(c => allHome(s, c))) { s.phase = 'over'; s.winnerTeam = team; break; }
     }
   }
   return s.phase === 'over';
+}
+
+/** v84: every colour in its final order: home in the order they finished, then the one still playing
+ * (furthest along first), then those who left (the last to leave ranks highest) */
+export function placesOf(s) {
+  const prog = c => s.tokens[c].reduce((a, p) => a + (p < 0 ? 0 : p + 1), 0);
+  const rest = s.colors.filter(c => !s.finished.includes(c) && !isOut(s, c)).sort((a, b) => prog(b) - prog(a));
+  const gone = (s.out || []).filter(c => !s.finished.includes(c)).slice().reverse();
+  return s.finished.concat(rest, gone);
+}
+/** v84: the 1-based place a colour has so far (0 while still playing) */
+export function placeOf(s, color) {
+  if (s.places) return s.places.indexOf(color) + 1;
+  const i = s.finished.indexOf(color);
+  return i < 0 ? 0 : i + 1;
 }
 
 /** v68: the player whose turn it is has lost the connection: the turn passes to the next player, nothing moves. */
@@ -192,6 +214,8 @@ export function skipTurn(state) {
  */
 export function forfeit(state, color) {
   if (state.phase === 'over' || !state.colors.includes(color) || isOut(state, color)) return state;
+  // v84: a player who already brought all four home keeps their place when they leave
+  if (!isTeamMode(state.mode) && state.finished.includes(color)) return state;
   const s = clone(state);
   s.out = s.out || [];
   if (isTeamMode(s.mode)) for (const c of s.colors) { if (s.teams[c] === s.teams[color] && !s.out.includes(c)) s.out.push(c); }
@@ -254,7 +278,7 @@ export function applyMove(state, move) {
   if (to === HOME) bonus = true;
   s.last = { type: 'move', player, color, token: move.token, from, to, dice: s.dice, captures };
   if (lost.length) s.last.lost = lost;
-  if (allHome(s, color) && !s.finished.includes(color)) s.finished.push(color);
+  if (allHome(s, color) && !s.finished.includes(color)) { s.finished.push(color); if (!isTeamMode(s.mode)) s.last.place = s.finished.length; }
   // v61: the quick-win rules end the game at the first capture, or the first piece home
   const rule = winRule(s);
   if ((rule === 'kill1' && captures.length) || (rule === 'home1' && to === HOME)) {
