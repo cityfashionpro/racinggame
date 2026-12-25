@@ -7,7 +7,7 @@
 // Ludo is a game of mistakes: nobody watching may tell a player which piece to move. So the cheer
 // lines are plain encouragement, there is no way to point at a piece, and the watchers' chat stays
 // among the watchers.
-import { cleanChat, CHAT_GAP, CHAT_BURST } from './chat.js?v=82';
+import { cleanChat, CHAT_GAP, CHAT_BURST } from './chat.js?v=83';
 
 export const WATCH_MAX = 20;               // watchers at one game
 export const CHEER_GAP = 6000;             // ms between two cheers from one watcher
@@ -18,18 +18,18 @@ export const CHEER_EMOJI = ['👏', '🔥', '😂', '😮', '❤️', '👍', '�
 // Each cheer: the words in each language, and the recorded take that says it (event, take index).
 // Hindi has no take of its own for some lines: the Urdu take is used, it sounds the same.
 export const CHEERS = [
-  { bn: 'এবার খেলাটা জমবে!', en: 'Now the fun begins!', hi: 'चलो, खेल जमाते हैं!', ur: 'اب کھیل جمے گا!',
-    take: { bn: ['start', 3], en: ['start', 1], hi: ['start', 1], ur: ['start', 0] } },
-  { bn: 'মামা, খেলাটা সিরিয়াস!', en: 'Bro, this is serious!', hi: 'भाई, खेल सीरियस है!', ur: 'بھائی، کھیل سیریس ہے!',
-    take: { bn: ['start', 5], en: ['start', 2], hi: ['start', 7] } },
-  { bn: 'ওস্তাদের চাল!', en: 'A master move!', hi: 'उस्ताद की चाल!', ur: 'استادوں والی چال!',
-    take: { bn: ['good_move', 0], en: ['good_move', 0], hi: ['good_move', 0], ur: ['good_move', 0] } },
-  { bn: 'উফফ, কী দান মারলা!', en: 'What a roll!', hi: 'क्या दाँव मारा!', ur: 'کیا داؤ مارا!',
-    take: { bn: ['six', 3], en: ['six', 3] } },
-  { bn: 'ধৈর্য ধরো, আসবে আসবে!', en: "Patience, it's coming!", hi: 'सब्र करो, आ जाएगा!', ur: 'صبر کرو، آ جائے گا!',
-    take: { bn: ['no_six', 2], en: ['no_six', 2], hi: ['ur', 'no_six', 3], ur: ['no_six', 3] } },
-  { bn: 'লুডু খেলো, টেনশন নিও না!', en: "It's just a game, bro!", hi: 'खेल है भाई, टेंशन मत लो!', ur: 'کھیل ہے بھائی، ٹینشن مت لو!',
-    take: { bn: ['lose', 3], en: ['lose', 3], hi: ['lose', 0] } },
+  { bn: 'এবার খেলাটা জমবে!', en: 'Now the fun begins!', hi: 'चलो, खेल जमाते हैं!', ur: 'اب کھیل جمے گا!', ar: 'الآن ستحلو اللعبة!',
+    take: { ar: ['start', 3], bn: ['start', 3], en: ['start', 1], hi: ['start', 1], ur: ['start', 0] } },
+  { bn: 'মামা, খেলাটা সিরিয়াস!', en: 'Bro, this is serious!', hi: 'भाई, खेल सीरियस है!', ur: 'بھائی، کھیل سیریس ہے!', ar: 'يا صاحبي، اللعبة جادة!',
+    take: { ar: ['start', 5], bn: ['start', 5], en: ['start', 2], hi: ['start', 7] } },
+  { bn: 'ওস্তাদের চাল!', en: 'A master move!', hi: 'उस्ताद की चाल!', ur: 'استادوں والی چال!', ar: 'حركة المعلّم!',
+    take: { ar: ['good_move', 0], bn: ['good_move', 0], en: ['good_move', 0], hi: ['good_move', 0], ur: ['good_move', 0] } },
+  { bn: 'উফফ, কী দান মারলা!', en: 'What a roll!', hi: 'क्या दाँव मारा!', ur: 'کیا داؤ مارا!', ar: 'يا سلام، يا لها من رمية!',
+    take: { ar: ['six', 3], bn: ['six', 3], en: ['six', 3] } },
+  { bn: 'ধৈর্য ধরো, আসবে আসবে!', en: "Patience, it's coming!", hi: 'सब्र करो, आ जाएगा!', ur: 'صبر کرو، آ جائے گا!', ar: 'اصبر، ستأتي، ستأتي!',
+    take: { ar: ['no_six', 2], bn: ['no_six', 2], en: ['no_six', 2], hi: ['ur', 'no_six', 3], ur: ['no_six', 3] } },
+  { bn: 'লুডু খেলো, টেনশন নিও না!', en: "It's just a game, bro!", hi: 'खेल है भाई, टेंशन मत लो!', ur: 'کھیل ہے بھائی، ٹینشن مت لو!', ar: 'إنها مجرد لودو، لا تقلق!',
+    take: { ar: ['lose', 3], bn: ['lose', 3], en: ['lose', 3], hi: ['lose', 0] } },
 ];
 export function cheerText(id, lang) { const c = CHEERS[id]; return c ? c[lang] || c.bn : ''; }
 /** [lang, event, take] of the recorded line for this cheer, or null (then only the words show) */

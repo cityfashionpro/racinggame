@@ -99,8 +99,8 @@ export function pickLine(ai, ev, rand = Math.random) {
 
 // ---- speaking out loud (the browser's own speech) ----
 let bnVoice, voiceLang = 'bn';
-// v56: the AI speaks the player's own language (Bangla, English, Hindi or Urdu), never another
-const VOICE_RX = { bn: [/^bn[-_]BD/i, /^bn/i], en: [/^en[-_](GB|IN|US)/i, /^en/i], hi: [/^hi[-_]IN/i, /^hi/i], ur: [/^ur[-_]PK/i, /^ur/i] };
+// v56: the AI speaks the player's own language (Bangla, English, Hindi, Urdu or, v83, Arabic), never another
+const VOICE_RX = { bn: [/^bn[-_]BD/i, /^bn/i], en: [/^en[-_](GB|IN|US)/i, /^en/i], hi: [/^hi[-_]IN/i, /^hi/i], ur: [/^ur[-_]PK/i, /^ur/i], ar: [/^ar[-_](SA|AE|EG)/i, /^ar/i] };
 export function setVoiceLang(l) { if (VOICE_RX[l] && l !== voiceLang) { voiceLang = l; bnVoice = undefined; } }
 function findVoice() {
   if (bnVoice !== undefined || typeof speechSynthesis === 'undefined') return bnVoice || null;

@@ -4,11 +4,12 @@
 // swapped for its translation and Bangla digits become 0-9.
 // To add a language: make src/lang/xx.js like en.js and add it to LANGS.
 // v50: Hindi and Urdu too. Urdu reads right to left: its text runs that way, the board and buttons stay put.
-export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=82' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=82' }, ur: { name: 'اردو', file: './lang/ur.js?v=82', rtl: true } };
+// v83: Arabic, right to left like Urdu.
+export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=83' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=83' }, ur: { name: 'اردو', file: './lang/ur.js?v=83', rtl: true }, ar: { name: 'العربية', file: './lang/ar.js?v=83', rtl: true } };
 const KEY = 'ludo:lang';
 let lang = 'bn', dict = null, words = null, rules = [], observer = null, started = false, latin = [], touched = false;
 // v56: English words left in the text (AI, Google, SMS, vs…) in the language's own script, so a language has no words from another
-const LATIN_FILE = { bn: './lang/bn.js?v=82' };
+const LATIN_FILE = { bn: './lang/bn.js?v=83' };
 
 export function getLang() { return lang; }
 export function savedLang() {
@@ -17,6 +18,7 @@ export function savedLang() {
   if (/^bn\b/i.test(nl) || /Dhaka/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '')) return 'bn';
   if (/^hi\b/i.test(nl)) return 'hi';
   if (/^ur\b/i.test(nl)) return 'ur';
+  if (/^ar\b/i.test(nl)) return 'ar';   // v83
   return /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '') ? 'bn' : 'en';
 }
 
