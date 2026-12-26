@@ -25,7 +25,7 @@ const cors = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const env = (k: string) => Deno.env.get(k) || '';
 const BASE = (env('ONLINEPAY_BASE') || 'https://pay.euddok.com').replace(/\/+$/, '');
-const RETURN = env('ONLINEPAY_RETURN_URL') || 'https://cityfashionpro.github.io/racinggame/ludo/';
+const RETURN = env('ONLINEPAY_RETURN_URL') || 'https://ludoadda.online/';
 
 async function op(path: string, body: unknown) {
   const r = await fetch(BASE + path, {

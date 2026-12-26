@@ -30,4 +30,4 @@ Coins are only for fun in the game. You get them by winning or by watching ads, 
 
 Start as a guest without signing in. Sign in with Google or your phone number to keep your coins and level on any phone.
 
-Privacy policy: https://cityfashionpro.github.io/racinggame/ludo/privacy.html
+Privacy policy: https://ludoadda.online/privacy.html

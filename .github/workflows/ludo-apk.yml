@@ -42,7 +42,7 @@ jobs:
           V=$(grep -o 'style.css?v=[0-9]*' ludo/index.html | head -1)
           echo "this version: $V"
           for i in $(seq 1 60); do
-            if curl -fsSL "https://cityfashionpro.github.io/racinggame/ludo/index.html?nocache=$(date +%s)" | grep -q "$V"; then echo "website shows $V"; exit 0; fi
+            if curl -fsSL "https://ludoadda-online.github.io/racinggame/ludo/index.html?nocache=$(date +%s)" | grep -q "$V"; then echo "website shows $V"; exit 0; fi
             sleep 15
           done
           echo "::warning::the website did not show $V within 15 minutes; building the app anyway"
@@ -121,7 +121,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$APK_TAG/$APK_NAME"
+          # v88: written with the old account name: apps already out only accept that address, and GitHub sends it on
+          URL="https://github.com/cityfashionpro/racinggame/releases/download/$APK_TAG/$APK_NAME"
           printf '{\n  "code": %s,\n  "name": "%s",\n  "apk": "%s",\n  "built": "%s"\n}\n' "$VC" "$VN" "$URL" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > ludo/app-version.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

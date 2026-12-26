@@ -26,7 +26,7 @@ export const CONFIG = {
 
   // v48: the Android app reads this small file to learn whether a newer app is out.
   // GitHub writes it after it builds each new APK (.github/workflows/ludo-apk.yml).
-  UPDATE_INFO: 'https://cityfashionpro.github.io/racinggame/ludo/app-version.json',
+  UPDATE_INFO: 'https://ludoadda.online/app-version.json',   // v88: the game's own domain
   // used for updates once the admin turns on "update from Play Store"
   PLAY_URL: 'https://play.google.com/store/apps/details?id=com.ludoadda.aue',
 

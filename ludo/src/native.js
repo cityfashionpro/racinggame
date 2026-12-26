@@ -2,7 +2,7 @@
 // with Google Play Billing, and push notifications. In a web browser every
 // function here quietly does nothing, so the web game never shows ads or a
 // purchase button.
-import { CONFIG } from './config.js?v=87';
+import { CONFIG } from './config.js?v=88';
 
 function plugin(name) {
   const C = globalThis.Capacitor;
@@ -58,7 +58,8 @@ export const appInfo = {
 
 // v48: is a newer Android app out? Reads the small file GitHub writes after each new APK.
 // Anything odd (no network, a bad file) simply means "no", so play is never held up.
-const UPD_APK_RX = /^https:\/\/github\.com\/cityfashionpro\/racinggame\/releases\/download\/[\w.-]+\/[\w.-]+\.apk$/;
+// v88: the GitHub account was renamed (cityfashionpro to ludoadda-online); GitHub sends the old address on to the new one
+const UPD_APK_RX = /^https:\/\/github\.com\/(cityfashionpro|ludoadda-online)\/racinggame\/releases\/download\/[\w.-]+\/[\w.-]+\.apk$/;
 export const appUpdate = {
   async latest(url, ms = 6000) {
     try {

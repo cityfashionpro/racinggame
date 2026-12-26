@@ -13,7 +13,7 @@
 - `supabase/functions/send-push` : অ্যাডমিন প্যানেল থেকে ফোনে পুশ নোটিফিকেশন পাঠায়
 - `supabase/functions/turn` : খেলোয়াড়কে Cloudflare-এর অল্প সময়ের TURN চাবি দেয় (ভয়েস আর কঠিন নেটওয়ার্কের জন্য)
 - `supabase/functions/send-sms` : ফোন লগইনের কোড নিজের SMS গেটওয়ে (যেমন BulkSMS Dhaka) দিয়ে পাঠায়
-- `../admin/` : অ্যাডমিন প্যানেল, ঠিকানা `https://cityfashionpro.github.io/racinggame/ludo/admin/`
+- `../admin/` : অ্যাডমিন প্যানেল, ঠিকানা `https://ludoadda.online/admin/`
 - কয়েন শুধু খেলার ভেতরের জিনিস: টাকায় তোলা, অন্যকে পাঠানো বা বাজি ধরা যায় না। এটা Play Store-এর নিয়মের জন্যও জরুরি।
 
 ## ধাপ ১: Supabase প্রজেক্ট (ফ্রি)
@@ -217,10 +217,10 @@ npm run open
 - Android অ্যাপের ভেতরে Google বোতাম লুকানো থাকে (অ্যাপে ফিরে আসার জন্য আলাদা ব্যবস্থা লাগে); ইমেইল লগইন সেখানেও চলে।
 
 ### Supabase-এ যা চালু করতে হবে
-1. Authentication > URL Configuration: Site URL `https://cityfashionpro.github.io/racinggame/ludo/`, আর Redirect URLs-এ যোগ করো `https://cityfashionpro.github.io/racinggame/ludo/**`
+1. Authentication > URL Configuration: Site URL `https://ludoadda.online/`, আর Redirect URLs-এ যোগ করো `https://ludoadda.online/**`
 2. Authentication > Sign In / Providers: "Allow manual linking" চালু (অতিথিকে Google-এ যুক্ত করতে লাগে)। Anonymous sign-ins চালু থাকবে।
 3. Google Cloud Console (console.cloud.google.com) > APIs & Services > Credentials > Create credentials > OAuth client ID > Web application:
-   - Authorized JavaScript origins: `https://cityfashionpro.github.io`
+   - Authorized JavaScript origins: `https://ludoadda.online`, `https://ludoadda-online.github.io`
    - Authorized redirect URIs: `https://<project>.supabase.co/auth/v1/callback`
    - আগে OAuth consent screen বানাতে বলবে: অ্যাপের নাম, সাপোর্ট ইমেইল দাও, তারপর Publish করো।
 4. Supabase > Authentication > Sign In / Providers > Google: চালু করে Client ID আর Client Secret বসাও, Save।
@@ -283,4 +283,4 @@ BulkSMS Dhaka-র জন্য আগে থেকেই সাজানো (ঠ
 - এক দিনে `chat_auto_off` জন (আগে থেকে ৫) আলাদা খেলোয়াড় কাউকে রিপোর্ট করলে তার চ্যাট নিজে থেকে বন্ধ হয়, এডমিন আবার চালু না করা পর্যন্ত।
 - `chat_free_text` বন্ধ করলে খেলোয়াড়রা শুধু তৈরি কথাগুলো পাঠাতে পারে।
 - Google Play-র UGC নীতি মেনে: প্রথমবার চ্যাট খুললে নিয়ম মেনে নিতে হয় (বাদ দেওয়া যায় না, `profiles.chat_terms_at`-এ সময় থাকে), ব্লক আর রিপোর্ট আলাদা বাটন, প্রতিটা বার্তার পাশে 🚩 দিয়ে বার্তা রিপোর্ট, আর `terms.html` পাতায় পুরো ব্যবহারের নিয়ম।
-- Play Console-এ: Content rating প্রশ্নে "ব্যবহারকারীরা একে অন্যের সাথে কথা বলতে পারে" হ্যাঁ দাও, Target audience ১৩+ রাখো, আর Store listing-এ ব্যবহারের নিয়মের লিংক দিতে চাইলে `https://cityfashionpro.github.io/racinggame/ludo/terms.html`।
+- Play Console-এ: Content rating প্রশ্নে "ব্যবহারকারীরা একে অন্যের সাথে কথা বলতে পারে" হ্যাঁ দাও, Target audience ১৩+ রাখো, আর Store listing-এ ব্যবহারের নিয়মের লিংক দিতে চাইলে `https://ludoadda.online/terms.html`।

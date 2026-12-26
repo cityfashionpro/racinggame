@@ -24,7 +24,7 @@ const cors = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const env = (k: string) => Deno.env.get(k) || '';
 const BASE = env('BKASH_MODE') === 'live' ? 'https://tokenized.pay.bka.sh/v1.2.0-beta' : 'https://tokenized.sandbox.bka.sh/v1.2.0-beta';
-const RETURN = env('BKASH_RETURN_URL') || 'https://cityfashionpro.github.io/racinggame/ludo/';
+const RETURN = env('BKASH_RETURN_URL') || 'https://ludoadda.online/';
 
 // bKash's access token lasts an hour; keep it while this function stays warm
 let tok = { id: '', until: 0 };

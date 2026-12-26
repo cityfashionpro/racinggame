@@ -30,4 +30,4 @@
 
 লগইন ছাড়াই অতিথি হিসেবে খেলা শুরু করা যায়। Google বা ফোন নম্বর দিয়ে খাতা খুললে যেকোনো ফোনে তোমার কয়েন আর লেভেল থাকে।
 
-গোপনীয়তা নীতি: https://cityfashionpro.github.io/racinggame/ludo/privacy.html
+গোপনীয়তা নীতি: https://ludoadda.online/privacy.html

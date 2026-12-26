@@ -10,8 +10,8 @@
 - **স্টোরের লেখা:** `ludo/android-app/play/listing/bn-BD.md` আর `en-US.md`।
 - **ছবি:** প্রজেক্ট ফোল্ডারে `ludo-play/graphics/`: `icon-512.png` (৫১২×৫১২), `feature-bn.png` আর `feature-en.png` (১০২৪×৫০০),
   `screenshots-bn/` আর `screenshots-en/` (প্রতিটায় ৬টা ফোনের স্ক্রিনশট, ১০৮০×১৯২০)।
-- **গোপনীয়তা নীতি:** https://cityfashionpro.github.io/racinggame/ludo/privacy.html
-- **একাউন্ট মোছার পাতা:** https://cityfashionpro.github.io/racinggame/ludo/delete-account.html
+- **গোপনীয়তা নীতি:** https://ludoadda.online/privacy.html
+- **একাউন্ট মোছার পাতা:** https://ludoadda.online/delete-account.html
 
 ## ১. Play Console-এ অ্যাপ বানানো
 Play Console > **Create app**:
@@ -34,7 +34,7 @@ Play Console > **Create app**:
 ## ৩. App content (Policy > App content)
 | প্রশ্ন | উত্তর |
 |---|---|
-| Privacy policy | https://cityfashionpro.github.io/racinggame/ludo/privacy.html |
+| Privacy policy | https://ludoadda.online/privacy.html |
 | App access | **All functionality is available without special access** (লগইন ছাড়া অতিথি হিসেবে সব খেলা যায়) |
 | Ads | **Yes, my app contains ads** (AdMob) |
 | Advertising ID | **Yes**, ব্যবহার করে। Purpose: **Advertising or marketing** (AdMob) |
@@ -61,7 +61,7 @@ Play Console > **Create app**:
 ### Data safety
 - Collect or share any required data: **Yes** · Encrypted in transit: **Yes**
 - Account creation: **OAuth** (Google) আর **Other** (ফোন নম্বরে কোড)। লগইন ছাড়াও খেলা যায়।
-- Delete account URL: https://cityfashionpro.github.io/racinggame/ludo/delete-account.html
+- Delete account URL: https://ludoadda.online/delete-account.html
 - Data deletion without deleting the account: No
 
 | ডেটার ধরন | Collected | Shared | বাধ্যতামূলক? | কেন |
