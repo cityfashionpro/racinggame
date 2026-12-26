@@ -79,7 +79,7 @@ export async function startLang() {
   document.documentElement.lang = l;
   if (l === 'en') {
     // the game's own English fills in item names and game words the panel shows from the database
-    const [mod, game] = await Promise.all([import('./lang-en.js?v=94'), import('../src/lang/en.js?v=94').catch(() => ({}))]);
+    const [mod, game] = await Promise.all([import('./lang-en.js?v=95'), import('../src/lang/en.js?v=95').catch(() => ({}))]);
     dict = nfcKeys({ ...(game.default || {}), ...mod.default }); whole = nfcKeys(mod.whole || {}); rules = nfcRules(mod.rules || []);
     lang = 'en';
     window.confirm = m => _confirm(tr(m));

@@ -1,26 +1,26 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=94';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=94';
-import { Board, PAL } from './board.js?v=94';
-import { sfx, sound, setSound } from './sound.js?v=94';
-import { chooseMove } from './bot.js?v=94';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=94';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=94';
-import { music } from './music.js?v=94';
-import { VoiceHost, VoiceClient } from './voice.js?v=94';
-import { cloud } from './cloud.js?v=94';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=94';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=94';
-import * as FV from './funvoice.js?v=94';
-import { CONFIG } from './config.js?v=94';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=94';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=94';
-import { fillAbout } from './about.js?v=94';
-import { probe, Door } from './match.js?v=94';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=94';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=94';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=94';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=94';
+import * as R from './rules.js?v=95';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=95';
+import { Board, PAL } from './board.js?v=95';
+import { sfx, sound, setSound } from './sound.js?v=95';
+import { chooseMove } from './bot.js?v=95';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=95';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=95';
+import { music } from './music.js?v=95';
+import { VoiceHost, VoiceClient } from './voice.js?v=95';
+import { cloud } from './cloud.js?v=95';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=95';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=95';
+import * as FV from './funvoice.js?v=95';
+import { CONFIG } from './config.js?v=95';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=95';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=95';
+import { fillAbout } from './about.js?v=95';
+import { probe, Door } from './match.js?v=95';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=95';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=95';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=95';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=95';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -4244,8 +4244,8 @@ function boot() {
   let seenSp = false; try { seenSp = sessionStorage.getItem('ludo:splash') === '1'; } catch {}
   if (sp && seenSp) sp.remove();
   else if (sp) sp.onclick = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); };
-  // v92: the "About" link under the logo opens what Ludo Adda is, in the player's language
-  const aboutOn = on => { if (on) fillAbout(getLang(), !!(LANGS[getLang()] || {}).rtl); document.body.classList.toggle('show-about', on); };
+  // v92: the "About" link under the logo opens what Ludo Adda is (in English, with the privacy and terms pages, v95)
+  const aboutOn = on => { if (on) fillAbout('en', false); document.body.classList.toggle('show-about', on); };   // v95: the website's info is in English
   $('#site-about') && $('#site-about').addEventListener('click', e => { if (e.target.id === 'site-about') aboutOn(false); });
   $('#h-about') && ($('#h-about').onclick = e => { e.preventDefault(); aboutOn(true); });
   $('#sa-x') && ($('#sa-x').onclick = () => aboutOn(false));

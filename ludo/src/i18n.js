@@ -5,11 +5,11 @@
 // To add a language: make src/lang/xx.js like en.js and add it to LANGS.
 // v50: Hindi and Urdu too. Urdu reads right to left: its text runs that way, the board and buttons stay put.
 // v83: Arabic, right to left like Urdu.
-export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=94' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=94' }, ur: { name: 'اردو', file: './lang/ur.js?v=94', rtl: true }, ar: { name: 'العربية', file: './lang/ar.js?v=94', rtl: true } };
+export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=95' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=95' }, ur: { name: 'اردو', file: './lang/ur.js?v=95', rtl: true }, ar: { name: 'العربية', file: './lang/ar.js?v=95', rtl: true } };
 const KEY = 'ludo:lang';
 let lang = 'bn', dict = null, words = null, rules = [], observer = null, started = false, latin = [], touched = false;
 // v56: English words left in the text (AI, Google, SMS, vs…) in the language's own script, so a language has no words from another
-const LATIN_FILE = { bn: './lang/bn.js?v=94' };
+const LATIN_FILE = { bn: './lang/bn.js?v=95' };
 
 export function getLang() { return lang; }
 export function savedLang() {
@@ -111,6 +111,9 @@ export async function setLang(l, { save = true } = {}) {
   if (!observer) {
     observer = new MutationObserver(list => {
       for (const m of list) {
+        // v95: nothing inside a [data-no-tr] block is translated, also when it is filled in later
+        const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+        if (el && el.closest && el.closest('[data-no-tr]')) continue;
         if (m.type === 'characterData') walk(m.target);
         else if (m.type === 'attributes') { const v = m.target.getAttribute(m.attributeName); if (v && needs(v)) { const t = tr(v); if (t !== v) m.target.setAttribute(m.attributeName, t); } }
         else m.addedNodes.forEach(walk);
