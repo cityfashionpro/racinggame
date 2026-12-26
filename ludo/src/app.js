@@ -1,26 +1,26 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=92';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=92';
-import { Board, PAL } from './board.js?v=92';
-import { sfx, sound, setSound } from './sound.js?v=92';
-import { chooseMove } from './bot.js?v=92';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=92';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=92';
-import { music } from './music.js?v=92';
-import { VoiceHost, VoiceClient } from './voice.js?v=92';
-import { cloud } from './cloud.js?v=92';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=92';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=92';
-import * as FV from './funvoice.js?v=92';
-import { CONFIG } from './config.js?v=92';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=92';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=92';
-import { fillAbout } from './about.js?v=92';
-import { probe, Door } from './match.js?v=92';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=92';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=92';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=92';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=92';
+import * as R from './rules.js?v=93';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=93';
+import { Board, PAL } from './board.js?v=93';
+import { sfx, sound, setSound } from './sound.js?v=93';
+import { chooseMove } from './bot.js?v=93';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=93';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=93';
+import { music } from './music.js?v=93';
+import { VoiceHost, VoiceClient } from './voice.js?v=93';
+import { cloud } from './cloud.js?v=93';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=93';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=93';
+import * as FV from './funvoice.js?v=93';
+import { CONFIG } from './config.js?v=93';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=93';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=93';
+import { fillAbout } from './about.js?v=93';
+import { probe, Door } from './match.js?v=93';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=93';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=93';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=93';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=93';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -4242,8 +4242,7 @@ function boot() {
   $('#site-about') && $('#site-about').addEventListener('click', e => { if (e.target.id === 'site-about') aboutOn(false); });
   $('#h-about') && ($('#h-about').onclick = e => { e.preventDefault(); aboutOn(true); });
   $('#sa-x') && ($('#sa-x').onclick = () => aboutOn(false));
-  if (location.hash === '#about') aboutOn(true);
-  setLang(savedLang(), { save: false }).then(() => { setVoiceLang(getLang()); FV.setFunLang(getLang()); renderLang(); renderCountry(); }, () => {});   // v88: a profile opened before the language loaded gets its country list again, in that language   // v51: the dropdown shows the language once it has loaded
+  setLang(savedLang(), { save: false }).then(() => { setVoiceLang(getLang()); FV.setFunLang(getLang()); renderLang(); renderCountry(); if (location.hash === '#about') aboutOn(true); }, () => {});   // v88: a profile opened before the language loaded gets its country list again, in that language   // v51: the dropdown shows the language once it has loaded
   applyFlags();
   heroStage();
   cloudStart();
