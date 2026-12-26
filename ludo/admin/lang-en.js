@@ -859,6 +859,10 @@ export const whole = {
 const L = (bn, en) => [new RegExp(bn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), en];
 // whole sentences built around a name or a number, or mixing in English words, before the phrase-by-phrase pass
 export const rules = [
+  // v94: empty old guests
+  [/^([\d০-৯,]+) জন খালি পুরোনো অতিথি একাউন্ট মুছে ফেলবে\? এরা কখনো খেলেনি, কিছু কেনেনি, লগইনও করেনি। মুছলে আর ফেরত আনা যাবে না।$/g, 'Delete $1 empty old guest accounts? They never played, never bought anything and never signed in. This can\'t be undone.'],
+  [/^([\d০-৯,]+) জন খালি অতিথি মুছে ফেলা হয়েছে$/g, '$1 empty guests deleted'],
+  [/^([\d০-৯,]+) জন$/g, '$1'],
   // v86: deleting a player
   [/^(.+?) \((.+?)\)-কে চিরতরে মুছে ফেলবে\? তার ([\d০-৯,]+) কয়েন আর সব হিসাব মুছে যাবে, ফেরানো যাবে না।$/g, 'Delete $1 ($2) for good? Their $3 coins and all their records will be deleted. This can\'t be undone.'],
   [/^(.+)-কে মুছে ফেলা হয়েছে$/g, '$1 has been deleted'],
@@ -927,6 +931,12 @@ export const rules = [
   L('এই Sender ID অনুমোদিত নয়: গেটওয়ের অ্যাকাউন্টে যেটা অনুমোদিত, সেটা বসাও।', 'This Sender ID isn\'t approved: set the one approved on the gateway account.'),
   L('একই নম্বরে ১০ মিনিটে ৩টার বেশি SMS যায় না। একটু পরে আবার চেষ্টা করো।', 'No more than 3 SMS go to the same number in 10 minutes. Try again a bit later.'),
   L('সার্ভারে "send-sms" ফাংশনটা এখনো চালু হয়নি।', 'The "send-sms" function isn\'t on the server yet.'),
+  L("🧹 খালি পুরোনো অতিথি: ", "🧹 Empty old guests: "),
+  L("মুছে ফেলো", "Delete"),
+  L("যারা ৭ দিনের বেশি আগে অতিথি হিসেবে ঢুকেছে, ৭ দিন ধরে আসেনি, একটাও খেলা খেলেনি, কিছু কেনেনি, কোনো বন্ধু বা জিনিস নেই, আর লগইন করেনি। লগইন করা কেউ, অ্যাডমিন বা খেলেছে এমন কেউ এখানে পড়ে না। মুছলে আর ফেরত আনা যায় না।", "Guests who joined more than 7 days ago, haven't come back for 7 days, never played a game, never bought anything, have no friends or items, and never signed in. Signed-in players, admins and anyone who played are never included. Deleted accounts can't be brought back."),
+  L("খালি অতিথি মোছা", "Deleted empty guests"),
+  L("সংখ্যাটা এর মধ্যে বদলে গেছে, নতুন সংখ্যা দেখে আবার চাপো", "The number changed in the meantime; check the new number and press again"),
+  L("schema.sql আবার চালাও", "Run schema.sql again"),
   L('Google Client ID ঠিক নেই: এটা …apps.googleusercontent.com দিয়ে শেষ হয়', 'Google Client ID isn\'t right: it ends with …apps.googleusercontent.com'),
   L('AI খেলোয়াড়দের তালিকা (অ্যাডমিনের AI ট্যাব থেকে বদলাও)', 'AI player list (change it from the admin AI tab)'),
   L('AI খেলোয়াড় সেভ হয়েছে', 'AI players saved'), L('AI খেলোয়াড়', 'AI players'),

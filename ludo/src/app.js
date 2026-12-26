@@ -1,26 +1,26 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=93';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=93';
-import { Board, PAL } from './board.js?v=93';
-import { sfx, sound, setSound } from './sound.js?v=93';
-import { chooseMove } from './bot.js?v=93';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=93';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=93';
-import { music } from './music.js?v=93';
-import { VoiceHost, VoiceClient } from './voice.js?v=93';
-import { cloud } from './cloud.js?v=93';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=93';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=93';
-import * as FV from './funvoice.js?v=93';
-import { CONFIG } from './config.js?v=93';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=93';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=93';
-import { fillAbout } from './about.js?v=93';
-import { probe, Door } from './match.js?v=93';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=93';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=93';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=93';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=93';
+import * as R from './rules.js?v=94';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=94';
+import { Board, PAL } from './board.js?v=94';
+import { sfx, sound, setSound } from './sound.js?v=94';
+import { chooseMove } from './bot.js?v=94';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=94';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=94';
+import { music } from './music.js?v=94';
+import { VoiceHost, VoiceClient } from './voice.js?v=94';
+import { cloud } from './cloud.js?v=94';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=94';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=94';
+import * as FV from './funvoice.js?v=94';
+import { CONFIG } from './config.js?v=94';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=94';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=94';
+import { fillAbout } from './about.js?v=94';
+import { probe, Door } from './match.js?v=94';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=94';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=94';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=94';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=94';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -3703,8 +3703,10 @@ function openAuth(view = 'main', opt = {}) {
           if (!failed) return;   // the player closed Google's sheet
           // v58: Android's sheet refused (for example the app's fingerprint isn't added in Google Cloud yet): use the browser instead
         }
+        // v94: in the browser a guest is joined to Google only when they have something to keep. A new guest with
+        // nothing yet goes straight to Google sign-in: one account pick, not "join, already has an account, pick again"
         store.set('linking', 'google');
-        try { await (guest ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; }
+        try { await (guest && guestHasProgress() ? cloud.linkGoogle() : cloud.signInGoogle()); } catch (e) { store.del('linking'); throw e; }
       });
       const em = box.querySelector('#au-email');
       if (em) em.onclick = () => openAuth('login');
@@ -3861,6 +3863,11 @@ async function googleDone(r, { switchOk, from }) {
 // not two in a row. A new app version tries Android's sheet again.
 // v87: the memory also holds the client id and lasts a day, so once the owner fixes Google Cloud or the client id
 // in the admin panel, Android's own sheet is tried again without waiting for a new app version
+// v94: a guest has something to keep: games played, levels or more coins than a new player gets
+function guestHasProgress() {
+  const p = cloud.profile || {}, local = (PROFILE.stats && PROFILE.stats.played) | 0;
+  return (p.played | 0) > 0 || (p.xp | 0) > 0 || local > 0 || (PROFILE.xp | 0) > 0 || (p.coins | 0) > (+cloud.cfg('start_coins', 500) || 500) + 150;
+}
 const gNativeKey = () => (appInfo.info.version || '') + ':' + (appInfo.info.build | 0) + ':' + gClient();
 const gNativeBroken = () => { const f = store.get('gnfail'); return !!f && f.v === gNativeKey() && Date.now() - (+f.t || 0) < 864e5; };
 function gNativeFailed(e) { store.set('gnfail', { v: gNativeKey(), why: String((e && (e.message || e.code)) || e).slice(0, 120), t: Date.now() }); }

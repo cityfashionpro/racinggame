@@ -563,3 +563,10 @@ button.more { margin: 10px auto 2px; display: block; }
 .ask-ov .ask-box { width: min(440px, 100%); padding: 22px; border-radius: 20px; display: flex; flex-direction: column; gap: 16px; background: #1b1830; border: 1px solid var(--line); box-shadow: 0 30px 70px #000c; }
 .ask-ov .ask-t { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-line; }
 .ask-ov .acts { display: flex; gap: 10px; justify-content: flex-end; }
+/* v94: empty old guests */
+.guest-clean { margin-top: 12px; padding: 12px; border-radius: 14px; background: #ffffff08; border: 1px dashed #ffffff26; }
+.guest-clean .gc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.guest-clean .gc-top b { color: #fff; }
+.guest-clean button.danger { padding: 8px 14px; border-radius: 12px; }
+.guest-clean button[disabled] { opacity: .45; cursor: default; }
+.guest-clean .hint { margin: 8px 0 0; }

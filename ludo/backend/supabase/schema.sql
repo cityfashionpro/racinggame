@@ -2388,4 +2388,56 @@ language sql immutable set search_path = public as $$
     group by l.key) t
 $$;
 
+-- v94: empty old guests. A guest is "empty" when it never signed in with Google, phone or email, is older than
+-- 7 days, hasn't been seen for 7 days, never played a game, never bought or paid, has no friends, items or bets,
+-- and isn't an admin. The admin panel shows how many first, and deletes only that many after a second yes.
+create or replace function public.empty_guest_ids() returns setof uuid
+language sql stable security definer set search_path = public, auth as $$
+  select u.id from auth.users u
+  left join public.profiles p on p.id = u.id
+  where coalesce(u.is_anonymous, false)
+    and u.email is null and coalesce(u.phone, '') = ''
+    and not exists (select 1 from auth.identities i where i.user_id = u.id and i.provider <> 'anonymous')
+    and u.created_at < now() - interval '7 days'
+    and coalesce(u.last_sign_in_at, u.created_at) < now() - interval '7 days'
+    and not exists (select 1 from public.admins a where a.user_id = u.id)
+    and (p.id is null or (coalesce(p.played, 0) = 0 and coalesce(p.won, 0) = 0 and coalesce(p.last_seen, p.created_at) < now() - interval '7 days'))
+    and not exists (select 1 from public.purchases x where x.user_id = u.id)
+    and not exists (select 1 from public.web_payments x where x.user_id = u.id)
+    and not exists (select 1 from public.plays x where x.user_id = u.id)
+    and not exists (select 1 from public.stakes x where x.user_id = u.id)
+    and not exists (select 1 from public.inventory x where x.user_id = u.id)
+    and not exists (select 1 from public.friendships x where x.requester = u.id or x.addressee = u.id)
+    and not exists (select 1 from public.coin_tx x where x.user_id = u.id and x.reason not in ('start', 'daily'))
+$$;
+revoke all on function public.empty_guest_ids() from public, anon, authenticated;
+
+create or replace function public.admin_empty_guests() returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  perform public.admin_check();
+  return jsonb_build_object('count', (select count(*) from public.empty_guest_ids()));
+end $$;
+grant execute on function public.admin_empty_guests() to authenticated;
+
+-- deletes only when the number is still the one the admin saw (at most 5000 at a time)
+create or replace function public.admin_delete_empty_guests(p_expect int) returns jsonb
+language plpgsql security definer set search_path = public, auth as $$
+declare ids uuid[]; n int;
+begin
+  perform public.admin_check();
+  select array_agg(g) into ids from (select g from public.empty_guest_ids() g limit 5000) t;
+  n := coalesce(array_length(ids, 1), 0);
+  if n = 0 then return jsonb_build_object('ok', true, 'deleted', 0); end if;
+  if p_expect is null or n <> least(p_expect, 5000) then return jsonb_build_object('ok', false, 'reason', 'changed', 'count', n); end if;
+  perform public.admin_note('delete_empty_guests', null, jsonb_build_object('count', n));
+  delete from public.notifications where user_id = any(ids);
+  delete from public.rooms where host = any(ids);
+  delete from public.rate_hits where user_id = any(ids);
+  delete from public.profiles where id = any(ids);
+  delete from auth.users where id = any(ids);
+  return jsonb_build_object('ok', true, 'deleted', n);
+end $$;
+grant execute on function public.admin_delete_empty_guests(int) to authenticated;
+
 notify pgrst, 'reload schema';

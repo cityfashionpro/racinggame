@@ -2,10 +2,10 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=93';
-import { Board, PAL } from '../src/board.js?v=93';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=93';
-import { startLang, loc, tr } from './i18n.js?v=93';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=94';
+import { Board, PAL } from '../src/board.js?v=94';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=94';
+import { startLang, loc, tr } from './i18n.js?v=94';
 // v55: English by default, Bangla by the switch in the top bar
 await startLang();
 
@@ -156,7 +156,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=93'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=94'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -657,7 +657,7 @@ async function loadTables() {
 }
 
 // ---------------------------------------------------------------- coin audit
-const ACT = { chat_off: 'চ্যাট বন্ধ/চালু', chat_auto_off: 'রিপোর্টে চ্যাট নিজে বন্ধ', cosmetic: 'সাজঘরের দাম', coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', delete_player: 'খেলোয়াড় মুছে ফেলা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
+const ACT = { chat_off: 'চ্যাট বন্ধ/চালু', chat_auto_off: 'রিপোর্টে চ্যাট নিজে বন্ধ', cosmetic: 'সাজঘরের দাম', coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', delete_player: 'খেলোয়াড় মুছে ফেলা', delete_empty_guests: 'খালি অতিথি মোছা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
 const REASON = { streak: 'জয়ের ধারা', challenge: 'দিনের চ্যালেঞ্জ', level: 'লেভেল পুরস্কার', start: 'শুরুর কয়েন', daily: 'ডেইলি', game: 'খেলা', ad: 'বিজ্ঞাপন', purchase: 'কেনা', admin: 'অ্যাডমিন', table: 'টেবিলে প্রবেশ', table_win: 'টেবিলে জয়', table_refund: 'টেবিল ফেরত' };
 async function loadAudit() {
   const r = await rpc('admin_audit', { p_limit: 100 });
@@ -1159,6 +1159,29 @@ async function loadLogins() {
         + (r.email_only ? `<p class="hint">${num(r.email_only)} জনের শুধু আগের ইমেইল একাউন্ট আছে। এরা এই ফোনে লগইন থাকলে খেলতে পারে; লগআউট হলে ঢুকতে "আগের ইমেইল একাউন্টে ঢোকার লিংক" চালু রাখো, আর ঢোকার পর Google বা ফোন যোগ করতে বলো।</p>` : '<p class="hint">কারো শুধু ইমেইল একাউন্ট নেই, তাই ইমেইলের লিংক বন্ধ রাখা যায়।</p>')
       : `<span><b>${num(r.total)}</b>মোট একাউন্ট</span>`;
   } catch (e) { el.textContent = 'হিসাব আনা গেল না: ' + (e.message || e); }
+  loadEmptyGuests();
+}
+// v94: empty old guests: see how many, then delete exactly those after a second yes
+async function loadEmptyGuests() {
+  const n = $('#gc-n'), btn = $('#gc-del');
+  if (!n || !btn) return;
+  btn.disabled = true;
+  try {
+    const r = await rpc('admin_empty_guests');
+    const c = (r && r.count) | 0;
+    n.textContent = num(c) + ' জন';
+    btn.disabled = !c;
+    btn.onclick = async () => {
+      if (!await askA(`${num(c)} জন খালি পুরোনো অতিথি একাউন্ট মুছে ফেলবে? এরা কখনো খেলেনি, কিছু কেনেনি, লগইনও করেনি। মুছলে আর ফেরত আনা যাবে না।`)) return;
+      btn.disabled = true;
+      try {
+        const d = await rpc('admin_delete_empty_guests', { p_expect: c });
+        if (d && d.ok) toast(`${num(d.deleted)} জন খালি অতিথি মুছে ফেলা হয়েছে`);
+        else toast('সংখ্যাটা এর মধ্যে বদলে গেছে, নতুন সংখ্যা দেখে আবার চাপো', true);
+      } catch (e) { toast('মোছা গেল না: ' + (e.message || e), true); }
+      loadEmptyGuests();
+    };
+  } catch (e) { n.textContent = /admin_empty_guests|function/i.test(String(e.message)) ? 'schema.sql আবার চালাও' : '—'; }
 }
 
 // v42: the dress-up room: each item's price, on or off, and how many were bought or given

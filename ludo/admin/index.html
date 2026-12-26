@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#160e3d">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <title>লুডু আড্ডা: অ্যাডমিন</title>
-<link rel="stylesheet" href="admin.css?v=93">
+<link rel="stylesheet" href="admin.css?v=94">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -190,6 +190,10 @@
           <div class="cfg-h">👤 খেলোয়াড়রা কীভাবে লগইন করে</div>
           <p class="hint">অ্যাপে এখন শুধু Google আর ফোন নম্বর দিয়ে একাউন্ট খোলা যায়। লগইন না করলে খেলোয়াড় অতিথি হিসেবে এই ফোনে খেলে।</p>
           <div class="login-counts" id="login-counts"></div>
+          <div class="guest-clean" id="guest-clean">
+            <div class="gc-top"><span>🧹 খালি পুরোনো অতিথি: <b id="gc-n">…</b></span><button class="danger" id="gc-del" disabled>মুছে ফেলো</button></div>
+            <p class="hint">যারা ৭ দিনের বেশি আগে অতিথি হিসেবে ঢুকেছে, ৭ দিন ধরে আসেনি, একটাও খেলা খেলেনি, কিছু কেনেনি, কোনো বন্ধু বা জিনিস নেই, আর লগইন করেনি। লগইন করা কেউ, অ্যাডমিন বা খেলেছে এমন কেউ এখানে পড়ে না। মুছলে আর ফেরত আনা যায় না।</p>
+          </div>
         </div>
         <div class="card glass turn-card adm-card" id="adm-card" data-sec="ads">
           <div class="adm-top"><div class="cfg-h">📢 বিজ্ঞাপন (AdMob)</div><span class="adm-pill" id="adm-test-st"></span></div>
@@ -259,6 +263,6 @@
 <div class="drawer hidden" id="drawer"><div class="drawer-card glass" id="drawer-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 
-<script type="module" src="admin.js?v=93"></script>
+<script type="module" src="admin.js?v=94"></script>
 </body>
 </html>
