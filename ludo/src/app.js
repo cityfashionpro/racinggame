@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=86';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=86';
-import { Board, PAL } from './board.js?v=86';
-import { sfx, sound, setSound } from './sound.js?v=86';
-import { chooseMove } from './bot.js?v=86';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=86';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=86';
-import { music } from './music.js?v=86';
-import { VoiceHost, VoiceClient } from './voice.js?v=86';
-import { cloud } from './cloud.js?v=86';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=86';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=86';
-import * as FV from './funvoice.js?v=86';
-import { CONFIG } from './config.js?v=86';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=86';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=86';
-import { probe, Door } from './match.js?v=86';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=86';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=86';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=86';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=86';
+import * as R from './rules.js?v=87';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=87';
+import { Board, PAL } from './board.js?v=87';
+import { sfx, sound, setSound } from './sound.js?v=87';
+import { chooseMove } from './bot.js?v=87';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=87';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=87';
+import { music } from './music.js?v=87';
+import { VoiceHost, VoiceClient } from './voice.js?v=87';
+import { cloud } from './cloud.js?v=87';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=87';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=87';
+import * as FV from './funvoice.js?v=87';
+import { CONFIG } from './config.js?v=87';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=87';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=87';
+import { probe, Door } from './match.js?v=87';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=87';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=87';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=87';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=87';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -186,6 +186,31 @@ function message(text, then) {
   $('#msg-text').textContent = text;
   overlay('msg', true);
   $('#msg-ok').onclick = () => { overlay('msg', false); then && then(); };
+}
+// v87: the game's own question box in place of the browser's confirm() and prompt(), which can't be shown
+// in the player's language or styled. Resolves true/false, or with input: the typed text / null.
+let askDone = null;
+function ask(text, { ok = 'ঠিক আছে', no = 'বাতিল', danger = false, icon = '❓', input = null, copy = null } = {}) {
+  if (askDone) askDone(null);
+  return new Promise(res => {
+    const inp = $('#ask-in'), okb = $('#ask-ok'), nob = $('#ask-no'), field = input != null || copy != null;
+    $('#ask-ic').textContent = icon;
+    // translated here once, as a whole, so a name inside stays as it is
+    { const sp = document.createElement('span'); sp.setAttribute('data-no-tr', ''); sp.textContent = tr(text); $('#ask-text').replaceChildren(sp); }
+    okb.textContent = ok; okb.classList.toggle('danger', !!danger); okb.classList.toggle('primary', !danger);
+    nob.textContent = no || ''; nob.classList.toggle('hidden', !no);
+    inp.classList.toggle('hidden', !field); inp.readOnly = copy != null; inp.value = copy != null ? copy : '';
+    inp.placeholder = input || ''; if (input) inp.setAttribute('placeholder', input);
+    const done = v => { if (askDone !== done) return; askDone = null; overlay('ask', false); okb.onclick = nob.onclick = inp.onkeydown = null; res(v); };
+    askDone = done;
+    okb.onclick = () => done(input != null ? inp.value : true);
+    nob.onclick = () => done(input != null ? null : false);
+    inp.onkeydown = e => { if (e.key === 'Enter') okb.click(); };
+    $('#ov-ask').onclick = e => { if (e.target.id === 'ov-ask' && no) nob.click(); };
+    overlay('ask', true);
+    if (field) setTimeout(() => { inp.focus(); if (copy != null) inp.select(); }, 60);
+    else setTimeout(() => okb.focus(), 60);
+  });
 }
 let netTimer = null;
 function netbar(text, ok = false, ms = 0) {
@@ -968,7 +993,14 @@ const game = {
 };
 
 // v57: words the admin wrote (news, packs, pop-ups, events) in the player's language, when the admin gave one
-function aT(o, f) { const l = getLang(), t = l !== 'bn' && o && o.tr && o.tr[l] && o.tr[l][f]; return t ? String(t) : (o && o[f]) || ''; }
+// admin-written text (news, packs, pop-ups, events, banners) in the player's language. v87: with no text for
+// that language, English is next before the Bangla, so a Hindi, Urdu or Arabic player rarely sees Bangla
+function aT(o, f) {
+  const l = getLang(), tr = (o && o.tr) || {};
+  if (l === 'bn') return (o && o[f]) || '';
+  const t = (tr[l] && tr[l][f]) || (tr[l] && tr[l].title ? '' : tr.en && tr.en[f]);
+  return t ? String(t) : (o && o[f]) || '';
+}
 function bn(n) { return getLang() === 'bn' ? String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]) : String(n); }
 function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -1773,7 +1805,7 @@ async function share(code) {
 }
 async function copy(text, done) {
   try { await navigator.clipboard.writeText(text); netbar(done, true, 1800); }
-  catch { prompt('কপি করো:', text); }
+  catch { ask('কপি করো:', { copy: text, no: null, icon: '📋' }); }
 }
 
 function refreshResume() {
@@ -1966,7 +1998,7 @@ function wirePhoto() {
   $('#pf-pick').onclick = pickPhoto;
   $('#pf-file').onchange = e => photoFile(e.target.files && e.target.files[0]);
   $('#pf-del').onclick = async () => {
-    if (!confirm('ছবিটা সরিয়ে দেবে? তখন আবার প্রাণীর মুখটা দেখাবে।')) return;
+    if (!(await ask('ছবিটা সরিয়ে দেবে? তখন আবার প্রাণীর মুখটা দেখাবে।', { ok: 'সরাও', icon: '🖼️' }))) return;
     try { await cloud.clearPhoto(); renderProfile(); refreshHome(); } catch { netbar('সরানো গেল না, আবার চেষ্টা করো', false, 2500); }
   };
   $('#ph-cancel').onclick = () => { overlay('photo', false); PH.img = null; };
@@ -1987,7 +2019,7 @@ function wirePhoto() {
   st.onwheel = e => { e.preventDefault(); PH.z = Math.max(1, Math.min(4, PH.z * (e.deltaY < 0 ? 1.08 : 0.93))); $('#ph-zoom').value = PH.z; drawPhoto(); };
   $('#pcd-rep-photo').onclick = async () => {
     const t = $('#pcd-rep-photo').dataset.uid; if (!t || !C.on()) return;
-    if (!confirm('এই খেলোয়াড়ের ছবিটা খারাপ বা অশ্লীল? রিপোর্ট করলে এডমিন দেখে সরিয়ে দেবে।')) return;
+    if (!(await ask('এই খেলোয়াড়ের ছবিটা খারাপ বা অশ্লীল? রিপোর্ট করলে এডমিন দেখে সরিয়ে দেবে।', { ok: 'রিপোর্ট করো', icon: '🚩', danger: true }))) return;
     try { const r = await cloud.reportPhoto(t); netbar(r && r.ok ? 'রিপোর্ট পাঠানো হয়েছে, ধন্যবাদ' : r && r.reason === 'limit' ? 'অনেক রিপোর্ট পাঠিয়েছ, পরে আবার করো' : 'রিপোর্ট পাঠানো গেল না', !!(r && r.ok), 3000); $('#pcd-rep-photo').classList.add('hidden'); }
     catch { netbar('রিপোর্ট পাঠানো গেল না', false, 2500); }
   };
@@ -3583,8 +3615,8 @@ function renderAccountCard() {
     card.querySelector('#acc-open').onclick = () => { sfx.click(); openAuth('main'); };
   } else {
     card.innerHTML = `<span class="ai">${a.google ? G_LOGO : a.email ? '✉️' : '📱'}</span><span class="at"><b>${esc(a.email || a.name || a.phone || 'একাউন্ট')}</b><span class="acc-ok">✓ সেভ করা</span> ${a.google ? 'Google দিয়ে লগইন' : a.email ? 'ইমেইল দিয়ে লগইন' : 'ফোন নম্বর দিয়ে লগইন'}</span><button id="acc-out">লগআউট</button>`;
-    card.querySelector('#acc-out').onclick = () => {
-      if (!confirm('লগআউট করবে? এই ফোনে নতুন অতিথি হিসেবে শুরু হবে। আবার লগইন করলে তোমার কয়েন আর লেভেল ফিরে পাবে।')) return;
+    card.querySelector('#acc-out').onclick = async () => {
+      if (!(await ask('লগআউট করবে? এই ফোনে নতুন অতিথি হিসেবে শুরু হবে। আবার লগইন করলে তোমার কয়েন আর লেভেল ফিরে পাবে।', { ok: 'লগআউট', icon: '👋' }))) return;
       googleOneTap.nativeSignOut(); googleOneTap.webSignOut();
       cloud.signOut();
     };
@@ -3592,8 +3624,10 @@ function renderAccountCard() {
   const del = document.createElement('button');
   del.className = 'acc-del'; del.id = 'acc-del'; del.textContent = 'একাউন্ট মুছে ফেলো';
   del.onclick = async () => {
-    if (!confirm('তোমার একাউন্ট, কয়েন, লেভেল, বন্ধু আর খেলার সব হিসাব চিরতরে মুছে যাবে। কেনা কয়েনও ফেরত আসবে না। মুছে ফেলবে?')) return;
-    const word = prompt('নিশ্চিত হতে নিচে "মুছে ফেলো" লেখো');
+    if (!(await ask('তোমার একাউন্ট, কয়েন, লেভেল, বন্ধু আর খেলার সব হিসাব চিরতরে মুছে যাবে। কেনা কয়েনও ফেরত আসবে না। মুছে ফেলবে?', { ok: 'মুছে ফেলো', icon: '⚠️', danger: true }))) return;
+    const word0 = await ask('নিশ্চিত হতে নিচে "মুছে ফেলো" লেখো', { ok: 'মুছে ফেলো', icon: '⚠️', danger: true, input: '' });
+    // v87: the word may be typed in the player's language too
+    const word = word0 != null && [tr('মুছে ফেলো'), 'মুছে ফেলো'].some(w => word0.trim().toLowerCase() === w.toLowerCase()) ? 'মুছে ফেলো' : word0;
     if ((word || '').trim() !== 'মুছে ফেলো' && (word || '').trim().toUpperCase() !== 'DELETE') { netbar('একাউন্ট মোছা হয়নি', false, 2500); return; }
     try { await cloud.deleteAccount(); } catch (e) { message(cloudErr(e)); }
   };
@@ -3824,8 +3858,11 @@ async function googleDone(r, { switchOk, from }) {
 // v85: when Android's own Google sheet refuses this app (Google Cloud doesn't know the app's signing key yet),
 // this phone remembers it for this app version and goes straight to Google in the browser: one account pick,
 // not two in a row. A new app version tries Android's sheet again.
-const gNativeBroken = () => { const f = store.get('gnfail'); return !!f && f.v === (appInfo.info.version || '') + ':' + (appInfo.info.build | 0); };
-function gNativeFailed(e) { store.set('gnfail', { v: (appInfo.info.version || '') + ':' + (appInfo.info.build | 0), why: String((e && (e.message || e.code)) || e).slice(0, 120), t: Date.now() }); }
+// v87: the memory also holds the client id and lasts a day, so once the owner fixes Google Cloud or the client id
+// in the admin panel, Android's own sheet is tried again without waiting for a new app version
+const gNativeKey = () => (appInfo.info.version || '') + ':' + (appInfo.info.build | 0) + ':' + gClient();
+const gNativeBroken = () => { const f = store.get('gnfail'); return !!f && f.v === gNativeKey() && Date.now() - (+f.t || 0) < 864e5; };
+function gNativeFailed(e) { store.set('gnfail', { v: gNativeKey(), why: String((e && (e.message || e.code)) || e).slice(0, 120), t: Date.now() }); }
 async function autoGoogle() {
   if (gTried || !C.on() || !cloud.isGuest() || !gClient() || !gAutoOn() || curScreen !== 'home') return;
   if ($$('.overlay:not(.hidden)').length) return;

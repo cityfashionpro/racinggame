@@ -2377,4 +2377,15 @@ begin
 end $$;
 grant execute on function public.admin_delete_player(uuid, text) to authenticated;
 
+-- v87: Arabic too in the per-language text of news, packs, pop-ups, events and notifications
+create or replace function public.clean_tr(p jsonb, p_fields text[], p_max int default 400) returns jsonb
+language sql immutable set search_path = public as $$
+  select coalesce(jsonb_object_agg(l, f), '{}') from (
+    select l.key as l, jsonb_object_agg(x.key, left(btrim(x.value #>> '{}'), p_max)) as f
+    from jsonb_each(case when jsonb_typeof(p) = 'object' then p else '{}' end) l
+    cross join lateral jsonb_each(case when jsonb_typeof(l.value) = 'object' then l.value else '{}' end) x
+    where l.key in ('en', 'hi', 'ur', 'ar') and x.key = any(p_fields) and jsonb_typeof(x.value) = 'string' and btrim(x.value #>> '{}') <> ''
+    group by l.key) t
+$$;
+
 notify pgrst, 'reload schema';

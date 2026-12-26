@@ -5,11 +5,11 @@
 // To add a language: make src/lang/xx.js like en.js and add it to LANGS.
 // v50: Hindi and Urdu too. Urdu reads right to left: its text runs that way, the board and buttons stay put.
 // v83: Arabic, right to left like Urdu.
-export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=86' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=86' }, ur: { name: 'اردو', file: './lang/ur.js?v=86', rtl: true }, ar: { name: 'العربية', file: './lang/ar.js?v=86', rtl: true } };
+export const LANGS = { bn: { name: 'বাংলা', file: null }, en: { name: 'English', file: './lang/en.js?v=87' }, hi: { name: 'हिन्दी', file: './lang/hi.js?v=87' }, ur: { name: 'اردو', file: './lang/ur.js?v=87', rtl: true }, ar: { name: 'العربية', file: './lang/ar.js?v=87', rtl: true } };
 const KEY = 'ludo:lang';
 let lang = 'bn', dict = null, words = null, rules = [], observer = null, started = false, latin = [], touched = false;
 // v56: English words left in the text (AI, Google, SMS, vs…) in the language's own script, so a language has no words from another
-const LATIN_FILE = { bn: './lang/bn.js?v=86' };
+const LATIN_FILE = { bn: './lang/bn.js?v=87' };
 
 export function getLang() { return lang; }
 export function savedLang() {
@@ -50,15 +50,20 @@ function trRun(run) {
   return out.join(' ');
 }
 // translate one string (Bangla in, current language out)
+// v87: Bangla letters like য় can be stored in two ways; both sides are compared in one form
+const nfcKeys = o => { const out = {}; for (const k in o) out[k.normalize('NFC')] = o[k]; return out; };
+const nfcRules = rs => rs.map(([re, to]) => [new RegExp(re.source.normalize('NFC'), re.flags), to]);
 export function tr(s) {
   if (s == null) return s;
   s = String(s);
+  if (lang !== 'bn') s = s.normalize('NFC');
   if (lang === 'bn') return latinPass(s);
   if (!HAS_BN.test(s)) return latinPass(s);
   // v78: a whole paragraph in the dictionary goes as one (a run of words stops at each "।", so a
   // paragraph of several sentences would otherwise be translated word by word)
   const whole = s.replace(/\s+/g, ' ').trim();
-  if (dict && whole.includes('।') && dict[whole] != null) { const m = s.match(/^\s*/)[0], e = s.match(/\s*$/)[0]; return latinPass(m + dict[whole] + e); }
+  // v87: any whole text in the dictionary goes as one, also one with English words or an emoji in it
+  if (dict && dict[whole] != null) { const m = s.match(/^\s*/)[0], e = s.match(/\s*$/)[0]; return latinPass(m + dict[whole] + e); }
   for (const [re, to] of rules) s = s.replace(re, to);
   return latinPass(s.replace(RUN, trRun).replace(DIGITS, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/।/g, '.'));
 }
@@ -96,7 +101,7 @@ export async function setLang(l, { save = true } = {}) {
     try { latin = (await import(LATIN_FILE.bn)).latin || []; } catch { latin = []; }
   } else {
     const mod = await import(LANGS[l].file);
-    dict = mod.default; words = mod.words || null; rules = mod.rules || []; latin = mod.latin || [];
+    dict = nfcKeys(mod.default); words = mod.words || null; rules = nfcRules(mod.rules || []); latin = mod.latin || [];
   }
   lang = l;
   document.documentElement.lang = l;

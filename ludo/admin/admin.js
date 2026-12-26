@@ -2,10 +2,10 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=86';
-import { Board, PAL } from '../src/board.js?v=86';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=86';
-import { startLang, loc } from './i18n.js?v=86';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=87';
+import { Board, PAL } from '../src/board.js?v=87';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=87';
+import { startLang, loc, tr } from './i18n.js?v=87';
 // v55: English by default, Bangla by the switch in the top bar
 await startLang();
 
@@ -74,6 +74,26 @@ $('#btn-menu').onclick = () => menu(true);
 $('#scrim').onclick = () => menu(false);
 function badge(id, n) { const b = $('#badge-' + id); if (!b) return; b.textContent = num(n); b.classList.toggle('hidden', !n); }
 
+// v87: the panel's own question box in place of the browser's confirm(), in the panel's language
+function askA(text) {
+  return new Promise(res => {
+    let ov = document.getElementById('ask-ov');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'ask-ov'; ov.className = 'ask-ov';
+      ov.innerHTML = '<div class="ask-box glass" role="alertdialog" aria-modal="true"><p class="ask-t"></p><div class="acts"><button class="ask-no">বাতিল</button><button class="primary ask-ok">ঠিক আছে</button></div></div>';
+      document.body.appendChild(ov);
+    }
+    // translated here once, as a whole (a news text inside the question stays as it was written)
+    const te = ov.querySelector('.ask-t'), sp = document.createElement('span'); sp.setAttribute('data-no-tr', ''); sp.textContent = tr(text); te.replaceChildren(sp);
+    const ok = ov.querySelector('.ask-ok'), no = ov.querySelector('.ask-no');
+    const done = v => { ov.classList.remove('on'); ok.onclick = no.onclick = ov.onclick = document.onkeydown = null; res(v); };
+    ok.onclick = () => done(true); no.onclick = () => done(false);
+    ov.onclick = e => { if (e.target === ov) done(false); };
+    document.onkeydown = e => { if (e.key === 'Escape') done(false); else if (e.key === 'Enter') done(true); };
+    ov.classList.add('on'); setTimeout(() => ok.focus(), 30);
+  });
+}
+
 function toast(t, bad = false) {
   const el = $('#toast');
   el.textContent = t; el.classList.toggle('bad', bad); el.classList.remove('hidden');
@@ -136,7 +156,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=86'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=87'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -430,7 +450,7 @@ function openRoom(code) {
     renderTurn(r);
     c.querySelector('#lr-x').onclick = closeModal;
     c.querySelector('#lr-close').onclick = async () => {
-      if (!confirm(`রুম ${r.code} বন্ধ করবে? সবার খেলা থেমে যাবে।`)) return;
+      if (!await askA(`রুম ${r.code} বন্ধ করবে? সবার খেলা থেমে যাবে।`)) return;
       await rpc('admin_close_room', { p_code: r.code, p_reason: c.querySelector('#lr-reason').value.trim() });
       toast('রুম বন্ধ করা হয়েছে');
       closeModal(); loadRooms();
@@ -540,14 +560,14 @@ async function openPlayer(id) {
       if (Math.abs(dlt) > 1000000) { toast('সংখ্যাটা অনেক বড়', true); return; }
       const reason = c.querySelector('#pp-reason').value.trim();
       if (!reason) { toast('কারণ লেখো, সব কয়েন বদল খাতায় কারণসহ থাকে', true); c.querySelector('#pp-reason').focus(); return; }
-      if (!confirm(`${raw(p.name)}-এর কয়েন ${dlt > 0 ? '+' : ''}${dlt} করবে?`)) return;
+      if (!await askA(`${raw(p.name)}-এর কয়েন ${dlt > 0 ? '+' : ''}${dlt} করবে?`)) return;
       try { await rpc('admin_adjust_coins', { p_user: p.id, p_delta: dlt, p_reason: reason }); } catch { return; }
       toast('কয়েন বদলানো হয়েছে'); openPlayer(p.id); if (tab === 'players') loadPlayers();
     };
     c.querySelector('#pp-nt-send').onclick = async () => {
       const title = c.querySelector('#pp-nt-title').value.trim(), body = c.querySelector('#pp-nt-body').value.trim();
       if (!title) { toast('শিরোনাম লেখো', true); return; }
-      if (!confirm(`${raw(p.name)}-কে এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
+      if (!await askA(`${raw(p.name)}-কে এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
       try { await rpc('admin_notify', { p_user: p.id, p_title: title, p_body: body, p_kind: 'admin' }); } catch { return; }
       toast('খবর পাঠানো হয়েছে'); c.querySelector('#pp-nt-title').value = ''; c.querySelector('#pp-nt-body').value = '';
     };
@@ -556,14 +576,14 @@ async function openPlayer(id) {
     delIn.oninput = () => { delBtn.disabled = delIn.value.trim().toUpperCase() !== String(p.code).toUpperCase(); };
     delBtn.onclick = async () => {
       if (delBtn.disabled) return;
-      if (!confirm(`${raw(p.name)} (${raw(p.code)})-কে চিরতরে মুছে ফেলবে? তার ${num(p.coins)} কয়েন আর সব হিসাব মুছে যাবে, ফেরানো যাবে না।`)) return;
+      if (!await askA(`${raw(p.name)} (${raw(p.code)})-কে চিরতরে মুছে ফেলবে? তার ${num(p.coins)} কয়েন আর সব হিসাব মুছে যাবে, ফেরানো যাবে না।`)) return;
       let r;
       try { r = await rpc('admin_delete_player', { p_user: p.id, p_code: delIn.value.trim() }); } catch { return; }
       if (!r || !r.ok) { toast(r && r.reason === 'is_admin' ? 'এডমিনকে এখান থেকে মোছা যায় না' : r && r.reason === 'code_mismatch' ? 'কোড মেলেনি' : 'খেলোয়াড় পাওয়া যায়নি', true); return; }
       toast(`${raw(p.name)}-কে মুছে ফেলা হয়েছে`); closeDrawer(); if (tab === 'players') loadPlayers();
     };
     c.querySelector('#pp-ban').onclick = async () => {
-      if (!confirm(p.banned ? `${raw(p.name)}-এর নিষেধ তুলে নেবে?` : `${raw(p.name)}-কে নিষেধ করবে? সে অনলাইন একাউন্ট আর কয়েন ব্যবহার করতে পারবে না, তার খোলা রুম বন্ধ হবে।`)) return;
+      if (!await askA(p.banned ? `${raw(p.name)}-এর নিষেধ তুলে নেবে?` : `${raw(p.name)}-কে নিষেধ করবে? সে অনলাইন একাউন্ট আর কয়েন ব্যবহার করতে পারবে না, তার খোলা রুম বন্ধ হবে।`)) return;
       await rpc('admin_ban', { p_user: p.id, p_banned: !p.banned });
       toast(p.banned ? 'নিষেধ তোলা হয়েছে' : 'নিষেধ করা হয়েছে'); openPlayer(p.id); if (tab === 'players') loadPlayers();
     };
@@ -690,7 +710,7 @@ async function loadReports() {
     if (done) done.onclick = async () => { await rpc('admin_report_done', { p_id: +row.dataset.id }); toast('দেখা হয়েছে'); loadReports(); };
     if (off) off.onclick = async () => { const turnOff = off.classList.contains('danger'); await rpc('admin_chat_off', { p_user: row.dataset.user, p_off: turnOff }); toast(turnOff ? 'এই খেলোয়াড়ের চ্যাট বন্ধ' : 'চ্যাট আবার চালু'); loadReports(); };
     const prm = row.querySelector('.prm'), poff = row.querySelector('.poff');   // v54: photos
-    if (prm) prm.onclick = async () => { if (!confirm('এই ছবিটা সরিয়ে দেবে? খেলোয়াড়ের প্রাণীর মুখ দেখাবে।')) return; await rpc('admin_remove_photo', { p_user: row.dataset.user, p_block: false }); toast('ছবি সরানো হয়েছে'); loadReports(); };
+    if (prm) prm.onclick = async () => { if (!await askA('এই ছবিটা সরিয়ে দেবে? খেলোয়াড়ের প্রাণীর মুখ দেখাবে।')) return; await rpc('admin_remove_photo', { p_user: row.dataset.user, p_block: false }); toast('ছবি সরানো হয়েছে'); loadReports(); };
     if (poff) poff.onclick = async () => { const turnOff = poff.classList.contains('danger'); if (turnOff) await rpc('admin_remove_photo', { p_user: row.dataset.user, p_block: true }); else await rpc('admin_photo_off', { p_user: row.dataset.user, p_off: false }); toast(turnOff ? 'ছবি সরানো হলো, নতুন ছবিও দিতে পারবে না' : 'আবার ছবি দিতে পারবে'); loadReports(); };
   });
 }
@@ -710,7 +730,7 @@ async function loadEvents() {
   $$('#event-list .item').forEach(it => {
     const e = list.find(x => String(x.id) === it.dataset.id);
     it.querySelector('.ed').onclick = () => editEvent(e);
-    it.querySelector('.del').onclick = async () => { if (!confirm(`"${raw(e.title)}" মুছে ফেলবে?`)) return; await q(sb.from('events').delete().eq('id', e.id)); toast('মুছে ফেলা হয়েছে'); loadEvents(); };
+    it.querySelector('.del').onclick = async () => { if (!await askA(`"${raw(e.title)}" মুছে ফেলবে?`)) return; await q(sb.from('events').delete().eq('id', e.id)); toast('মুছে ফেলা হয়েছে'); loadEvents(); };
   });
 }
 $('#btn-new-event').onclick = () => editEvent(null);
@@ -747,16 +767,16 @@ function editEvent(e) {
 }
 
 // ---------------------------------------------------------------- v57: the same words in English, Hindi and Urdu
-// Every piece of text players read (news, packs, pop-ups, events) can carry its own English, Hindi and Urdu.
-// A player sees their own language, or the Bangla where that language is left empty.
-const TR_LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['ur', 'اردو']];
+// Every piece of text players read (news, packs, pop-ups, events) can carry its own English, Hindi, Urdu and (v87) Arabic.
+// A player sees their own language; where it is empty, the English, then the Bangla.
+const TR_LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['ur', 'اردو'], ['ar', 'العربية']];
 function trBox(fields, tr) {
   tr = tr || {};
   const has = TR_LANGS.some(([l]) => tr[l] && Object.values(tr[l]).some(Boolean));
-  return `<details class="tr-box"${has ? ' open' : ''}><summary>🌐 অন্য ভাষায়: <span data-no-tr>English · हिन्दी · اردو</span><em class="tr-n"></em></summary>
-    <p class="hint">যে ভাষা খালি থাকবে, সেই ভাষার খেলোয়াড় বাংলা লেখাটাই দেখবে।</p>
+  return `<details class="tr-box"${has ? ' open' : ''}><summary>🌐 অন্য ভাষায়: <span data-no-tr>English · हिन्दी · اردو · العربية</span><em class="tr-n"></em></summary>
+    <p class="hint">যে ভাষা খালি থাকবে, সেই ভাষার খেলোয়াড় ইংরেজিটা দেখবে, ইংরেজিও খালি থাকলে বাংলা।</p>
     <div class="tr-langs">${TR_LANGS.map(([l, name]) => `<div class="tr-lang" data-l="${l}"><b data-no-tr>${name}</b>${fields.map(([f, lb, max, area]) => {
-      const val = esc((tr[l] || {})[f] || ''), dir = l === 'ur' ? 'rtl' : 'auto';
+      const val = esc((tr[l] || {})[f] || ''), dir = l === 'ur' || l === 'ar' ? 'rtl' : 'auto';
       return `<label>${lb}${area ? `<textarea data-tr-l="${l}" data-tr-f="${f}" maxlength="${max}" rows="2" dir="${dir}">${val}</textarea>` : `<input data-tr-l="${l}" data-tr-f="${f}" maxlength="${max}" dir="${dir}" value="${val}">`}</label>`;
     }).join('')}</div>`).join('')}</div></details>`;
 }
@@ -767,7 +787,7 @@ function readTr(box) {
 }
 // a language with other words but no title would show half Bangla: ask for the title
 function trMissing(tr) { return TR_LANGS.filter(([l]) => tr[l] && !tr[l].title).map(([, n]) => n); }
-function trCount(box) { if (!box) return; const t = readTr(box), n = TR_LANGS.filter(([l]) => t[l] && t[l].title).length; const em = box.querySelector('.tr-n'); if (em) em.textContent = num(n) + '/' + num(3); }
+function trCount(box) { if (!box) return; const t = readTr(box), n = TR_LANGS.filter(([l]) => t[l] && t[l].title).length; const em = box.querySelector('.tr-n'); if (em) em.textContent = num(n) + '/' + num(TR_LANGS.length); }
 function trWire(box) { if (!box) return; box.addEventListener('input', () => trCount(box)); trCount(box); }
 
 // ---------------------------------------------------------------- coin packs (the shop) and the free-coin ad
@@ -803,7 +823,7 @@ async function loadOffers() {
       try { for (let k = 0; k < order.length; k++) if (order[k].sort !== k + 1) await q(sb.from('offers').update({ sort: k + 1 }).eq('id', order[k].id)); } catch { return; }
       loadOffers();
     });
-    card.querySelector('.del').onclick = async () => { if (!confirm(`${num(o.coins)} কয়েনের প্যাক মুছে ফেলবে? এর বদলে সুইচ দিয়ে লুকিয়েও রাখা যায়।`)) return; await q(sb.from('offers').delete().eq('id', o.id)); toast('মুছে ফেলা হয়েছে'); loadOffers(); };
+    card.querySelector('.del').onclick = async () => { if (!await askA(`${num(o.coins)} কয়েনের প্যাক মুছে ফেলবে? এর বদলে সুইচ দিয়ে লুকিয়েও রাখা যায়।`)) return; await q(sb.from('offers').delete().eq('id', o.id)); toast('মুছে ফেলা হয়েছে'); loadOffers(); };
   });
 }
 async function loadAdCard() {
@@ -911,7 +931,7 @@ async function loadPopups() {
       try { await q(sb.from('popups').update({ active: e.target.checked }).eq('id', p.id)); } catch { e.target.checked = !e.target.checked; return; }
       toast(e.target.checked ? 'চালু হয়েছে' : 'বন্ধ হয়েছে'); loadPopups();
     };
-    it.querySelector('.del').onclick = async () => { if (!confirm(`"${raw(p.title)}" পপআপ মুছে ফেলবে? এর বদলে বন্ধ করে রাখাও যায়।`)) return; await q(sb.from('popups').delete().eq('id', p.id)); toast('মুছে ফেলা হয়েছে'); loadPopups(); };
+    it.querySelector('.del').onclick = async () => { if (!await askA(`"${raw(p.title)}" পপআপ মুছে ফেলবে? এর বদলে বন্ধ করে রাখাও যায়।`)) return; await q(sb.from('popups').delete().eq('id', p.id)); toast('মুছে ফেলা হয়েছে'); loadPopups(); };
   });
 }
 $('#btn-new-popup').onclick = () => editPopup(null);
@@ -994,7 +1014,7 @@ $('#notify-form').addEventListener('submit', async e => {
   if (!title) return;
   const tr = readTr($('#nt-tr'));
   if (trMissing(tr).length) { toast('এই ভাষায় শিরোনামও লেখো: ' + trMissing(tr).join(', '), true); return; }
-  if (!confirm(`${who} এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
+  if (!await askA(`${who} এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
   let nid = null;
   try { nid = await rpc('admin_notify', { p_user: user, p_title: title, p_body: body, p_kind: kind, p_tr: tr }); } catch { return; }
   let note = 'খবর পাঠানো হয়েছে।';
@@ -1063,7 +1083,7 @@ async function loadSent() {
 }
 
 $('#btn-double-hour') && ($('#btn-double-hour').onclick = async () => {
-  if (!confirm('এখন থেকে ১ ঘণ্টা সবার খেলার কয়েন ডাবল হবে। চালু করবে?')) return;
+  if (!await askA('এখন থেকে ১ ঘণ্টা সবার খেলার কয়েন ডাবল হবে। চালু করবে?')) return;
   const now = new Date();
   await q(sb.from('events').insert({ title: 'ডাবল কয়েন ঘণ্টা', body: 'এই এক ঘণ্টা খেলায় কয়েন ডাবল!', emoji: '⚡', starts_at: now.toISOString(), ends_at: new Date(now.getTime() + 3600e3).toISOString(), coin_multiplier: 2, daily_bonus_extra: 0, active: true }));
   toast('ডাবল কয়েন ঘণ্টা চালু হলো'); loadEvents();
@@ -1107,7 +1127,7 @@ $('#turn-save').onclick = async () => {
   } catch (e) { $('#turn-msg').textContent = 'সেভ হলো না: ' + (e.message || e); }
 };
 $('#turn-clear').onclick = async () => {
-  if (!confirm('দুটো TURN চাবিই মুছে ফেলবে? তখন ভয়েস শুধু সরাসরি জোড়ায় চলবে।')) return;
+  if (!await askA('দুটো TURN চাবিই মুছে ফেলবে? তখন ভয়েস শুধু সরাসরি জোড়ায় চলবে।')) return;
   try {
     await rpc('admin_set_secret', { p_key: 'cf_turn_key_id', p_value: '' });
     showTurn(await rpc('admin_set_secret', { p_key: 'cf_turn_key_api_token', p_value: '' }));
@@ -1242,7 +1262,7 @@ $('#sms-save').onclick = async () => {
   }
 };
 $('#sms-clear').onclick = async () => {
-  if (!confirm('API key আর Hook secret মুছে ফেলবে? তখন ফোনে কোড যাবে না।')) return;
+  if (!await askA('API key আর Hook secret মুছে ফেলবে? তখন ফোনে কোড যাবে না।')) return;
   try { showSms(await rpc('admin_set_sms', { p: {}, p_clear: true })); $('#sms-msg').textContent = 'চাবি মুছে ফেলা হয়েছে।'; }
   catch (e) { $('#sms-msg').textContent = 'হলো না: ' + (e.message || e); }
 };

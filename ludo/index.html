@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
-<link rel="stylesheet" href="style.css?v=86">
+<link rel="stylesheet" href="style.css?v=87">
 </head>
 <body>
 <script>/* v59: in the Android app the ad strip's slot is ready before the first frame, so nothing jumps */try{if(localStorage.getItem('ludo:ad-slot')==='1'&&window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){var h=+localStorage.getItem('ludo:banner-h');document.documentElement.style.setProperty('--banner-h',(h>=32&&h<=120?h:60)+'px');document.body.classList.add('has-banner')}}catch(e){}</script>
@@ -22,6 +22,7 @@
   <div class="sp-word"><span class="sp-w1">লুডু</span><span class="sp-w2">আড্ডা</span></div>
   <div class="sp-bar"><i></i></div>
 </div>
+<script>/* v87: the opening screen shows the game's name in the player's language before anything else loads */try{var L=JSON.parse(localStorage.getItem('ludo:lang')||'null');if(!L){var nl=navigator.language||'bn',tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'';L=/^bn\b/i.test(nl)||/Dhaka/.test(tz)?'bn':/^hi\b/i.test(nl)?'hi':/^ur\b/i.test(nl)?'ur':/^ar\b/i.test(nl)?'ar':/Kolkata|Calcutta/.test(tz)?'bn':'en';}var N={en:['Ludo','Adda'],hi:['लूडो','अड्डा'],ur:['لوڈو','اڈا'],ar:['لودو','أدا']}[L];if(N){var w=document.querySelectorAll('#splash .sp-word span');w[0].textContent=N[0];w[1].textContent=N[1];document.documentElement.lang=L;if(L==='ur'||L==='ar')document.documentElement.classList.add('rtl');document.title=N.join(' ');}}catch(e){}</script>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="app">
 
@@ -482,9 +483,18 @@
   <div class="overlay hidden" id="ov-msg">
     <div class="sheet"><p id="msg-text"></p><button class="primary" id="msg-ok">ঠিক আছে</button></div>
   </div>
+  <!-- v87: the game's own question box, in place of the browser's confirm and prompt -->
+  <div class="overlay hidden" id="ov-ask">
+    <div class="sheet ask-card" role="alertdialog" aria-modal="true" aria-labelledby="ask-text">
+      <div class="ask-ic" id="ask-ic">❓</div>
+      <p id="ask-text"></p>
+      <input id="ask-in" class="hidden" autocomplete="off" spellcheck="false">
+      <div class="ask-acts"><button id="ask-no">বাতিল</button><button class="primary" id="ask-ok">ঠিক আছে</button></div>
+    </div>
+  </div>
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=86"></script>
+<script type="module" src="src/app.js?v=87"></script>
 </body>
 </html>

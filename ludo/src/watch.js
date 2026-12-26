@@ -7,7 +7,7 @@
 // Ludo is a game of mistakes: nobody watching may tell a player which piece to move. So the cheer
 // lines are plain encouragement, there is no way to point at a piece, and the watchers' chat stays
 // among the watchers.
-import { cleanChat, CHAT_GAP, CHAT_BURST } from './chat.js?v=86';
+import { cleanChat, CHAT_GAP, CHAT_BURST } from './chat.js?v=87';
 
 export const WATCH_MAX = 20;               // watchers at one game
 export const CHEER_GAP = 6000;             // ms between two cheers from one watcher

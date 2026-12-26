@@ -1,6 +1,27 @@
 // English for Ludo Adda: each Bangla phrase the game shows, and its English.
 // Made from the phrases in the game's own files; a phrase missing here stays in Bangla.
 export default {
+  // v87: the game's own pop-ups and texts that were missing
+  "Google Play Games দিয়ে":"With Google Play Games",
+  "আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?":"Nobody else can be found. Fill the other seats with AI and start?",
+  "সরাও":"Remove",
+  "Online pay দিয়ে কেনা কয়েন তোমার একাউন্টে যোগ হবে, অ্যাপেও একই একাউন্টে দেখবে। কয়েন টাকায় তোলা যায় না, অন্যকে পাঠানো যায় না।":"Coins bought with Online pay go to your account, and you'll see them in the app on the same account. Coins can't be cashed out or sent to anyone.",
+  "Online pay দিয়ে কেনার আগে Google বা ফোন নম্বর দিয়ে লগইন করো, যাতে কয়েন তোমার একাউন্টে থাকে আর অ্যাপেও একই একাউন্টে পাও।":"Before buying with Online pay, sign in with Google or your phone number, so the coins stay on your account and you get them in the app too.",
+  "Online pay-এর পেজ খুলছে…":"Opening the Online pay page…",
+  "Online pay দিয়ে কেনা এখন বন্ধ আছে।":"Buying with Online pay is off right now.",
+  "Online pay-এর সাথে যোগাযোগ হলো না। একটু পরে আবার চেষ্টা করো।":"Couldn't reach Online pay. Try again in a moment.",
+  "Online pay পেমেন্ট দেখা হচ্ছে…":"Checking the Online pay payment…",
+  "Online pay পেমেন্ট বাতিল হয়েছে। টাকা কাটা গেলে ট্রানজেকশন আইডিসহ আমাদের জানাও।":"The Online pay payment was cancelled. If money was taken, tell us with the transaction ID.",
+  "এই পেমেন্ট দিয়ে আগেই কয়েন নেওয়া হয়েছে।":"Coins were already given for this payment.",
+  "ট্রানজেকশন:":"Transaction:",
+  "Online pay পেমেন্ট বাতিল হয়েছে। ভুল করে টাকা কাটা গেলে ট্রানজেকশন আইডিসহ আমাদের জানাও।":"The Online pay payment was cancelled. If money was taken by mistake, tell us with the transaction ID.",
+  "ফোন বদলালে কয়েন হারাতে পারো":"You could lose your coins if you change phones",
+  "লগইন এখনো চালু হয়নি। এই ফোনে খেলা চালিয়ে যাও, কিছু হারাবে না।":"Sign-in isn't on yet. Keep playing on this phone, you won't lose anything.",
+  "Play Games খোলা গেল না। একটু পরে আবার চেষ্টা করো।":"Couldn't open Play Games. Try again in a moment.",
+  "Play Games দিয়ে লগইন এখনো চালু হয়নি।":"Signing in with Play Games isn't on yet.",
+  "Play Games দিয়ে লগইন হলো না। একটু পরে আবার চেষ্টা করো।":"Couldn't sign in with Play Games. Try again in a moment.",
+  "তোমার একাউন্ট, কয়েন, লেভেল, বন্ধু আর খেলার সব হিসাব চিরতরে মুছে যাবে। কেনা কয়েনও ফেরত আসবে না। মুছে ফেলবে?":"Your account, coins, level, friends and all your game records will be deleted for good. Bought coins won't come back either. Delete?",
+  "কপি করো:":"Copy this:",
   // v84: places at the end of a game with three or four players
   "১ম":"1st",
   "২য়":"2nd",
@@ -1105,6 +1126,8 @@ export default {
 
 // whole patterns, tried before single phrases (for word order Bangla and English don't share)
 export const rules = [
+  // v87: the delete-account check asks for the word in the player's language
+  [/^নিশ্চিত হতে নিচে "মুছে ফেলো" লেখো$/g, "To confirm, type \"Delete\" below"],
   // v84: places (1st, 2nd, ...) first, then the lines that name a place
   [/(?<![০-৯\d])(১ম)(?![\u0980-\u09FF])/g, "1st"],
   [/(?<![০-৯\d])(২য়)(?![\u0980-\u09FF])/g, "2nd"],

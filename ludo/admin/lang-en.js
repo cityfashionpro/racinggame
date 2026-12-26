@@ -1,6 +1,7 @@
 // v55: English for the Ludo Adda admin panel: each Bangla phrase the panel shows, and its English.
 // Made from the phrases in admin.js and index.html; a phrase missing here stays in Bangla.
 export default {
+  "যে ভাষা খালি থাকবে, সেই ভাষার খেলোয়াড় ইংরেজিটা দেখবে, ইংরেজিও খালি থাকলে বাংলা।":"Players whose language is left empty see the English, or the Bangla if English is empty too.",
   // v86: deleting a player
   "একাউন্ট, কয়েন, কয়েনের খাতা, খেলা, বন্ধু আর কেনাকাটার হিসাব সব মুছে যাবে। এটা আর ফেরানো যাবে না। শুধু খেলা আটকাতে চাইলে নিষেধ করাই যথেষ্ট।":"The account, coins, coin ledger, games, friends and purchase records will all be deleted. This can't be undone. To only stop them playing, a ban is enough.",
   "একাউন্ট, কয়েন, কয়েনের খাতা, খেলা, বন্ধু আর কেনাকাটার হিসাব সব মুছে যাবে":"The account, coins, coin ledger, games, friends and purchase records will all be deleted",

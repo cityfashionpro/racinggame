@@ -38,12 +38,16 @@ function trRun(run) {
   return out.join(' ');
 }
 // translate one string (Bangla in, the panel's language out)
+// v87: Bangla letters like য় can be stored in two ways; both sides are compared in one form
+const nfcKeys = o => { const out = {}; for (const k in o) out[k.normalize('NFC')] = o[k]; return out; };
+const nfcRules = rs => rs.map(([re, to]) => [new RegExp(re.source.normalize('NFC'), re.flags), to]);
 export function tr(s) {
   if (lang === 'bn' || s == null) return s;
-  s = String(s);
+  s = String(s).normalize('NFC');
   if (!HAS_BN.test(s)) return s;
   const t = s.trim();
   if (whole[t] != null) return s.replace(t, whole[t]);
+  if (dict[t] != null) return s.replace(t, dict[t]);   // v87: a whole text in the dictionary, also one with English words in it
   // words between the isolate marks (a name, a news title) are kept as written
   const keep = [];
   s = s.replace(/\u2068([^\u2069]*)\u2069/g, (m, w) => '\uE000' + (keep.push(w) - 1) + '\uE001');
@@ -75,8 +79,8 @@ export async function startLang() {
   document.documentElement.lang = l;
   if (l === 'en') {
     // the game's own English fills in item names and game words the panel shows from the database
-    const [mod, game] = await Promise.all([import('./lang-en.js?v=86'), import('../src/lang/en.js?v=86').catch(() => ({}))]);
-    dict = { ...(game.default || {}), ...mod.default }; whole = mod.whole || {}; rules = mod.rules || [];
+    const [mod, game] = await Promise.all([import('./lang-en.js?v=87'), import('../src/lang/en.js?v=87').catch(() => ({}))]);
+    dict = nfcKeys({ ...(game.default || {}), ...mod.default }); whole = nfcKeys(mod.whole || {}); rules = nfcRules(mod.rules || []);
     lang = 'en';
     window.confirm = m => _confirm(tr(m));
     window.prompt = (m, d) => _prompt(tr(m), d);

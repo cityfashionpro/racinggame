@@ -256,9 +256,16 @@ export function flag(cc) {
   return String.fromCodePoint(...[...cc].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
 }
 const COL = { bn: 1, en: 2, hi: 3, ur: 4 };
+// v87: a language without its own column (Arabic) takes the phone's own name for the country in that language
+const DN = {};
+function intlName(cc, lang) {
+  try { if (!DN[lang]) DN[lang] = new Intl.DisplayNames([lang], { type: 'region' }); const n = DN[lang].of(cc); return n && n !== cc ? n : ''; } catch { return ''; }
+}
 export function countryName(cc, lang = 'bn') {
   const c = COUNTRIES.find(x => x[0] === cc);
-  return c ? (c[COL[lang] || 2] || c[2]) : '';
+  if (!c) return '';
+  if (!COL[lang]) return intlName(cc, lang) || c[2];
+  return c[COL[lang]] || c[2];
 }
 // a first guess from the phone's language and time zone
 export function guessCountry() {

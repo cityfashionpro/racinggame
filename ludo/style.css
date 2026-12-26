@@ -2157,3 +2157,14 @@ html:not([lang="bn"]) .result li::before { content: counter(p); }
   background: radial-gradient(circle at 36% 30%, #fffbe0, #ffd84a 45%, #e08a00);
   clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
 .sp-die b:nth-child(3)::after { display: none; }
+
+/* v87: the game's own question box (in place of the browser's confirm and prompt) */
+#ov-ask { z-index: 80; }
+.ask-card { text-align: center; gap: 12px; width: min(340px, 100%); }
+.ask-card .ask-ic { width: 64px; height: 64px; margin: -54px auto 0; border-radius: 50%; display: grid; place-items: center; font-size: 32px; background: linear-gradient(180deg, #fff3b0, #ffc23d); box-shadow: 0 5px 0 #b06d00, 0 10px 24px #0006; border: 3px solid #fff; }
+.ask-card #ask-text { margin: 4px 0 2px; font-size: 16px; line-height: 1.5; color: var(--ink); white-space: pre-line; }
+.ask-card #ask-in { width: 100%; padding: 12px 14px; border-radius: 14px; border: 2px solid #d8d0f0; background: #fff; font: inherit; font-size: 16px; color: var(--ink); text-align: center; }
+.ask-card #ask-in:focus { outline: none; border-color: #8b5cf6; }
+.ask-card .ask-acts { display: flex; gap: 10px; }
+.ask-card .ask-acts button { flex: 1; min-height: 48px; }
+.ask-card .ask-acts button.danger { background: linear-gradient(180deg, #ff6b7f, #e11d48); color: #fff; border: 0; box-shadow: 0 4px 0 #9f1239; font-weight: 700; }

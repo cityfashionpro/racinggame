@@ -83,9 +83,9 @@ Deno.serve(async req => {
     const userId = segment === 'one' ? String(b.user_id || '') : null;
     if (!title || title.length > 120 || body.length > 500) return json({ ok: false, reason: 'bad request' }, 400);
     if (segment === 'one' && !/^[0-9a-f-]{36}$/i.test(userId || '')) return json({ ok: false, reason: 'no player' }, 400);
-    // v57: the same news in English, Hindi and Urdu, for phones set to those languages
+    // v57: the same news in English, Hindi and Urdu (v87: and Arabic), for phones set to those languages
     const words: Record<string, { title: string; body: string }> = {};
-    if (b.tr && typeof b.tr === 'object') for (const l of ['en', 'hi', 'ur']) {
+    if (b.tr && typeof b.tr === 'object') for (const l of ['en', 'hi', 'ur', 'ar']) {
       const x = b.tr[l];
       const t = x && typeof x.title === 'string' ? x.title.trim().slice(0, 120) : '';
       if (t) words[l] = { title: t, body: typeof x.body === 'string' ? x.body.trim().slice(0, 500) : body };
@@ -105,7 +105,8 @@ Deno.serve(async req => {
       // 20 at a time, so a big list doesn't flood Google
       for (let i = 0; i < rows.length; i += 20) {
         await Promise.all(rows.slice(i, i + 20).map(async (r: { id: string; push_token: string; lang?: string }) => {
-          const w = (r.lang && words[r.lang]) || { title, body };
+          // v87: a phone in another language with no words of its own gets the English, then the Bangla
+          const w = (r.lang && words[r.lang]) || (r.lang && r.lang !== 'bn' && words.en) || { title, body };
           const notification: Record<string, string> = { title: w.title, body: w.body };
           if (image) notification.image = image;
           const res = await fetch(send, {

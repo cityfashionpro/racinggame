@@ -556,3 +556,10 @@ button.more { margin: 10px auto 2px; display: block; }
 .tr-lang label { font-size: 12px; }
 .tr-lang textarea { resize: vertical; }
 @media (max-width: 900px) { .tr-langs { grid-template-columns: 1fr; } }
+
+/* v87: the panel's own question box */
+.ask-ov { position: fixed; inset: 0; z-index: 200; display: none; place-items: center; padding: 20px; background: #05081599; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.ask-ov.on { display: grid; animation: fade .2s ease; }
+.ask-ov .ask-box { width: min(440px, 100%); padding: 22px; border-radius: 20px; display: flex; flex-direction: column; gap: 16px; background: #1b1830; border: 1px solid var(--line); box-shadow: 0 30px 70px #000c; }
+.ask-ov .ask-t { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-line; }
+.ask-ov .acts { display: flex; gap: 10px; justify-content: flex-end; }
