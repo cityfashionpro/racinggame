@@ -2168,3 +2168,10 @@ html:not([lang="bn"]) .result li::before { content: counter(p); }
 .ask-card .ask-acts { display: flex; gap: 10px; }
 .ask-card .ask-acts button { flex: 1; min-height: 48px; }
 .ask-card .ask-acts button.danger { background: linear-gradient(180deg, #ff6b7f, #e11d48); color: #fff; border: 0; box-shadow: 0 4px 0 #9f1239; font-weight: 700; }
+
+/* v89: the privacy and terms links on the home page (Google checks that the home page links them) */
+.h-legal { position: relative; z-index: 2; margin: 2px 0 0; font-size: 11px; line-height: 1.3; text-align: center; color: #ffffff99; }
+.h-legal a { color: inherit; text-decoration: none; }
+.h-legal a:hover, .h-legal a:focus-visible { color: #fff; text-decoration: underline; }
+.nojs { position: fixed; inset: 0; z-index: 9999; padding: 32px 20px; background: #160e3d; color: #fff; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+.nojs a { color: #ffd04a; }
