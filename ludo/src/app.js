@@ -1,25 +1,25 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=84';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=84';
-import { Board, PAL } from './board.js?v=84';
-import { sfx, sound, setSound } from './sound.js?v=84';
-import { chooseMove } from './bot.js?v=84';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=84';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=84';
-import { music } from './music.js?v=84';
-import { VoiceHost, VoiceClient } from './voice.js?v=84';
-import { cloud } from './cloud.js?v=84';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=84';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=84';
-import * as FV from './funvoice.js?v=84';
-import { CONFIG } from './config.js?v=84';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=84';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=84';
-import { probe, Door } from './match.js?v=84';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=84';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=84';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=84';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=84';
+import * as R from './rules.js?v=85';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=85';
+import { Board, PAL } from './board.js?v=85';
+import { sfx, sound, setSound } from './sound.js?v=85';
+import { chooseMove } from './bot.js?v=85';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=85';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=85';
+import { music } from './music.js?v=85';
+import { VoiceHost, VoiceClient } from './voice.js?v=85';
+import { cloud } from './cloud.js?v=85';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=85';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=85';
+import * as FV from './funvoice.js?v=85';
+import { CONFIG } from './config.js?v=85';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=85';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=85';
+import { probe, Door } from './match.js?v=85';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=85';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=85';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=85';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=85';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -3660,9 +3660,9 @@ function openAuth(view = 'main', opt = {}) {
       const g = box.querySelector('#au-google');
       if (g) g.onclick = () => authRun(box, g, async () => {
         // the app with a client id: Android's account sheet, the token goes straight to Supabase
-        if (googleOneTap.native() && gClient()) {
+        if (googleOneTap.native() && gClient() && !gNativeBroken()) {
           let r = null, failed = false;
-          try { r = await googleOneTap.nativeSignIn(gClient(), false); } catch (e) { console.warn('google sheet', e); failed = true; const er = box.querySelector('.auth-err'); if (er) er.textContent = 'ব্রাউজারে Google খুলছে…'; }
+          try { r = await googleOneTap.nativeSignIn(gClient(), false); } catch (e) { console.warn('google sheet', e); failed = true; gNativeFailed(e); const er = box.querySelector('.auth-err'); if (er) er.textContent = 'ব্রাউজারে Google খুলছে…'; }
           // v81: one button does both: a Google account that already has a game account signs straight in to it
           if (r) { await googleDone(r, { switchOk: true, from: 'button' }); return; }
           if (!failed) return;   // the player closed Google's sheet
@@ -3789,7 +3789,7 @@ function openAuth(view = 'main', opt = {}) {
       g.onclick = () => authRun(box, g, async () => {
         const t = opt.token ? opt : null;
         if (t) { await cloud.googleToken(t.token, t.nonce, { switchOk: true }); return; }
-        if (googleOneTap.native() && gClient()) { const r = await googleOneTap.nativeSignIn(gClient(), false); if (r) await cloud.googleToken(r.token, r.nonce, { switchOk: true }); return; }
+        if (googleOneTap.native() && gClient() && !gNativeBroken()) { let r = null; try { r = await googleOneTap.nativeSignIn(gClient(), false); } catch (e) { gNativeFailed(e); } if (r) { await cloud.googleToken(r.token, r.nonce, { switchOk: true }); return; } if (!gNativeBroken()) return; }
         await cloud.signInGoogle();
       });
     });
@@ -3821,13 +3821,18 @@ async function googleDone(r, { switchOk, from }) {
 // a guest on the menu: returning players go straight in; a player with a game behind them is offered
 // Google's own one-tap box (app: Android's sheet, at most every 3 days; website: Google's box, which
 // Google itself holds back after a "no")
+// v85: when Android's own Google sheet refuses this app (Google Cloud doesn't know the app's signing key yet),
+// this phone remembers it for this app version and goes straight to Google in the browser: one account pick,
+// not two in a row. A new app version tries Android's sheet again.
+const gNativeBroken = () => { const f = store.get('gnfail'); return !!f && f.v === (appInfo.info.version || '') + ':' + (appInfo.info.build | 0); };
+function gNativeFailed(e) { store.set('gnfail', { v: (appInfo.info.version || '') + ':' + (appInfo.info.build | 0), why: String((e && (e.message || e.code)) || e).slice(0, 120), t: Date.now() }); }
 async function autoGoogle() {
   if (gTried || !C.on() || !cloud.isGuest() || !gClient() || !gAutoOn() || curScreen !== 'home') return;
   if ($$('.overlay:not(.hidden)').length) return;
   gTried = true;
   const played = (PROFILE.stats && PROFILE.stats.played) || 0;
   try {
-    if (googleOneTap.native()) {
+    if (googleOneTap.native() && !gNativeBroken()) {
       let r = await googleOneTap.nativeSignIn(gClient(), true);   // only accounts that signed in here before
       if (!r && played > 0 && Date.now() - (+store.get('gAsk') || 0) > 3 * 864e5 && curScreen === 'home' && !$$('.overlay:not(.hidden)').length) {
         store.set('gAsk', Date.now());
