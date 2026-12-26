@@ -19,7 +19,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
-<link rel="stylesheet" href="style.css?v=90">
+<link rel="stylesheet" href="style.css?v=91">
 </head>
 <body>
 <noscript><div class="nojs"><h1>Ludo Adda</h1><p>Play Ludo online with friends: 1 vs 1, 2 vs 2, 3 or 4 players, against the AI or everyone on one phone. Ludo Adda needs JavaScript to run.</p><p><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="delete-account.html">Delete your account</a></p></div></noscript>
@@ -34,6 +34,24 @@
   <div class="sp-bar"><i></i></div>
 </div>
 <script>/* v87: the opening screen shows the game's name in the player's language before anything else loads */try{var L=JSON.parse(localStorage.getItem('ludo:lang')||'null');if(!L){var nl=navigator.language||'bn',tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'';L=/^bn\b/i.test(nl)||/Dhaka/.test(tz)?'bn':/^hi\b/i.test(nl)?'hi':/^ur\b/i.test(nl)?'ur':/^ar\b/i.test(nl)?'ar':/Kolkata|Calcutta/.test(tz)?'bn':'en';}var N={en:['Ludo','Adda'],hi:['लूडो','अड्डा'],ur:['لوڈو','اڈا'],ar:['لودو','أدا']}[L];if(N){var w=document.querySelectorAll('#splash .sp-word span');w[0].textContent=N[0];w[1].textContent=N[1];document.documentElement.lang=L;if(L==='ur'||L==='ar')document.documentElement.classList.add('rtl');document.title=N.join(' ');}}catch(e){}</script>
+<!-- v91: what Ludo Adda is, for everyone and for Google's review: beside the game on wide screens, and from the "About" link -->
+<aside class="site-about" id="site-about" data-no-tr lang="en" dir="ltr" aria-labelledby="sa-h">
+  <button class="sa-x" id="sa-x" type="button" aria-label="Close">✕</button>
+  <h1 id="sa-h">Ludo Adda</h1>
+  <p class="sa-lead">Ludo Adda is a free online multiplayer Ludo game. Play the classic board game with friends in a private room, get matched with players online, play against computer players, or pass one phone around. It runs in any web browser, and there is an Android app.</p>
+  <h2>What you can do</h2>
+  <ul>
+    <li>Play 1 vs 1, 2 vs 2, or with 3 or 4 players.</li>
+    <li>Create a room and share its code with friends, or join a quick match.</li>
+    <li>Play offline against computer players (marked "AI"), at easy, normal or hard level.</li>
+    <li>Chat with players at your table, add friends and earn virtual coins.</li>
+    <li>Use the game in Bangla, English, Hindi, Urdu or Arabic.</li>
+  </ul>
+  <h2>Why you can sign in with Google</h2>
+  <p>Signing in is optional; you can play as a guest. Google Sign-In is used only to create your Ludo Adda account and sign you in, so your coins, level and friends are saved and you can continue on any phone. From Google we receive only your name, email address and profile picture. We never see your password, we don't read your Gmail, contacts or files, and we don't post anything for you or sell your data.</p>
+  <p>Coins are virtual, for fun only, and can't be cashed out. The computer players are simple Ludo opponents; Ludo Adda does not create images of people or use generative AI.</p>
+  <p class="sa-links"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="delete-account.html">Delete your account</a></p>
+</aside>
 <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="app">
 
@@ -56,8 +74,8 @@
         <div class="event-strip hidden" id="event-strip"></div>
         <div class="hero">
       <div class="hero-stage" id="hero-stage"></div>
-      <h1 class="wordmark"><span class="w1">লুডু</span><span class="w2">আড্ডা</span></h1>
-      <p class="h-legal"><a href="privacy.html" target="_blank" rel="noopener">গোপনীয়তা নীতি</a> · <a href="terms.html" target="_blank" rel="noopener">ব্যবহারের নিয়ম</a></p>
+      <div class="wordmark" role="heading" aria-level="2"><span class="w1">লুডু</span><span class="w2">আড্ডা</span></div>
+      <p class="h-legal"><a href="#about" id="h-about">লুডু আড্ডা সম্পর্কে</a> · <a href="privacy.html" target="_blank" rel="noopener">গোপনীয়তা নীতি</a> · <a href="terms.html" target="_blank" rel="noopener">ব্যবহারের নিয়ম</a></p>
     </div>
       </div>
       <aside class="rail rail-r">
@@ -507,6 +525,6 @@
   <div class="netbar hidden" id="netbar"></div>
 </div>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/app.js?v=90"></script>
+<script type="module" src="src/app.js?v=91"></script>
 </body>
 </html>

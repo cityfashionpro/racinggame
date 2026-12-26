@@ -1,6 +1,7 @@
 // English for Ludo Adda: each Bangla phrase the game shows, and its English.
 // Made from the phrases in the game's own files; a phrase missing here stays in Bangla.
 export default {
+  "লুডু আড্ডা সম্পর্কে":"About Ludo Adda",
   // v87: the game's own pop-ups and texts that were missing
   "Google Play Games দিয়ে":"With Google Play Games",
   "আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?":"Nobody else can be found. Fill the other seats with AI and start?",

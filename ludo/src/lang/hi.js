@@ -1,6 +1,7 @@
 // Hindi for Ludo Adda: each Bangla phrase the game shows, and its Hindi.
 // Made from en.js (same keys); a phrase missing here stays in Bangla.
 export default {
+  "লুডু আড্ডা সম্পর্কে":"लूडो अड्डा के बारे में",
   // v87: the game's own pop-ups and texts that were missing
   "Google Play Games দিয়ে":"Google Play Games से",
   "আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?":"और कोई नहीं मिल रहा। बाकी सीटों पर AI बैठाकर शुरू करें?",

@@ -1,6 +1,7 @@
 // Urdu for Ludo Adda: each Bangla phrase the game shows, and its Urdu.
 // Made from en.js (same keys); a phrase missing here stays in Bangla.
 export default {
+  "লুডু আড্ডা সম্পর্কে":"لوڈو اڈا کے بارے میں",
   // v87: the game's own pop-ups and texts that were missing
   "Google Play Games দিয়ে":"Google Play Games سے",
   "আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?":"اور کوئی نہیں مل رہا۔ باقی سیٹوں پر AI بٹھا کر شروع کریں؟",

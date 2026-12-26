@@ -1,6 +1,7 @@
 // Arabic for Ludo Adda (v83): each Bangla phrase the game shows, and its Arabic.
 // Made from en.js (same keys); a phrase missing here stays in Bangla. Arabic reads right to left.
 export default {
+  "লুডু আড্ডা সম্পর্কে":"عن لودو أدا",
   // v87: the game's own pop-ups and texts that were missing
   "Google Play Games দিয়ে":"عبر Google Play Games",
   "আর কাউকে পাওয়া যাচ্ছে না। বাকি ঘরে AI বসিয়ে শুরু করবে?":"لا يوجد لاعبون آخرون. هل تبدأ مع الذكاء الاصطناعي في المقاعد الباقية؟",
