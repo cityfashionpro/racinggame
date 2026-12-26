@@ -1,25 +1,26 @@
 // লুডু আড্ডা: screens, local play and online play over PeerJS (WebRTC).
-import * as R from './rules.js?v=91';
-import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=91';
-import { Board, PAL } from './board.js?v=91';
-import { sfx, sound, setSound } from './sound.js?v=91';
-import { chooseMove } from './bot.js?v=91';
-import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=91';
-import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=91';
-import { music } from './music.js?v=91';
-import { VoiceHost, VoiceClient } from './voice.js?v=91';
-import { cloud } from './cloud.js?v=91';
-import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=91';
-import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=91';
-import * as FV from './funvoice.js?v=91';
-import { CONFIG } from './config.js?v=91';
-import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=91';
-import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=91';
-import { probe, Door } from './match.js?v=91';
-import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=91';
-import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=91';
-import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=91';
-import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=91';
+import * as R from './rules.js?v=92';
+import { HostCore, ClientCore, SEAT_COLORS, makeCode, DEFAULT_TIMING, THROW_GAP } from './net.js?v=92';
+import { Board, PAL } from './board.js?v=92';
+import { sfx, sound, setSound } from './sound.js?v=92';
+import { chooseMove } from './bot.js?v=92';
+import { AVATARS, loadProfile, saveProfile, recordGame, providers, isNativeApp, levelOf } from './profile.js?v=92';
+import { settings, setSetting, duckMusic, audioCtx, setAway } from './audio.js?v=92';
+import { music } from './music.js?v=92';
+import { VoiceHost, VoiceClient } from './voice.js?v=92';
+import { cloud } from './cloud.js?v=92';
+import { ads, appInfo, appUpdate, billing, push, appNav, nativeAuth, googleOneTap, CLIENT_RX, keepAwake } from './native.js?v=92';
+import { normalizeAi, speak, canSpeak, setVoiceLang } from './ai.js?v=92';
+import * as FV from './funvoice.js?v=92';
+import { CONFIG } from './config.js?v=92';
+import { COUNTRIES, TOP_COUNTRIES, flag as ccFlag, countryName, guessCountry } from './countries.js?v=92';
+import { LANGS, getLang, setLang, savedLang, tr } from './i18n.js?v=92';
+import { fillAbout } from './about.js?v=92';
+import { probe, Door } from './match.js?v=92';
+import { playThrow, THROW_GROUPS, throwIcon } from './throws.js?v=92';
+import { KIND_TABS, preview, setFrame, setDice, cleanSkins } from './closet.js?v=92';
+import { cleanChat, wasCleaned, QUICK, CHAT_GAP, CHAT_BURST } from './chat.js?v=92';
+import { WatchRoom, forWatchers, CHEERS, CHEER_EMOJI, cheerText, cheerTake, WATCH_QUICK, cleanName, WATCH_MAX } from './watch.js?v=92';
 
 const $ = s => document.querySelector(s);
 // 3D dice: a cube with six faces; PIPS lists which of the 3x3 dots each face shows
@@ -4236,8 +4237,9 @@ function boot() {
   let seenSp = false; try { seenSp = sessionStorage.getItem('ludo:splash') === '1'; } catch {}
   if (sp && seenSp) sp.remove();
   else if (sp) sp.onclick = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); };
-  // v91: the "About" link under the logo opens what Ludo Adda is (beside the game on wide screens it is always shown)
-  const aboutOn = on => document.body.classList.toggle('show-about', on);
+  // v92: the "About" link under the logo opens what Ludo Adda is, in the player's language
+  const aboutOn = on => { if (on) fillAbout(getLang(), !!(LANGS[getLang()] || {}).rtl); document.body.classList.toggle('show-about', on); };
+  $('#site-about') && $('#site-about').addEventListener('click', e => { if (e.target.id === 'site-about') aboutOn(false); });
   $('#h-about') && ($('#h-about').onclick = e => { e.preventDefault(); aboutOn(true); });
   $('#sa-x') && ($('#sa-x').onclick = () => aboutOn(false));
   if (location.hash === '#about') aboutOn(true);

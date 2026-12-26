@@ -6,12 +6,12 @@
 //
 // Coins are only for fun inside the game: they can't be cashed out, sent to
 // another player or bet. Every change to them happens in a database function.
-import { CONFIG, cloudConfigured } from './config.js?v=91';
-import { nativeAuth } from './native.js?v=91';
+import { CONFIG, cloudConfigured } from './config.js?v=92';
+import { nativeAuth } from './native.js?v=92';
 const NATIVE_BACK = 'com.ludoadda.aue://auth';   // v80: the app's package on Google Play
 function isNative() { const C = globalThis.Capacitor; return !!(C && (C.isNativePlatform ? C.isNativePlatform() : C.isNative)); }
 
-const SCRIPT = new URL('../vendor/supabase.min.js?v=91', import.meta.url).href;
+const SCRIPT = new URL('../vendor/supabase.min.js?v=92', import.meta.url).href;
 const SEEN_KEY = 'ludo:notif-seen';
 
 function loadScript(src) {
@@ -63,7 +63,22 @@ export const cloud = {
       this.user = session.user;
       this.watchAuth();
       step = 'profile';
-      await this.saveProfile({ name, avatar, platform });
+      try { await this.saveProfile({ name, avatar, platform }); }
+      catch (e) {
+        // v92: this device still holds the sign-in of an account that was deleted (by the player, an admin or in Supabase):
+        // the server no longer knows the account, so start again as a new guest instead of staying offline
+        if (this.banned || !(await this.accountGone(e))) throw e;
+        step = 'fresh-sign-in';
+        this.uid = null;   // so the new guest's sign-in doesn't reload the page
+        await this.sb.auth.signOut({ scope: 'local' }).catch(() => {});
+        const r = await this.sb.auth.signInAnonymously();
+        if (r.error) throw r.error;
+        session = r.data.session;
+        this.uid = session.user.id;
+        this.user = session.user;
+        step = 'profile';
+        await this.saveProfile({ name, avatar, platform });
+      }
       this.ready = true;
       this.refreshLive();
       this.loadNotes();
@@ -215,6 +230,15 @@ export const cloud = {
   },
   async signOut() { await this.sb.auth.signOut().catch(() => {}); location.reload(); },
 
+  // v92: true when the server says the signed-in account doesn't exist any more (not for a network failure)
+  async accountGone(e) {
+    if (e && (e.code === '23503' || /foreign key|not present in table|sub claim|does not exist/i.test(String(e.message)))) return true;
+    try {
+      const { data, error } = await this.sb.auth.getUser();
+      if (error) return error.status === 401 || error.status === 403 || /sub claim|not exist|user not found/i.test(String(error.message));
+      return !(data && data.user);
+    } catch { return false; }
+  },
   async rpc(fn, args = {}) {
     if (!this.sb) throw new Error('offline');
     const { data, error } = await this.sb.rpc(fn, args);
