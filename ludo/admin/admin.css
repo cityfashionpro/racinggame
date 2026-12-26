@@ -284,6 +284,8 @@ main { padding: 6px 26px 40px; max-width: 1320px; }
 .tx-list div small { color: var(--dim); font-size: 11.5px; }
 .plus { color: var(--good); font-weight: 800; } .minus { color: var(--bad); font-weight: 800; }
 .box { padding: 14px; border-radius: 16px; background: #ffffff07; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.box.del-box { border-color: #ff547040; background: #ff54700d; }
+.box.del-box b { color: #ffb3c0; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: linear-gradient(135deg, #18b874, #0f9a63); color: #fff; padding: 11px 18px; border-radius: 14px; z-index: 60; box-shadow: 0 14px 34px #000a; animation: toastIn .4s var(--ease) both; font-weight: 600; }
 .toast.bad { background: linear-gradient(135deg, #e0344f, #b81f37); }

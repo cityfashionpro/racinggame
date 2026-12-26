@@ -1,6 +1,21 @@
 // v55: English for the Ludo Adda admin panel: each Bangla phrase the panel shows, and its English.
 // Made from the phrases in admin.js and index.html; a phrase missing here stays in Bangla.
 export default {
+  // v86: deleting a player
+  "একাউন্ট, কয়েন, কয়েনের খাতা, খেলা, বন্ধু আর কেনাকাটার হিসাব সব মুছে যাবে। এটা আর ফেরানো যাবে না। শুধু খেলা আটকাতে চাইলে নিষেধ করাই যথেষ্ট।":"The account, coins, coin ledger, games, friends and purchase records will all be deleted. This can't be undone. To only stop them playing, a ban is enough.",
+  "একাউন্ট, কয়েন, কয়েনের খাতা, খেলা, বন্ধু আর কেনাকাটার হিসাব সব মুছে যাবে":"The account, coins, coin ledger, games, friends and purchase records will all be deleted",
+  "একাউন্ট, কয়েন, কয়েনের খাতা, খেলা, বন্ধু আর কেনাকাটার হিসাব সব মুছে যাবে।":"The account, coins, coin ledger, games, friends and purchase records will all be deleted.",
+  "এটা আর ফেরানো যাবে না":"This can't be undone",
+  "এটা আর ফেরানো যাবে না।":"This can't be undone.",
+  "শুধু খেলা আটকাতে চাইলে নিষেধ করাই যথেষ্ট":"To only stop them playing, a ban is enough",
+  "শুধু খেলা আটকাতে চাইলে নিষেধ করাই যথেষ্ট।":"To only stop them playing, a ban is enough.",
+  "খেলোয়াড় মুছে ফেলো":"Delete player",
+  "নিশ্চিত করতে এই খেলোয়াড়ের কোড লেখো":"To confirm, type this player's code",
+  "নিশ্চিত করতে এই খেলোয়াড়ের কোড লেখো:":"To confirm, type this player's code:",
+  "চিরতরে মুছে ফেলো":"Delete for good",
+  "এডমিনকে এখান থেকে মোছা যায় না":"An admin can't be deleted here",
+  "কোড মেলেনি":"The code doesn't match",
+  "খেলোয়াড় মুছে ফেলা":"Player deleted",
   "ওয়েবসাইটের পেমেন্ট (Online pay, bKash)":"Website payments (Online pay, bKash)",
   "আজ ওয়েবসাইটে পাওয়া":"Received on the website today",
   "৭ দিনে ওয়েবসাইটে পাওয়া":"Received on the website in 7 days",
@@ -843,6 +858,9 @@ export const whole = {
 const L = (bn, en) => [new RegExp(bn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), en];
 // whole sentences built around a name or a number, or mixing in English words, before the phrase-by-phrase pass
 export const rules = [
+  // v86: deleting a player
+  [/^(.+?) \((.+?)\)-কে চিরতরে মুছে ফেলবে\? তার ([\d০-৯,]+) কয়েন আর সব হিসাব মুছে যাবে, ফেরানো যাবে না।$/g, 'Delete $1 ($2) for good? Their $3 coins and all their records will be deleted. This can\'t be undone.'],
+  [/^(.+)-কে মুছে ফেলা হয়েছে$/g, '$1 has been deleted'],
   // paragraphs and labels that mix in English words
   L('সংখ্যাগুলো ৩০ সেকেন্ড পরপর নিজেই নতুন হয়। "অনলাইন" মানে গত ২ মিনিটে অ্যাপ খোলা ছিল। টাকার হিসাব প্যাকের দাম ধরে (১ কয়েন = ১ টাকা, বোনাস কয়েন ফ্রি); আসল আয় Play Console-এ দেখো।', 'The numbers refresh by themselves every 30 seconds. "Online" means the app was open in the last 2 minutes. Taka figures are counted from pack prices (1 coin = 1 taka, bonus coins free); see real income in Play Console.'),
   L('ইভেন্ট চলার সময় খেলায় কয়েন গুণ হয় (১ থেকে ৫ গুণ) আর ডেইলি বোনাসে বাড়তি কয়েন যোগ হয়। খেলার হোম স্ক্রিনে ইভেন্টের নাম দেখায়।', 'While an event runs, game coins are multiplied (1 to 5 times) and the daily bonus gets extra coins. The event\'s name shows on the game\'s home screen.'),

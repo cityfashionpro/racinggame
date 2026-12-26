@@ -2352,4 +2352,29 @@ insert into public.app_config (key, value, note) values ('onlinepay_enabled', 'f
 on conflict (key) do nothing;
 update public.app_config set note = 'পুরোনো bKash সুইচ: এখন এটা অন থাকলেও ওয়েবসাইটে Online pay দেখায় (bKash আর দেখায় না)।' where key = 'bkash_enabled';
 
+-- v86: an admin deletes a player for good from the admin panel. The account, coins, coin ledger, games,
+-- tables, friends, notes and purchase records go with it, as when players delete their own account.
+-- p_code must be the player's friend code (typed by the admin), so a slip deletes nobody. Admins can't be
+-- deleted this way. The admin log keeps who deleted whom, with the name, code and coins at that moment.
+create or replace function public.admin_delete_player(p_user uuid, p_code text) returns jsonb
+language plpgsql security definer set search_path = public, auth as $$
+declare p public.profiles;
+begin
+  perform public.admin_check();
+  select * into p from public.profiles where id = p_user;
+  if p.id is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  if upper(trim(coalesce(p_code, ''))) <> upper(p.code) then return jsonb_build_object('ok', false, 'reason', 'code_mismatch'); end if;
+  if p_user = auth.uid() or exists (select 1 from public.admins where user_id = p_user) then return jsonb_build_object('ok', false, 'reason', 'is_admin'); end if;
+  perform public.admin_note('delete_player', p_user, jsonb_build_object('name', p.name, 'code', p.code, 'coins', p.coins, 'joined', p.created_at));
+  delete from public.friendships where requester = p_user or addressee = p_user;
+  delete from public.notifications where user_id = p_user or from_user = p_user;
+  delete from public.chat_reports where reporter = p_user or reported = p_user;
+  delete from public.rooms where host = p_user;
+  delete from public.rate_hits where user_id = p_user;
+  delete from public.profiles where id = p_user;
+  delete from auth.users where id = p_user;
+  return jsonb_build_object('ok', true);
+end $$;
+grant execute on function public.admin_delete_player(uuid, text) to authenticated;
+
 notify pgrst, 'reload schema';

@@ -2,10 +2,10 @@
 // in Supabase (Authentication > Users), and works only for accounts listed in
 // the admins table. The database itself checks every change (row level
 // security), so this page can be public without risk.
-import { CONFIG, cloudConfigured } from '../src/config.js?v=85';
-import { Board, PAL } from '../src/board.js?v=85';
-import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=85';
-import { startLang, loc } from './i18n.js?v=85';
+import { CONFIG, cloudConfigured } from '../src/config.js?v=86';
+import { Board, PAL } from '../src/board.js?v=86';
+import { DEFAULT_AI, EVENTS, normalizeAi, speak, canSpeak } from '../src/ai.js?v=86';
+import { startLang, loc } from './i18n.js?v=86';
 // v55: English by default, Bangla by the switch in the top bar
 await startLang();
 
@@ -136,7 +136,7 @@ function countUp(el, to, fmt = num) {
 async function boot() {
   if (!cloudConfigured()) { $('#setup').classList.remove('hidden'); $$('#login-form input, #btn-login').forEach(e => { e.disabled = true; }); return; }
   $('#btn-login').disabled = true;
-  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=85'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../vendor/supabase.min.js?v=86'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   sb = globalThis.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { storageKey: 'ludo-admin', persistSession: true, autoRefreshToken: true } });
   const { data: { session } } = await sb.auth.getSession();
   $('#btn-login').disabled = false;
@@ -527,7 +527,11 @@ async function openPlayer(id) {
     <div class="box"><b>শুধু এই খেলোয়াড়কে খবর পাঠাও</b>
       <label>শিরোনাম<input id="pp-nt-title" maxlength="80"></label><label>লেখা<textarea id="pp-nt-body" maxlength="400" rows="2"></textarea></label>
       <div class="acts"><button id="pp-nt-send">খবর পাঠাও</button></div></div>
-    <div class="acts"><button class="${p.banned ? 'good' : 'danger'}" id="pp-ban">${p.banned ? 'নিষেধ তুলে নাও' : 'নিষেধ করো'}</button></div>`, c => {
+    <div class="acts"><button class="${p.banned ? 'good' : 'danger'}" id="pp-ban">${p.banned ? 'নিষেধ তুলে নাও' : 'নিষেধ করো'}</button></div>
+    <div class="box del-box"><b>খেলোয়াড় মুছে ফেলো</b>
+      <p class="hint">একাউন্ট, কয়েন, কয়েনের খাতা, খেলা, বন্ধু আর কেনাকাটার হিসাব সব মুছে যাবে। এটা আর ফেরানো যাবে না। শুধু খেলা আটকাতে চাইলে নিষেধ করাই যথেষ্ট।</p>
+      <label><span>নিশ্চিত করতে এই খেলোয়াড়ের কোড লেখো: <b data-no-tr>${esc(p.code)}</b></span><input id="pp-del-code" maxlength="12" autocomplete="off" spellcheck="false" data-no-tr></label>
+      <div class="acts"><button class="danger" id="pp-del" disabled>চিরতরে মুছে ফেলো</button></div></div>`, c => {
     c.querySelector('#pp-x').onclick = closeDrawer;
     c.querySelectorAll('#pp-tabs button').forEach(b => b.onclick = () => { c.querySelectorAll('#pp-tabs button').forEach(x => x.classList.toggle('on', x === b)); c.querySelector('#pp-list').innerHTML = lists[b.dataset.l]; });
     c.querySelector('#pp-apply').onclick = async () => {
@@ -546,6 +550,17 @@ async function openPlayer(id) {
       if (!confirm(`${raw(p.name)}-কে এই খবর পাঠাবে?\n\n${raw(title)}\n${raw(body)}`)) return;
       try { await rpc('admin_notify', { p_user: p.id, p_title: title, p_body: body, p_kind: 'admin' }); } catch { return; }
       toast('খবর পাঠানো হয়েছে'); c.querySelector('#pp-nt-title').value = ''; c.querySelector('#pp-nt-body').value = '';
+    };
+    // v86: delete for good: the admin types the player's code, then confirms once more
+    const delIn = c.querySelector('#pp-del-code'), delBtn = c.querySelector('#pp-del');
+    delIn.oninput = () => { delBtn.disabled = delIn.value.trim().toUpperCase() !== String(p.code).toUpperCase(); };
+    delBtn.onclick = async () => {
+      if (delBtn.disabled) return;
+      if (!confirm(`${raw(p.name)} (${raw(p.code)})-কে চিরতরে মুছে ফেলবে? তার ${num(p.coins)} কয়েন আর সব হিসাব মুছে যাবে, ফেরানো যাবে না।`)) return;
+      let r;
+      try { r = await rpc('admin_delete_player', { p_user: p.id, p_code: delIn.value.trim() }); } catch { return; }
+      if (!r || !r.ok) { toast(r && r.reason === 'is_admin' ? 'এডমিনকে এখান থেকে মোছা যায় না' : r && r.reason === 'code_mismatch' ? 'কোড মেলেনি' : 'খেলোয়াড় পাওয়া যায়নি', true); return; }
+      toast(`${raw(p.name)}-কে মুছে ফেলা হয়েছে`); closeDrawer(); if (tab === 'players') loadPlayers();
     };
     c.querySelector('#pp-ban').onclick = async () => {
       if (!confirm(p.banned ? `${raw(p.name)}-এর নিষেধ তুলে নেবে?` : `${raw(p.name)}-কে নিষেধ করবে? সে অনলাইন একাউন্ট আর কয়েন ব্যবহার করতে পারবে না, তার খোলা রুম বন্ধ হবে।`)) return;
@@ -622,7 +637,7 @@ async function loadTables() {
 }
 
 // ---------------------------------------------------------------- coin audit
-const ACT = { chat_off: 'চ্যাট বন্ধ/চালু', chat_auto_off: 'রিপোর্টে চ্যাট নিজে বন্ধ', cosmetic: 'সাজঘরের দাম', coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
+const ACT = { chat_off: 'চ্যাট বন্ধ/চালু', chat_auto_off: 'রিপোর্টে চ্যাট নিজে বন্ধ', cosmetic: 'সাজঘরের দাম', coins: 'কয়েন বদল', ban: 'নিষেধ', unban: 'নিষেধ তোলা', delete_player: 'খেলোয়াড় মুছে ফেলা', close_room: 'রুম বন্ধ', notify: 'খবর পাঠানো', config: 'সেটিংস বদল' };
 const REASON = { streak: 'জয়ের ধারা', challenge: 'দিনের চ্যালেঞ্জ', level: 'লেভেল পুরস্কার', start: 'শুরুর কয়েন', daily: 'ডেইলি', game: 'খেলা', ad: 'বিজ্ঞাপন', purchase: 'কেনা', admin: 'অ্যাডমিন', table: 'টেবিলে প্রবেশ', table_win: 'টেবিলে জয়', table_refund: 'টেবিল ফেরত' };
 async function loadAudit() {
   const r = await rpc('admin_audit', { p_limit: 100 });
